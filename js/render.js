@@ -96,9 +96,9 @@ function drawGroundLayer() {
 function drawRangeRings() {
   ctx.save();
   ctx.strokeStyle = '#ff1f1f';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 3.5;
   ctx.lineCap = 'round';
-  ctx.setLineDash([0, 11]); // zero-length dashes with round caps are dots
+  ctx.setLineDash([0, 16]); // zero-length dashes with round caps are dots
   for (const u of playerUnits()) {
     if (!selected.has(u.id)) continue;
     ctx.beginPath(); ctx.arc(u.x, u.y, statsOf(u).range, 0, 2 * PI); ctx.stroke();
