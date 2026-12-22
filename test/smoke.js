@@ -285,6 +285,8 @@ console.log('ok pause');
   const still = run('camera.x');
   send('pointerdown', 0, 0); send('pointermove', 1280, 800, 500); send('pointerup', 1280, 800);
   if (run('selected.size') !== run('ROSTER.length') || run('camera.x') !== still) fail('touch: hold and drag did not box select');
+  elements['pause-button'].on.click.forEach(fn => fn({}));
+  if (run('phase') !== 'paused') fail('touch: the pause button did not pause');
   run('campaign = newCampaign();');
 }
 console.log('ok touch');

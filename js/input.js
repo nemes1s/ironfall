@@ -188,6 +188,8 @@ cardBar.addEventListener('click', e => {
   updateHud();
 });
 
+document.getElementById('pause-button').addEventListener('click', () => togglePause()); // small screens only: no Esc key there
+
 // On small screens the objectives are folded to one line; tap to unfold.
 objectivePanel.addEventListener('click', () => objectivePanel.classList.toggle('unfolded'));
 

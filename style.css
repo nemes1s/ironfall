@@ -125,7 +125,7 @@ details summary { cursor: pointer; padding: 6px 0; }
 
 button:focus-visible { outline: 2px solid var(--player); outline-offset: 2px; }
 
-#select-all, .touch-help { display: none; }
+#select-all, #pause-button, .touch-help { display: none; }
 @media (pointer: coarse) {
   .touch-help { display: block; }
   .mouse-help { display: none; }
@@ -136,7 +136,13 @@ button:focus-visible { outline: 2px solid var(--player); outline-offset: 2px; }
   .roomy, .card small { display: none; }
   .panel { font-size: 13px; padding: 4px 10px; }
 
-  #top-bar { flex-wrap: nowrap; }
+  #top-bar { right: 144px; flex-wrap: nowrap; } /* leaves room for Pause and Options */
+  #options-button { width: 74px; font-size: 13px; }
+  #pause-button {
+    display: block; position: fixed; top: 10px; right: 92px; width: 44px; height: 44px; padding: 0;
+    background: var(--hud); border: 1px solid var(--edge); border-radius: 6px;
+    color: var(--ink); font-size: 13px; cursor: pointer;
+  }
   #status { flex: none; }
   #objective { min-height: 44px; pointer-events: auto; cursor: pointer; }
   #objective b::after { content: " ▾"; }
@@ -158,6 +164,7 @@ button:focus-visible { outline: 2px solid var(--player); outline-offset: 2px; }
   #cards { right: 10px; }
   .card { max-width: none; padding: 4px 6px; }
   #minimap { bottom: 62px; }
+  #top-bar { flex-direction: column; justify-content: flex-start; }
 }
 
 @media (max-width: 700px) { h1 { font-size: 36px; } }
