@@ -7,11 +7,9 @@
 
 const MASTER_VOLUME = 1;
 const MAX_SOUNDS = 24;      // anything beyond this many at once is dropped
-const FOOTSTEP_GAP = 0.15;  // seconds between footsteps of one unit
 
 let audio = null;           // {context, master, echo, noise} once started
 let soundsPlaying = 0;
-let lastPlayed = new Map(); // key -> audio time, for tooSoon()
 
 function startAudio(context) {
   const master = context.createGain();
@@ -41,7 +39,6 @@ function startAudio(context) {
 
   audio = { context, master, echo, noise };
   soundsPlaying = 0;
-  lastPlayed = new Map();
 }
 
 // Browsers only allow sound after a click or key press, so start on the first one.
@@ -124,22 +121,12 @@ function hiss(filter, settings) {
 const canPlay = () => audio && option('sound') && audio.context.state === 'running';
 const vary = (value, amount = 0.1) => value * (1 + (Math.random() * 2 - 1) * amount);
 
-// True if `key` already sounded less than `gap` seconds ago.
-function tooSoon(key, gap) {
-  if (!audio) return true;
-  const now = audio.context.currentTime;
-  if (now - (lastPlayed.get(key) ?? -Infinity) < gap) return true;
-  lastPlayed.set(key, now);
-  return false;
-}
-
 // ---- The sounds ------------------------------------------------------------------
 // A low filter removes most of the noise's energy, so those volumes go well above 1.
 
 const SOUNDS = {
-  // Heavier mechs thud lower and louder.
+  // Called as each foot lands, so it keeps the mech's own pace. Heavier mechs thud lower and louder.
   footstep(u, size) {
-    if (tooSoon('step' + u.id, FOOTSTEP_GAP)) return;
     const weight = clamp((size - 11) / 5, 0, 1); // Hare 0, Bulwark 1
     hiss({ type: 'lowpass', from: vary(300 - 180 * weight) }, { at: u, volume: 1.8 + 1.8 * weight, duration: 0.08 + 0.06 * weight });
     if (weight > 0.5) tone('sine', 70, 40, { at: u, volume: 0.4 * weight, duration: 0.14 });

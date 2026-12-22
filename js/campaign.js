@@ -140,6 +140,17 @@ function showLab() {
     <div class="actions"><button class="start-button" data-action="brief" data-focus>Back to briefing</button></div>`, true);
 }
 
+function togglePause() {
+  if (phase === 'paused') { phase = 'play'; overlay.hidden = true; return; }
+  if (phase !== 'play') return;
+  phase = 'paused';
+  drag = null; // letting go of the mouse now must not give an order
+  showScreen(`
+    <h1>Paused</h1>
+    ${controlsHelp()}
+    <div class="actions"><button class="start-button" data-action="resume" data-focus>Resume</button></div>`);
+}
+
 // Called by the simulation when the lance is wiped out or the primaries are done.
 function endMission(won) {
   if (phase !== 'play') return;
@@ -150,6 +161,7 @@ function endMission(won) {
     showScreen(`
       <h1>Lance lost</h1>
       <p>All four mechs are down after ${time}. Nothing is earned; your credits and upgrades are as they were before the mission.</p>
+      ${option('difficulty') === 'easy' ? '' : '<p>Too tough? Pick an easier difficulty in Options, at the top right.</p>'}
       <div class="actions">
         <button class="start-button" data-action="brief" data-focus>Retry mission</button>
         <button class="secondary" data-action="lab">Mech lab</button>
@@ -193,6 +205,7 @@ dialog.addEventListener('click', e => {
   const { action, mech, upgrade } = button.dataset;
 
   if (action === 'deploy') { phase = 'play'; overlay.hidden = true; }
+  else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();
   else if (action === 'lab') showLab();
   else if (action === 'buy' || action === 'sell') {

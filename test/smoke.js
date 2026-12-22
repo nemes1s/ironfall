@@ -62,12 +62,12 @@ class FakeAudioContext {
   }
 }
 for (const kind of ['Gain', 'StereoPanner', 'BiquadFilter', 'Delay', 'DynamicsCompressor']) FakeAudioContext.prototype['create' + kind] = audioNode;
-const elements = {}, storage = {};
+const elements = {}, storage = {}, listeners = {};
 const sandbox = {
   document: { getElementById: id => (elements[id] ??= fakeElement()), createElement: fakeElement },
   localStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
   innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
-  addEventListener() {}, requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
+  addEventListener: (type, fn) => (listeners[type] ??= []).push(fn), requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
   AudioContext: FakeAudioContext,
   console, Math, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
 };
@@ -119,6 +119,14 @@ run(`{
   setOption('showRange', true);
   drawRangeRings = original;
 }`);
+run(`{
+  showBriefing();
+  const mech = playerUnits()[0], foe = units.find(u => u.type === 'bunker');
+  const lost = (u, level) => { setOption('difficulty', level); u.hp = 100; damage(u, 10, null); return 100 - u.hp; };
+  if (option('difficulty') !== 'normal' || lost(mech, 'normal') !== 10 || lost(foe, 'normal') !== 10) throw new Error('normal changes damage');
+  if (!(lost(mech, 'easy') < 10 && lost(foe, 'easy') > 10 && lost(mech, 'hard') > 10)) throw new Error('difficulty not applied');
+  setOption('difficulty', 'normal');
+}`);
 console.log('ok options');
 
 // ---- Sound ----------------------------------------------------------------------
@@ -155,6 +163,100 @@ run(`{
   if (raider.targetId !== b.id) throw new Error('enemy ignored its attacker');
 }`);
 console.log('ok enemy targeting');
+
+// ---- Wall corners ---------------------------------------------------------------
+// Spots where a route clips a corner once froze units for good (mission 2). Enemies must get past.
+run(`{
+  campaign.mission = 1; showBriefing();
+  const [, bulwark, lancer, mortar] = playerUnits(), turret = units.find(u => u.type === 'turret' && Math.floor(u.x / TILE) === 54);
+  const { x: tx, y: ty } = turret;
+  for (const [mech, x, y] of [[bulwark, 1503.9542, 764.5593], [lancer, 1023.0909, 990.0999], [mortar, 1406.3122, 639.3375]]) {
+    mech.x = x; mech.y = y; mech.team = ENEMY;
+    for (let i = 0; i < 1800; i++) {
+      if (i % 48 === 0) mech.path = findPath(mech.x, mech.y, tx, ty);
+      followPath(mech, statsOf(mech), 1 / 30);
+    }
+    if (distance(mech, turret) > 3 * TILE) throw new Error('enemy stuck at a corner near ' + x + ',' + y);
+  }
+  campaign = newCampaign();
+}`);
+console.log('ok wall corners');
+
+// ---- Buildings: walking into one, and calling for help -----------------------------
+run(`{
+  campaign.mission = 1; showBriefing();
+  const turret = units.find(u => u.type === 'turret'), tank = units.find(u => u.type === 'tank'), mech = playerUnits()[3];
+  const reset = (gap) => {
+    units = [turret, tank, mech];
+    turret.hp = 200; tank.targetId = -1; tank.path = []; tank.wanderTimer = 99; tank.stuckCheck = null;
+    tank.x = turret.x - 60; tank.y = turret.y; mech.x = turret.x - gap; mech.y = turret.y;
+  };
+  reset(2000);
+  tank.path = [[turret.x, turret.y]];
+  for (let i = 0; i < 300; i++) update(1 / 60);
+  if (tank.path.length) throw new Error('tank keeps pushing against a turret');
+
+  reset(330); // beyond the tank's own sight
+  damage(turret, 1, mech);
+  if (tank.targetId !== mech.id) throw new Error('tank ignored an attack on a nearby turret');
+  reset(900); // too far to chase
+  damage(turret, 1, mech);
+  if (tank.targetId !== -1 || !tank.path.length) throw new Error('tank did not investigate a distant attack');
+  campaign = newCampaign();
+}`);
+console.log('ok buildings');
+
+// ---- Footsteps: one sound per step, at any screen refresh rate ------------------------
+now += 10000;
+FakeAudioContext.endFinished(); // free the slots used by the sound checks above
+run(`{
+  const original = SOUNDS.footstep;
+  for (const ground of [TERRAIN.GROUND, TERRAIN.SCRUB]) for (const hz of [60, 120]) for (const slot of [0, 1, 2, 3]) {
+    showBriefing();
+    const mech = playerUnits()[slot];
+    units = [mech];
+    terrain.fill(ground);
+    mech.x = 200; mech.y = 700; mech.path = [[1800, 700]];
+    let heard = 0;
+    SOUNDS.footstep = () => heard++;
+    for (let i = 0; i < hz; i++) update(1 / hz); // get up to speed
+    heard = 0;
+    const from = Math.floor(mech.gaitPhase / PI);
+    for (let i = 0; i < 4 * hz; i++) update(1 / hz);
+    const steps = Math.floor(mech.gaitPhase / PI) - from;
+    if (!steps || heard !== steps) throw new Error(mech.type + ' took ' + steps + ' steps but ' + heard + ' sounded at ' + hz + ' Hz');
+  }
+  SOUNDS.footstep = original;
+
+  // And the sound itself never skips: steps in quick succession, like a fast Hare's, all play.
+  const before = soundsPlaying;
+  SOUNDS.footstep(playerUnits()[0], 11); SOUNDS.footstep(playerUnits()[0], 11);
+  if (soundsPlaying - before !== 2) throw new Error('footstep dropped');
+  campaign = newCampaign();
+}`);
+console.log('ok footsteps');
+
+// ---- Pause ----------------------------------------------------------------------
+{
+  let panelOpen = false;
+  elements.options.matches = () => panelOpen;
+  const press = (extra = {}) => listeners.keydown.forEach(fn => fn({ key: 'Escape', target: {}, preventDefault() {}, ...extra }));
+  const expect = (phase, why) => { if (run('phase') !== phase) fail('pause:', why, 'but phase is', run('phase')); };
+  run('showBriefing()');
+  press(); expect('brief', 'Esc does nothing on the briefing');
+  run(`phase = 'play'; overlay.hidden = true;`);
+  press(); expect('paused', 'Esc pauses');
+  const time = run('missionTime');
+  for (let i = 0; i < 30; i++) step('paused');
+  if (run('missionTime') !== time) fail('the battle kept running while paused');
+  press({ repeat: true }); expect('paused', 'holding Esc does not flicker');
+  press(); expect('play', 'Esc resumes');
+  for (let i = 0; i < 30; i++) step('resumed');
+  if (!(run('missionTime') > time)) fail('the battle did not resume');
+  panelOpen = true; press(); expect('play', 'Esc only closes Options');
+  panelOpen = false;
+}
+console.log('ok pause');
 
 // ---- Every mission ------------------------------------------------------------------
 const framesPerMission = +process.argv[2] || 9000;
