@@ -144,6 +144,7 @@ function showLab() {
 function endMission(won) {
   if (phase !== 'play') return;
   phase = 'over';
+  if (won) SOUNDS.victory(); else SOUNDS.defeat();
   const m = currentMission(), time = formatTime(missionTime);
   if (!won) {
     showScreen(`

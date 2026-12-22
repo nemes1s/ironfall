@@ -1,54 +1,19 @@
 # Ironfall audio plan
 
-Three phases, cheapest and highest payoff first. Everything is generated in code with the Web Audio API and the browser's speech engine: no audio files, no samples, nothing borrowed. All of it lives in `index.html`.
+Three phases, cheapest and highest payoff first. Everything is generated in code with the Web Audio API and the browser's speech engine: no audio files, no samples, nothing borrowed. It lives in `js/audio.js`.
 
-| Phase | What | Estimate |
+| Phase | What | Status |
 |---|---|---|
-| 1 | Sound effects | ~45 min |
+| 1 | Sound effects | Done, see `js/audio.js` |
 | 2 | Voice replies | ~20 min |
 | 3 | Music | ~1 hour |
 
-## Groundwork (do this first, ~10 min)
+## What phase 1 left in place
 
-1. Create the audio context lazily inside the **Deploy lance** click handler (`msg.addEventListener('click', …)`). Browsers only allow audio to start from a user click.
-   ```js
-   let ac,master,sfxBus,musicBus;
-   function initAudio(){if(ac)return;ac=new AudioContext();master=ac.createGain();master.connect(ac.destination);
-    sfxBus=ac.createGain();musicBus=ac.createGain();sfxBus.connect(master);musicBus.connect(master);musicBus.gain.value=.35}
-   ```
-2. Add a small mixer to the top-right `#stat` panel: three toggles, **SFX**, **Voice** and **Music**, as 44px buttons. Save their on/off state in `localStorage` (wrap it in try/catch). Apply each toggle by setting the gain on its bus, not by skipping calls.
-3. Add one shared white-noise buffer that is created once and reused. Explosions, dust and thuds all use it.
-   ```js
-   const noiseBuf=()=>{const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b};
-   ```
-4. Add positional sound: `at(x,y)` projects a world point with `iso()` and compares it with the camera centre. It returns `{pan, vol}`. Pan runs from −1 to 1 across the screen width. Volume fades with distance from the screen centre and is 0 beyond about 1.5 screen widths. Every effect goes through a `StereoPannerNode` and a gain set from these values.
-5. Add a voice limiter: no more than about 24 sounds at once, and at most one footstep per unit every 0.15 s. This stops the mortar and machine guns from turning into noise.
-
-## Phase 1: sound effects
-
-One small function per sound, each called from a place that already exists in the code:
-
-| Sound | Called from | How it's made |
-|---|---|---|
-| Footstep thud | `dust(u,k)` | Noise burst through a lowpass at 120–300 Hz (lower for bigger `k.size`), 80 ms decay, plus a sine dropping from 70 to 40 Hz for heavy mechs |
-| Machine gun (Hare, raiders) | `fire()` when `!k.big && !k.beam && !k.arc` | 30 ms of noise through a bandpass at 2 kHz with a fast decay; vary the pitch ±10% per shot |
-| Autocannon (Bulwark, tanks, bunker) | `fire()` when `k.big` | Noise through a lowpass at 900 Hz plus a square wave dropping from 160 to 60 Hz, 180 ms |
-| Laser (Lancer) | `fire()` when `k.beam` | Sawtooth sweeping from 1800 to 300 Hz in 250 ms, through a bandpass with a small delay echo (feedback 0.3) |
-| Mortar launch | `fire()` when `k.arc` | Low "thoomp": sine from 90 to 45 Hz, 300 ms |
-| Mortar whistle | shell in flight | Sine falling from 1400 to 600 Hz over the shell's flight time (`s.D / s.sp`); start it in `fire()`, it stops when the shell lands |
-| Impact (small) | `spark()` | 20 ms of high-passed noise, very quiet |
-| Explosion | `boom()` | Noise through a lowpass that sweeps from 3 kHz to 200 Hz over 0.8 s, plus a sine at 50 Hz; scale length and volume with `s` (unit size) |
-| Repair crate | the `crates.filter` pickup | Two rising sine notes (660 Hz, then 990 Hz), 80 ms each |
-| Order acknowledged | `command()` | Short UI blip: 1200 Hz sine for 40 ms (move) or 800 Hz for 40 ms (attack) |
-| Bunker alarm | first time the bunker's `hurt()` fires | Two-tone siren (600 / 800 Hz square wave, quiet), loops 3 times |
-| Victory / defeat stinger | `end(win)` | Rising major arpeggio on a triangle wave / falling minor phrase |
-
-Steps:
-1. Write a helper `env(gainNode, attack, decay, peak)` that schedules gain ramps on `ac.currentTime`.
-2. Write a helper `tone(type, f0, f1, dur, vol, x, y)` (oscillator, frequency ramp, envelope, panner) and `hiss(filterType, freq0, freq1, dur, vol, x, y)` (noise source, filter sweep, envelope, panner). Every sound in the table is one or two calls to these.
-3. Add the calls at the places listed. Pass world `x, y` so the sound comes from the right side of the screen.
-4. Play only effects from things the player can see or hear: player units always; enemies only if `seen(u)`. This gives a fair warning when an unseen shooter's shot lands nearby.
-5. Test: deploy, walk the Bulwark next to the Hare and check that the thuds sound clearly different; fire the mortar at a turret and check that the whistle lines up with the landing.
+- `startAudio()` builds the audio graph on the first click or key press: everything goes to `audio.master`, then a limiter.
+- `tone()` and `hiss()` are the building blocks, `placeSound()` pans and fades by screen position, and `SOUNDS` holds every effect.
+- Switches live in the Options panel. For voice and music, add a line each to `OPTIONS` in `js/options.js`. Music needs its own gain node beside `audio.master`, so the Sound effects switch doesn't mute it.
+- Older names below map to: `command()` is `issueOrder()`, `click()` is `handleClick()`, `hurt()` is `damage()`, `die()` is `destroy()`, `computeFog()` is `updateFog()`, `K` is `UNIT_TYPES`.
 
 ## Phase 2: voice replies
 

@@ -13,7 +13,7 @@ node test/smoke.js              # everything
 node test/smoke.js 9000 1       # only mission 1, 9000 frames; handy for running missions in parallel
 ```
 
-This loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves.
+This loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, options, sound rules and enemy targeting, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves.
 
 ## Layout
 
@@ -28,7 +28,8 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/map.js` | Map generation, ground painting, walkability, A* pathfinding |
 | `js/iso.js` | Isometric projection, camera, the lit box renderer used by models |
 | `js/models.js` | Mech, vehicle and building models; leg IK and walk cycle |
-| `js/effects.js` | Particles: muzzle flashes, smoke, sparks, explosions, dust |
+| `js/audio.js` | Sound effects, synthesised with Web Audio; no audio files |
+| `js/effects.js` | Particles: muzzle flashes, smoke, sparks, explosions, dust; plays their sounds |
 | `js/game.js` | Game state, fog of war, combat, explosives, AI, movement, objectives, the update tick |
 | `js/render.js` | Drawing the world, minimap and HUD |
 | `js/input.js` | Camera control, mouse selection and orders, keyboard |

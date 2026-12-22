@@ -157,10 +157,12 @@ function fire(u, target, stats) {
     damage: stats.damage, splash: stats.splash || 0, weapon: stats.weapon,
     team: u.team, sourceId: u.id, targetId: target.id,
   });
+  if (stats.weapon === 'mortar') SOUNDS.whistle({ x: tx, y: ty }, shots.at(-1).length / stats.projectileSpeed);
 }
 
 function damage(target, amount, source) {
   if (target.hp <= 0) return;
+  if (target.type === 'bunker' && target.hp === statsOf(target).maxHp) SOUNDS.alarm(target); // first hit
   target.hp -= amount;
   target.hitFlash = 0.15;
   if (source) target.lastHitBy = source.id;

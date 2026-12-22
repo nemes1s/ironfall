@@ -73,6 +73,7 @@ function issueOrder(e) {
   const target = unitUnderPointer(e);
   if (target && target.team !== PLAYER) {
     for (const u of group) { u.order = 'attack'; u.targetId = target.id; u.repathTimer = 0; }
+    SOUNDS.attackOrder();
     pings.push({ x: target.x, y: target.y, life: 0.6, color: '#ff5a46' });
     return;
   }
@@ -85,6 +86,7 @@ function issueOrder(e) {
     u.targetId = -1;
     u.path = findPath(u.x, u.y, dest.x + ox, dest.y + oy);
   });
+  SOUNDS.moveOrder();
   pings.push({ x: dest.x, y: dest.y, life: 0.6, color: SELECT_COLOR });
 }
 
