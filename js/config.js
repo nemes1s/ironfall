@@ -74,6 +74,13 @@ const RIGS = {
 
 const ALERT_RADIUS = 260;   // an enemy that spots you calls in friends this close
 const LEASH = 2.2;          // enemies give up a chase beyond aggro × LEASH
+
+// How enemies choose between targets. Each value makes a mech look that many pixels closer.
+const TARGET_BIAS = {
+  current: 40,   // stick with the current target, so they don't flicker between two mechs
+  attacker: 90,  // go for whoever shot them since the last check
+  wounded: 60,   // finish off weak mechs (scaled by missing health)
+};
 const CRATE_CHANCE = 0.4;   // chance a destroyed enemy unit drops a repair crate
 const CRATE_HEAL = 0.4;     // share of max health a crate restores
 

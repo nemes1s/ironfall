@@ -24,8 +24,8 @@ canvas { -webkit-user-drag: none; user-drag: none; }
 #view { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
 
 #top-bar {
-  position: fixed; top: 10px; left: 10px; right: 10px;
-  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  position: fixed; top: 10px; left: 10px; right: 104px; /* leaves room for Options */
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;
   pointer-events: none;
 }
 .panel { background: #1c211ee6; border: 1px solid var(--edge); padding: 6px 12px; border-radius: 6px; }
@@ -35,6 +35,20 @@ canvas { -webkit-user-drag: none; user-drag: none; }
 #objective li.done { color: #9de8a8; }
 #objective li.failed { color: #ff8a7a; text-decoration: line-through; }
 #objective small { opacity: .75; }
+
+/* Sits above the overlay, so options can be changed on any screen. */
+#options-button {
+  position: fixed; top: 10px; right: 10px; z-index: 1; width: 86px; min-height: 44px;
+  background: var(--hud); color: var(--ink); border: 1px solid var(--edge); border-radius: 6px;
+  font: inherit; cursor: pointer;
+}
+#options {
+  inset: 62px 10px auto auto; margin: 0; padding: 14px 18px; max-width: calc(100vw - 20px);
+  background: var(--hud); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px;
+}
+#options h2 { margin: 0 0 4px; }
+#options label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+#options input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
 #cards {
   position: fixed; left: 10px; bottom: 10px; right: 222px;

@@ -9,7 +9,8 @@ Open `index.html` in a browser. There is no build step and nothing to install.
 ## Test
 
 ```sh
-node test/smoke.js
+node test/smoke.js              # everything
+node test/smoke.js 9000 1       # only mission 1, 9000 frames; handy for running missions in parallel
 ```
 
 This loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves.
@@ -22,6 +23,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 |---|---|
 | `js/config.js` | Every tunable number: unit stats, model proportions, upgrade costs and power |
 | `js/util.js` | Seeded random, angles, 3D vector helpers |
+| `js/options.js` | The Options panel and its saved settings |
 | `js/missions.js` | The campaign: maps, spawns, objectives and rewards per mission |
 | `js/map.js` | Map generation, ground painting, walkability, A* pathfinding |
 | `js/iso.js` | Isometric projection, camera, the lit box renderer used by models |

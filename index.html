@@ -22,6 +22,12 @@
     <div class="dialog" id="dialog"><h1>Ironfall</h1><p>Loading…</p></div>
   </div>
 
+  <button id="options-button" popovertarget="options">Options</button>
+  <div id="options" popover>
+    <h2>Options</h2>
+    <div id="options-list"></div>
+  </div>
+
   <template id="controls-help">
     <p><kbd>Click</kbd> a mech or drag a box to select · <kbd>Click</kbd> ground to move · <kbd>Click</kbd> an enemy or a barrel to attack it (right-click works too)<br>
       <kbd>1</kbd>–<kbd>4</kbd> pick a mech · <kbd>Q</kbd> all · <kbd>X</kbd> stop · <kbd>Esc</kbd> deselect · <kbd>Space</kbd> find selection · <kbd>WASD</kbd>, arrows or the minimap to scroll</p>
@@ -31,6 +37,7 @@
   <!-- Plain scripts sharing one global scope, loaded in dependency order. -->
   <script src="js/config.js"></script>
   <script src="js/util.js"></script>
+  <script src="js/options.js"></script>
   <script src="js/missions.js"></script>
   <script src="js/map.js"></script>
   <script src="js/iso.js"></script>

@@ -2,7 +2,7 @@
 // the inputs a browser rejects, then for every mission: checks that each objective
 // can be reached from the landing zone, checks input, and plays a scripted battle.
 // Also checks the mech lab and the mission payout.
-// Run: node test/smoke.js [frames per mission]
+// Run: node test/smoke.js [frames per mission] [mission number, default all]
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const root = path.join(__dirname, '..');
@@ -69,10 +69,48 @@ run(`{
 }`);
 console.log('ok mech lab');
 
+// ---- Options --------------------------------------------------------------------
+run(`{
+  if (option('showRange') !== true) throw new Error('range rings should default to on');
+  let rings = 0;
+  const original = drawRangeRings;
+  drawRangeRings = () => { rings++; original(); };
+  showBriefing();
+  render();
+  setOption('showRange', false);
+  render();
+  if (rings !== 1) throw new Error('range option not respected, drew ' + rings);
+  if (JSON.parse(localStorage.getItem(OPTIONS_KEY)).showRange !== false) throw new Error('option not saved');
+  setOption('showRange', true);
+  drawRangeRings = original;
+}`);
+console.log('ok options');
+
+// ---- Enemy targeting ------------------------------------------------------------
+run(`{
+  showBriefing();
+  const raider = units.find(u => u.type === 'raider'), [a, b] = playerUnits();
+  units = [raider, a, b];
+  const place = (u, dx) => { u.x = raider.x + dx; u.y = raider.y; u.hp = statsOf(u).maxHp; };
+  // Runs the real AI long enough for one re-check; returns who it is after.
+  const recheck = () => { raider.path = []; for (let i = 0; i < 150; i++) thinkEnemy(raider, statsOf(raider), 1 / 60); return raider.targetId; };
+
+  raider.targetId = a.id; place(a, 300); place(b, 60);
+  if (recheck() !== b.id) throw new Error('enemy ignored a much closer mech');
+  raider.targetId = a.id; place(a, 120); place(b, 100);
+  if (recheck() !== a.id) throw new Error('enemy flickers between near-equal targets');
+  raider.targetId = a.id; place(a, 120); place(b, 150); raider.lastHitBy = b.id;
+  raider.retargetTimer = 0; thinkEnemy(raider, statsOf(raider), 1 / 60);
+  if (raider.targetId !== b.id) throw new Error('enemy ignored its attacker');
+}`);
+console.log('ok enemy targeting');
+
 // ---- Every mission ------------------------------------------------------------------
 const framesPerMission = +process.argv[2] || 9000;
 const missionCount = run('MISSIONS.length');
+const onlyMission = +process.argv[3] || 0;
 for (let m = 0; m < missionCount; m++) {
+  if (onlyMission && m !== onlyMission - 1) continue;
   run(`campaign.mission = ${m}; showBriefing();`);
   const name = run('currentMission().name');
 

@@ -88,6 +88,21 @@ function drawGroundLayer() {
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true; // blurs the one-pixel-per-tile fog into soft edges
   ctx.drawImage(fogCanvas, 0, 0, MAP_W, MAP_H, 0, 0, WORLD_W, WORLD_H);
+  if (option('showRange')) drawRangeRings(); // over the fog: long guns outrange their own sight
+  ctx.restore();
+}
+
+// Dotted circle at each selected mech's weapon range. Expects the ground transform.
+function drawRangeRings() {
+  ctx.save();
+  ctx.strokeStyle = '#ff1f1f';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([0, 11]); // zero-length dashes with round caps are dots
+  for (const u of playerUnits()) {
+    if (!selected.has(u.id)) continue;
+    ctx.beginPath(); ctx.arc(u.x, u.y, statsOf(u).range, 0, 2 * PI); ctx.stroke();
+  }
   ctx.restore();
 }
 

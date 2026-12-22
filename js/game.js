@@ -113,6 +113,20 @@ function alertSquad(enemy, target) {
     }
 }
 
+// The most tempting player mech for an enemy: near, shooting at it, or nearly dead.
+function bestTarget(enemy, range) {
+  let best = null, bestScore = Infinity;
+  for (const o of playerUnits()) {
+    const d = distance(enemy, o);
+    if (o.hp <= 0 || d > range) continue;
+    let score = d - TARGET_BIAS.wounded * (1 - o.hp / statsOf(o).maxHp);
+    if (o.id === enemy.targetId) score -= TARGET_BIAS.current;
+    if (o.id === enemy.lastHitBy) score -= TARGET_BIAS.attacker;
+    if (score < bestScore) { bestScore = score; best = o; }
+  }
+  return best;
+}
+
 // Twist the torso toward the target and fire once it lines up. Heavier units twist slower.
 function aimAndFire(u, target, stats, dt) {
   const angle = Math.atan2(target.y - u.y, target.x - u.x);
@@ -149,6 +163,7 @@ function damage(target, amount, source) {
   if (target.hp <= 0) return;
   target.hp -= amount;
   target.hitFlash = 0.15;
+  if (source) target.lastHitBy = source.id;
   if (target.team === ENEMY && source && target.targetId < 0 && statsOf(target).kind !== 'structure') alertSquad(target, source);
   if (target.hp <= 0) destroy(target);
 }
@@ -254,6 +269,19 @@ function thinkEnemy(u, stats, dt) {
       }
       u.torso = turnToward(u.torso, u.heading, dt * 4);
       return;
+    }
+  }
+
+  // Reconsider every 1–2 s, at random so a squad doesn't switch in unison.
+  u.retargetTimer = (u.retargetTimer ?? 1) - dt;
+  if (u.retargetTimer <= 0) {
+    u.retargetTimer = 1 + random();
+    const better = bestTarget(u, stats.aggro * LEASH);
+    u.lastHitBy = -1;
+    if (better && better !== target) {
+      target = better;
+      u.targetId = better.id;
+      u.repathTimer = 0;
     }
   }
 
