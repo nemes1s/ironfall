@@ -168,6 +168,7 @@ cardBar.addEventListener('dblclick', e => { if (e.target.closest('.card')) cente
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (key === ' ' && e.target.closest?.('#options, #options-button')) return; // Space works the controls there
+  if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
   keysDown.add(key);
   if (phase !== 'play') return;
   if (key.startsWith('arrow') || key === ' ') e.preventDefault();

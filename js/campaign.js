@@ -150,6 +150,7 @@ function endMission(won) {
     showScreen(`
       <h1>Lance lost</h1>
       <p>All four mechs are down after ${time}. Nothing is earned; your credits and upgrades are as they were before the mission.</p>
+      ${option('difficulty') === 'easy' ? '' : '<p>Too tough? Pick an easier difficulty in Options, at the top right.</p>'}
       <div class="actions">
         <button class="start-button" data-action="brief" data-focus>Retry mission</button>
         <button class="secondary" data-action="lab">Mech lab</button>

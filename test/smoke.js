@@ -119,6 +119,14 @@ run(`{
   setOption('showRange', true);
   drawRangeRings = original;
 }`);
+run(`{
+  showBriefing();
+  const mech = playerUnits()[0], foe = units.find(u => u.type === 'bunker');
+  const lost = (u, level) => { setOption('difficulty', level); u.hp = 100; damage(u, 10, null); return 100 - u.hp; };
+  if (option('difficulty') !== 'normal' || lost(mech, 'normal') !== 10 || lost(foe, 'normal') !== 10) throw new Error('normal changes damage');
+  if (!(lost(mech, 'easy') < 10 && lost(foe, 'easy') > 10 && lost(mech, 'hard') > 10)) throw new Error('difficulty not applied');
+  setOption('difficulty', 'normal');
+}`);
 console.log('ok options');
 
 // ---- Sound ----------------------------------------------------------------------
@@ -155,6 +163,48 @@ run(`{
   if (raider.targetId !== b.id) throw new Error('enemy ignored its attacker');
 }`);
 console.log('ok enemy targeting');
+
+// ---- Wall corners ---------------------------------------------------------------
+// Spots where a route clips a corner once froze units for good (mission 2). Enemies must get past.
+run(`{
+  campaign.mission = 1; showBriefing();
+  const [, bulwark, lancer, mortar] = playerUnits(), turret = units.find(u => u.type === 'turret' && Math.floor(u.x / TILE) === 54);
+  const { x: tx, y: ty } = turret;
+  for (const [mech, x, y] of [[bulwark, 1503.9542, 764.5593], [lancer, 1023.0909, 990.0999], [mortar, 1406.3122, 639.3375]]) {
+    mech.x = x; mech.y = y; mech.team = ENEMY;
+    for (let i = 0; i < 1800; i++) {
+      if (i % 48 === 0) mech.path = findPath(mech.x, mech.y, tx, ty);
+      followPath(mech, statsOf(mech), 1 / 30);
+    }
+    if (distance(mech, turret) > 3 * TILE) throw new Error('enemy stuck at a corner near ' + x + ',' + y);
+  }
+  campaign = newCampaign();
+}`);
+console.log('ok wall corners');
+
+// ---- Buildings: walking into one, and calling for help -----------------------------
+run(`{
+  campaign.mission = 1; showBriefing();
+  const turret = units.find(u => u.type === 'turret'), tank = units.find(u => u.type === 'tank'), mech = playerUnits()[3];
+  const reset = (gap) => {
+    units = [turret, tank, mech];
+    turret.hp = 200; tank.targetId = -1; tank.path = []; tank.wanderTimer = 99; tank.stuckCheck = null;
+    tank.x = turret.x - 60; tank.y = turret.y; mech.x = turret.x - gap; mech.y = turret.y;
+  };
+  reset(2000);
+  tank.path = [[turret.x, turret.y]];
+  for (let i = 0; i < 300; i++) update(1 / 60);
+  if (tank.path.length) throw new Error('tank keeps pushing against a turret');
+
+  reset(330); // beyond the tank's own sight
+  damage(turret, 1, mech);
+  if (tank.targetId !== mech.id) throw new Error('tank ignored an attack on a nearby turret');
+  reset(900); // too far to chase
+  damage(turret, 1, mech);
+  if (tank.targetId !== -1 || !tank.path.length) throw new Error('tank did not investigate a distant attack');
+  campaign = newCampaign();
+}`);
+console.log('ok buildings');
 
 // ---- Every mission ------------------------------------------------------------------
 const framesPerMission = +process.argv[2] || 9000;

@@ -103,12 +103,14 @@ function nearestTarget(from, team, range, onlyVisible) {
 }
 
 // An enemy that spots or is shot by a player unit calls in idle friends nearby.
+// Buildings do too. Friends too far away to give chase head toward the attacker anyway.
 function alertSquad(enemy, target) {
   enemy.targetId = target.id;
   enemy.repathTimer = 0;
   for (const o of units)
     if (o.team === ENEMY && statsOf(o).kind !== 'structure' && o.targetId < 0 && distance(o, enemy) < ALERT_RADIUS) {
-      o.targetId = target.id;
+      if (distance(o, target) < statsOf(o).aggro * LEASH) o.targetId = target.id;
+      else o.path = findPath(o.x, o.y, target.x, target.y);
       o.repathTimer = 0;
     }
 }
@@ -163,10 +165,11 @@ function fire(u, target, stats) {
 function damage(target, amount, source) {
   if (target.hp <= 0) return;
   if (target.type === 'bunker' && target.hp === statsOf(target).maxHp) SOUNDS.alarm(target); // first hit
-  target.hp -= amount;
+  const { playerTakes, enemyTakes } = DIFFICULTY[option('difficulty')];
+  target.hp -= amount * (target.team === PLAYER ? playerTakes : target.team === ENEMY ? enemyTakes : 1);
   target.hitFlash = 0.15;
   if (source) target.lastHitBy = source.id;
-  if (target.team === ENEMY && source && target.targetId < 0 && statsOf(target).kind !== 'structure') alertSquad(target, source);
+  if (target.team === ENEMY && source && (target.targetId < 0 || statsOf(target).kind === 'structure')) alertSquad(target, source);
   if (target.hp <= 0) destroy(target);
 }
 
@@ -303,10 +306,28 @@ function followPath(u, stats, dt) {
   const slow = terrain[tileIndexOf(u)] === TERRAIN.SCRUB ? SCRUB_SLOWDOWN : 1;
   const step = Math.min(stats.speed * slow * dt, d);
   const nx = u.x + dx / d * step, ny = u.y + dy / d * step;
+  // Routes can clip a wall corner by a few pixels. Enemies slide along the wall to get past it;
+  // player mechs stop there on purpose, so corners need some care.
+  const canSlide = shift => u.team !== PLAYER && Math.abs(shift) > step * 0.05;
   if (isWalkableAt(nx, ny)) { u.x = nx; u.y = ny; }
-  else u.path.shift(); // blocked: skip this waypoint
+  else if (canSlide(nx - u.x) && isWalkableAt(nx, u.y)) u.x = nx;
+  else if (canSlide(ny - u.y) && isWalkableAt(u.x, ny)) u.y = ny;
+  else u.path.shift(); // truly blocked: skip this waypoint
   u.heading = turnToward(u.heading, Math.atan2(dy, dx), dt * 7);
   u.gaitPhase += step * 2.6 / stats.size; // bigger mechs take longer strides
+}
+
+// Routes ignore buildings and other units, so an enemy can end up pushing against one.
+// Once a second, if it has barely moved: patrols give up, chasers step aside and try again.
+function unstickEnemy(u, stats, dt) {
+  if (!u.path.length) { u.stuckCheck = null; return; }
+  u.stuckCheck ??= { x: u.x, y: u.y, timer: 1 };
+  if ((u.stuckCheck.timer -= dt) > 0) return;
+  if (distance(u, u.stuckCheck) < stats.speed * 0.2) {
+    u.path = u.targetId < 0 ? [] : findPath(u.x, u.y, u.x + jitter(120), u.y + jitter(120));
+    u.repathTimer = 0.8;
+  }
+  u.stuckCheck = null;
 }
 
 // Push overlapping units apart. Structures never move.
@@ -352,6 +373,7 @@ function update(dt) {
     if (u.team === PLAYER) thinkPlayer(u, stats, dt);
     else if (u.team === ENEMY) thinkEnemy(u, stats, dt);
     followPath(u, stats, dt);
+    if (u.team === ENEMY) unstickEnemy(u, stats, dt);
 
     u.hitFlash = Math.max(0, u.hitFlash - dt);
     for (let i = 0; i < u.recoil.length; i++) u.recoil[i] = Math.max(0, u.recoil[i] - dt * (stats.weapon === 'laser' ? 2.5 : 6));
