@@ -157,6 +157,42 @@ const MODELS = {
   },
 };
 
+Object.assign(MODELS, {
+  // Enemy heavy: same frame as the Bulwark, in enemy colours.
+  brute: MODELS.bulwark,
+
+  // Lattice radio mast with a dish and a blinking tip (drawn in drawUnit).
+  relay(u, s, rig, col) {
+    const base = frame([u.x, u.y, 0], 0), turned = frame([u.x, u.y, 0], PI / 4);
+    part(base, s, [0, 0, 0.15], [0.7, 0.7, 0.15], '#4a453f');
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]])
+      part(base, s, [dx * 0.3, dy * 0.3, 1.5], [0.05, 0.05, 1.35], col.frame);  // legs
+    for (const z of [0.8, 1.6, 2.4]) part(turned, s, [0, 0, z], [0.45, 0.04, 0.03], col.gun); // cross braces
+    part(base, s, [0, 0, 2.9], [0.2, 0.2, 0.06], col.armor);
+    part(frame([u.x, u.y, 0], missionTime * 0.6), s, [0.35, 0, 3.1], [0.06, 0.4, 0.3], col.panel, 0.3); // turning dish
+  },
+
+  // Fuel depot: a vertical tank beside stacked supply crates.
+  depot(u, s, rig, col) {
+    const base = frame([u.x, u.y, 0], 0), tankAt = [u.x - 0.35 * s, u.y, 0];
+    part(base, s, [0, 0, 0.06], [1, 0.8, 0.06], '#4a453f');
+    for (const yaw of [0, PI / 4]) part(frame(tankAt, yaw), s, [0, 0, 0.6], [0.38, 0.38, 0.55], '#b9452f');
+    part(base, s, [-0.35, 0, 0.75], [0.4, 0.4, 0.06], col.stripe);             // hazard band
+    part(base, s, [0.45, -0.35, 0.3], [0.25, 0.25, 0.24], '#7d6a4d');
+    part(base, s, [0.45, 0.25, 0.3], [0.25, 0.25, 0.24], '#8a7656');
+    part(base, s, [0.45, -0.05, 0.8], [0.25, 0.25, 0.24], '#7d6a4d');
+  },
+
+  // Fuel barrel: an octagonal drum with yellow bands.
+  barrel(u, s, rig, col) {
+    for (const f of [frame([u.x, u.y, 0], 0), frame([u.x, u.y, 0], PI / 4)]) {
+      part(f, s, [0, 0, 0.75], [0.55, 0.55, 0.75], col.armor);
+      part(f, s, [0, 0, 0.45], [0.57, 0.57, 0.08], col.stripe);
+      part(f, s, [0, 0, 1.1], [0.57, 0.57, 0.08], col.stripe);
+    }
+  },
+});
+
 function drawUnit(u) {
   const size = UNIT_TYPES[u.type].size;
   drawOnGround(u.x, u.y, 0, () => {
@@ -166,9 +202,11 @@ function drawUnit(u) {
   MODELS[u.type](u, size, RIGS[u.type], TEAM_COLORS[u.team], u.recoil);
   drawBoxes(1 + u.hitFlash * 6);
 
-  if (u.type === 'bunker') { // blinking lamp on the mast
-    const [x, y] = toScreen(u.x + 0.6 * size, u.y - 0.6 * size, 2 * size);
-    ctx.fillStyle = Math.sin(missionTime * 5) > 0 ? '#ff4a3a' : '#5a1a14';
+  // Blinking lamps on the bunker's and relay's masts.
+  const lamp = u.type === 'bunker' ? [0.6, -0.6, 2] : u.type === 'relay' ? [0, 0, 3.05] : null;
+  if (lamp) {
+    const [x, y] = toScreen(u.x + lamp[0] * size, u.y + lamp[1] * size, lamp[2] * size);
+    ctx.fillStyle = Math.sin(missionTime * 5 + u.id) > 0 ? '#ff4a3a' : '#5a1a14';
     ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill();
   }
 }

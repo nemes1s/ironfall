@@ -7,11 +7,15 @@ let crates = [];      // repair crates on the ground
 let pings = [];       // order markers on the ground
 let selected = new Set(); // ids of selected player units
 let nextId = 1, kills = 0, missionTime = 0;
-let phase = 'brief';  // brief | play | over
+let salvage = 0;      // credits earned from kills this mission, banked on a win
+let objectives = [];  // the current mission's objectives, each with a live `status`
+let winCountdown = -1; // seconds until the win screen once primaries are done
+let phase = 'brief';  // brief | lab | play | over
 let explored, visible; // per tile: ever seen / seen right now
 let fogTimer = 0;
 
-const statsOf = u => UNIT_TYPES[u.type];
+// Player units carry upgraded copies of their stats; everyone else shares UNIT_TYPES.
+const statsOf = u => u.stats;
 const liveUnit = id => units.find(u => u.id === id && u.hp > 0);
 const playerUnits = () => units.filter(u => u.team === PLAYER);
 
@@ -20,10 +24,9 @@ const isVisibleToPlayer = u =>
   u.team === PLAYER || visible[tileIndexOf(u)] === 1 ||
   (statsOf(u).kind === 'structure' && explored[tileIndexOf(u)] === 1);
 
-function spawnUnit(type, team, [x, y], slot = -1) {
-  const heading = team === PLAYER ? -PI / 4 : PI * 0.75; // face the enemy base / the landing zone
+function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYPES[type], heading = random() * 2 * PI } = {}) {
   const unit = {
-    id: nextId++, type, team, slot, x, y, hp: UNIT_TYPES[type].maxHp,
+    id: nextId++, type, team, slot, tag, stats, x, y, hp: stats.maxHp,
     heading, torso: heading,       // legs and torso turn separately
     gaitPhase: 0, moveBlend: 0,    // walk cycle and 0..1 how much it is walking
     path: [], order: null, targetId: -1,
@@ -35,20 +38,24 @@ function spawnUnit(type, team, [x, y], slot = -1) {
   return unit;
 }
 
-function newGame() {
-  generateMap();
+// Sets up a fresh battle for `mission`. `statsFor(type)` gives each player mech's upgraded stats.
+function startMission(mission, statsFor) {
+  generateMap(mission.map);
   paintGround();
   units = []; shots = []; beams = []; particles = []; crates = []; pings = [];
-  nextId = 1; kills = 0; missionTime = 0;
+  nextId = 1; kills = 0; missionTime = 0; salvage = 0; winCountdown = -1;
   explored = new Uint8Array(MAP_W * MAP_H);
   visible = new Uint8Array(MAP_W * MAP_H);
 
-  PLAYER_START.forEach((tile, i) => spawnUnit(ROSTER[i], PLAYER, spawnPoint(...tile), i));
-  spawnUnit('bunker', ENEMY, spawnPoint(...BUNKER_TILE));
-  TURRET_TILES.forEach(tile => spawnUnit('turret', ENEMY, spawnPoint(...tile)));
-  for (const patrol of PATROLS)
-    patrol.units.forEach((type, i) => spawnUnit(type, ENEMY, spawnPoint(patrol.at[0] + i, patrol.at[1] + i % 2)));
+  // Face the lance toward the middle of the map.
+  const [sx, sy] = mission.start[0];
+  const facing = Math.atan2(MAP_H / 2 - sy, MAP_W / 2 - sx);
+  mission.start.forEach((tile, i) =>
+    spawnUnit(ROSTER[i], PLAYER, spawnPoint(...tile), { slot: i, stats: statsFor(ROSTER[i]), heading: facing }));
+  for (const [type, tx, ty, tag] of mission.spawns)
+    spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag });
 
+  objectives = mission.objectives.map(o => ({ ...o, status: 'open', total: countLeft(o) }));
   selected = new Set(playerUnits().map(u => u.id));
   updateFog();
   buildCards();
@@ -109,7 +116,7 @@ function alertSquad(enemy, target) {
 // Twist the torso toward the target and fire once it lines up. Heavier units twist slower.
 function aimAndFire(u, target, stats, dt) {
   const angle = Math.atan2(target.y - u.y, target.x - u.x);
-  const twistSpeed = stats.kind === 'structure' ? 3 : 70 / stats.size;
+  const twistSpeed = stats.kind === 'structure' ? 3 : 70 / stats.size * (stats.twist || 1);
   u.torso = turnToward(u.torso, angle, dt * twistSpeed);
   const offAxis = Math.abs(turnToward(u.torso, angle, 9) - u.torso);
   if (offAxis < 0.25 && u.cooldown <= 0) fire(u, target, stats);
@@ -160,9 +167,19 @@ function destroy(u) {
 
   if (u.team === ENEMY) {
     kills++;
+    salvage += statsOf(u).bounty || 0;
     if (statsOf(u).kind !== 'structure' && random() < CRATE_CHANCE) crates.push({ x: u.x, y: u.y });
   }
-  if (u.type === 'bunker') setTimeout(() => endMission(true), 900);
+
+  // Fuel goes up and hurts everyone nearby, friend or foe; it can set off other barrels.
+  const blast = statsOf(u).explodes;
+  if (blast) {
+    explosion(u.x, u.y, 20);
+    for (const o of units) {
+      const d = distance(o, u);
+      if (o !== u && o.hp > 0 && d < blast.radius) damage(o, blast.damage * (1 - d / blast.radius * 0.5), null);
+    }
+  }
 }
 
 function updateShots(dt) {
@@ -214,6 +231,7 @@ function thinkPlayer(u, stats, dt) {
 }
 
 function thinkEnemy(u, stats, dt) {
+  if (!stats.weapon) return; // relays, depots
   if (stats.kind === 'structure') {
     const enemy = nearestTarget(u, PLAYER, stats.range);
     if (enemy) aimAndFire(u, enemy, stats, dt);
@@ -302,7 +320,7 @@ function update(dt) {
     const stats = statsOf(u), oldX = u.x, oldY = u.y, oldPhase = u.gaitPhase;
     u.cooldown -= dt;
     if (u.team === PLAYER) thinkPlayer(u, stats, dt);
-    else thinkEnemy(u, stats, dt);
+    else if (u.team === ENEMY) thinkEnemy(u, stats, dt);
     followPath(u, stats, dt);
 
     u.hitFlash = Math.max(0, u.hitFlash - dt);
@@ -324,5 +342,37 @@ function update(dt) {
   updateParticles(dt);
   pickUpCrates();
 
-  if (phase === 'play' && !playerUnits().length) endMission(false);
+  updateObjectives();
+  if (phase !== 'play') return;
+  if (!playerUnits().length) endMission(false);
+  else if (winCountdown >= 0 && (winCountdown -= dt) < 0) endMission(true);
+}
+
+// ---- Objectives -----------------------------------------------------------------
+
+// How many targets an objective still has standing (destroy objectives only).
+function countLeft(o) {
+  if (o.type === 'destroy') return units.filter(u => u.tag === o.tag && u.hp > 0).length;
+  if (o.type === 'destroyAll') return units.filter(u => u.team === ENEMY && u.type === o.unitType && u.hp > 0).length;
+  return 0;
+}
+
+// Objectives settle as soon as they can. noLosses and time stay open until the
+// mission is won (see settleObjectives), but can fail early.
+function updateObjectives() {
+  for (const o of objectives) {
+    if (o.status !== 'open') continue;
+    if (o.type === 'destroy' || o.type === 'destroyAll') { if (!countLeft(o)) o.status = 'done'; }
+    else if (o.type === 'reach') {
+      const spot = { x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE };
+      if (playerUnits().some(u => distance(u, spot) < TILE * 1.5)) o.status = 'done';
+    }
+    else if (o.type === 'noLosses') { if (playerUnits().length < ROSTER.length) o.status = 'failed'; }
+    else if (o.type === 'time') { if (missionTime > o.limit) o.status = 'failed'; }
+  }
+  if (winCountdown < 0 && objectives.filter(o => o.primary).every(o => o.status === 'done')) winCountdown = 1.2;
+}
+
+function settleObjectives() {
+  for (const o of objectives) if (o.status === 'open' && (o.type === 'noLosses' || o.type === 'time')) o.status = 'done';
 }

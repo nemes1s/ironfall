@@ -5,10 +5,15 @@ const minimapCtx = minimap.getContext('2d');
 const MINIMAP_SCALE = minimap.width / (CAMERA_BOUNDS.right - CAMERA_BOUNDS.left);
 const cardBar = document.getElementById('cards');
 const statusPanel = document.getElementById('status');
+const objectivePanel = document.getElementById('objective');
 const overlay = document.getElementById('overlay');
 const dialog = document.getElementById('dialog');
 
 const SELECT_COLOR = '#7ff3ff';
+const TEAM_DOT = ['#7ff3ff', '#ff5a46', '#ffb347']; // minimap and health bar colour per team
+const MARKER_COLOR = '#ffd84a';
+const reachSpots = () => objectives.filter(o => o.type === 'reach' && o.status === 'open')
+  .map(o => ({ x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE }));
 const ROCK_HEIGHT = 26;
 const ROCK_TOPS = { lit: ['#9c8268', '#a58a6f', '#947b62'], dim: ['#4a3e33', '#4e4136', '#463a30'] };
 
@@ -69,6 +74,11 @@ function drawGroundLayer() {
   for (const u of units) {
     if (!selected.has(u.id)) continue;
     ctx.beginPath(); ctx.arc(u.x, u.y, statsOf(u).size * 1.35, 0, 7); ctx.stroke();
+  }
+  ctx.strokeStyle = MARKER_COLOR; // objective markers pulse on the ground
+  for (const spot of reachSpots()) {
+    ctx.globalAlpha = 0.5 + Math.sin(missionTime * 4) * 0.3;
+    ctx.beginPath(); ctx.arc(spot.x, spot.y, TILE * 1.5, 0, 7); ctx.stroke();
   }
   for (const p of pings) {
     ctx.globalAlpha = p.life / 0.6;
@@ -131,6 +141,20 @@ function drawShots() {
   }
 }
 
+// A column of light over each objective spot, visible through the fog.
+function drawObjectiveBeacons() {
+  ctx.globalCompositeOperation = 'lighter';
+  for (const spot of reachSpots()) {
+    const [x, y] = toScreen(spot.x, spot.y);
+    ctx.globalAlpha = 0.35 + Math.sin(missionTime * 4) * 0.15;
+    ctx.fillStyle = MARKER_COLOR;
+    ctx.fillRect(x - 3, y - 90, 6, 90);
+    ctx.beginPath(); ctx.arc(x, y - 90, 6, 0, 7); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
 function drawBeams() {
   ctx.globalCompositeOperation = 'lighter';
   for (const b of beams) {
@@ -180,7 +204,7 @@ function drawHealthBars(visibleUnits) {
     const [sx, sy] = toScreen(u.x, u.y), w = size * 2.2, x = sx - w / 2, y = sy - unitTop(u) - 12;
     ctx.fillStyle = '#000a';
     ctx.fillRect(x - 1, y - 1, w + 2, 6);
-    ctx.fillStyle = u.team === ENEMY ? '#ff6a55' : u.hp / max < 0.35 ? '#ffb23f' : SELECT_COLOR;
+    ctx.fillStyle = u.team !== PLAYER ? TEAM_DOT[u.team] : u.hp / max < 0.35 ? '#ffb23f' : SELECT_COLOR;
     ctx.fillRect(x, y, w * Math.max(0, u.hp) / max, 4);
   }
 }
@@ -210,9 +234,11 @@ function drawMinimap() {
   for (const u of units) {
     if (!isVisibleToPlayer(u)) continue;
     const r = statsOf(u).kind === 'structure' ? 40 : 26; // world pixels, so dots stay readable
-    m.fillStyle = u.team === ENEMY ? '#ff5a46' : SELECT_COLOR;
+    m.fillStyle = TEAM_DOT[u.team];
     m.fillRect(u.x - r, u.y - r, r * 2, r * 2);
   }
+  m.fillStyle = MARKER_COLOR;
+  for (const spot of reachSpots()) m.fillRect(spot.x - 40, spot.y - 40, 80, 80);
   m.restore();
   m.strokeStyle = '#fff';
   m.lineWidth = 1 / MINIMAP_SCALE;
@@ -231,6 +257,7 @@ function render() {
   drawShots();
   drawBeams();
   drawParticles();
+  drawObjectiveBeacons();
   drawHealthBars(visibleUnits);
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -251,26 +278,18 @@ function buildCards() {
     </button>`).join('');
 }
 
+const OBJECTIVE_MARK = { open: '○', done: '✓', failed: '✗' };
+
 function updateHud() {
-  statusPanel.textContent = `${formatTime(missionTime)} · ${kills} kills · ${playerUnits().length}/${ROSTER.length} mechs`;
+  statusPanel.textContent = `${formatTime(missionTime)} · ${kills} kills · salvage ${formatCredits(salvage)} · ${playerUnits().length}/${ROSTER.length} mechs`;
+  objectivePanel.innerHTML = `<b>${currentMission().name}</b><ul>${objectives.map(o => {
+    const progress = o.total > 1 ? ` (${o.total - countLeft(o)}/${o.total})` : '';
+    return `<li class="${o.status}">${OBJECTIVE_MARK[o.status]} ${o.text}${progress}${o.reward ? ` <small>+${formatCredits(o.reward)}</small>` : ''}</li>`;
+  }).join('')}</ul>`;
   for (const card of cardBar.querySelectorAll('.card')) {
     const u = unitInSlot(+card.dataset.slot);
     card.classList.toggle('dead', !u);
     card.classList.toggle('selected', !!u && selected.has(u.id));
     card.querySelector('i').style.width = (u ? u.hp / statsOf(u).maxHp * 100 : 0) + '%';
   }
-}
-
-function endMission(won) {
-  if (phase !== 'play') return;
-  phase = 'over';
-  overlay.hidden = false;
-  const alive = playerUnits().length, time = formatTime(missionTime);
-  dialog.innerHTML = `
-    <h1>${won ? 'Mission complete' : 'Lance lost'}</h1>
-    <p>${won
-      ? `Bunker destroyed in ${time} with ${alive} of ${ROSTER.length} mechs standing and ${kills} kills.`
-      : `All four mechs are down after ${time}. The bunker still stands.`}</p>
-    <button class="start-button" id="start-button">Redeploy</button>`;
-  document.getElementById('start-button').focus();
 }

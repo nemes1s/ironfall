@@ -29,7 +29,12 @@ canvas { -webkit-user-drag: none; user-drag: none; }
   pointer-events: none;
 }
 .panel { background: #1c211ee6; border: 1px solid var(--edge); padding: 6px 12px; border-radius: 6px; }
-#objective b { color: var(--accent); }
+#objective { max-width: 420px; }
+#objective:empty { display: none; }
+#objective ul { margin: 2px 0 0; padding: 0; list-style: none; }
+#objective li.done { color: #9de8a8; }
+#objective li.failed { color: #ff8a7a; text-decoration: line-through; }
+#objective small { opacity: .75; }
 
 #cards {
   position: fixed; left: 10px; bottom: 10px; right: 222px;
@@ -51,7 +56,7 @@ canvas { -webkit-user-drag: none; user-drag: none; }
   background: #000; border: 1px solid var(--edge); border-radius: 6px; cursor: pointer;
 }
 
-#overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: #0b0e0cd8; }
+#overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: #0b0e0cd8; overflow: auto; }
 #overlay[hidden] { display: none; }
 .dialog {
   max-width: 580px; padding: 28px;
@@ -66,6 +71,42 @@ kbd { background: #0007; border: 1px solid var(--edge); border-radius: 4px; padd
   background: var(--accent); color: #1a1206; border: 0; border-radius: 6px;
   font: 700 18px "Chakra Petch", sans-serif; cursor: pointer;
 }
+h2 { font-size: 20px; margin: 18px 0 6px; }
+.kicker { margin: 0 0 4px; color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.secondary, .small, .link { font: inherit; color: var(--ink); cursor: pointer; }
+.secondary { min-height: 44px; padding: 10px 20px; background: transparent; border: 1px solid var(--edge); border-radius: 6px; margin-top: 6px; }
+.link { background: none; border: 0; padding: 10px 0; opacity: .7; text-decoration: underline; min-height: 44px; }
+details summary { cursor: pointer; padding: 6px 0; }
+
+.objectives { list-style: none; padding: 0; margin: 0 0 12px; }
+.objectives li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--edge); }
+.objectives li.primary { font-weight: 700; }
+.objectives b { color: var(--accent); white-space: nowrap; }
+
+.payout { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+.payout td { padding: 6px 0; border-bottom: 1px solid var(--edge); }
+.payout td:last-child { text-align: right; white-space: nowrap; }
+.payout tr.failed td, .payout tr.open td { opacity: .5; }
+.payout tr.total td { font-weight: 700; color: var(--accent); border-bottom: 0; }
+
+.dialog.wide { max-width: 1180px; width: 100%; }
+.lab { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.mech { background: #141816; border: 1px solid var(--edge); border-radius: 8px; padding: 12px; }
+.mech h3 { margin: 0 0 8px; font-size: 20px; }
+.mech h3 small { opacity: .7; font-weight: 500; font-size: 14px; }
+.mech ul { list-style: none; padding: 0; margin: 8px 0; }
+.mech li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--edge); }
+.upgrade-name small { display: block; opacity: .7; font-size: 13px; }
+.pips { color: var(--accent); letter-spacing: 2px; }
+.small { min-width: 44px; min-height: 44px; padding: 0 8px; background: #252b28; border: 1px solid var(--edge); border-radius: 6px; }
+.small.buy { color: #ffd2b0; }
+.small:disabled { opacity: .35; cursor: default; }
+.power span { font-size: 13px; }
+.meter { height: 8px; background: #0009; border-radius: 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--player); }
+.stats { font-size: 13px; opacity: .8; margin: 6px 0 0; }
+
 button:focus-visible { outline: 2px solid var(--player); outline-offset: 2px; }
 
 @media (max-width: 700px) {

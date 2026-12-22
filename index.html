@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ironfall</title>
-  <meta name="claude:search" content="An original real-time tactics game in the browser where you command a lance of four combat mechs across a fog-covered badlands map. Select mechs with clicks or a drag box, order them to move and attack, use spotting and long-range artillery, and destroy the enemy command bunker. Isometric view with raised mesas, trees and lit 3D box-model mechs with walking legs, recoiling guns and muzzle flashes, minimap and unit cards; a squad-based mech RTS.">
+  <meta name="claude:search" content="An original real-time tactics game in the browser where you command a lance of four combat mechs across a fog-covered badlands map. Play a three-mission campaign: select mechs with clicks or a drag box, order them to move and attack, use spotting, artillery and explosive barrels, complete side objectives for credits, and upgrade armor, weapons and more in a mech lab between missions. Isometric view with raised mesas, trees and lit 3D box-model mechs with walking legs, recoiling guns and muzzle flashes, minimap and unit cards; a squad-based mech RTS.">
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,26 +12,26 @@
   <canvas id="view"></canvas>
 
   <div id="top-bar">
-    <div class="panel" id="objective"><b>Objective:</b> destroy the enemy command bunker (north-east)</div>
+    <div class="panel" id="objective"></div>
     <div class="panel" id="status">Ready</div>
   </div>
   <div id="cards"></div>
   <canvas id="minimap" width="200" height="100"></canvas>
 
   <div id="overlay">
-    <div class="dialog" id="dialog">
-      <h1>Ironfall</h1>
-      <p>Your lance of four mechs has dropped into the south-west badlands. Raiders patrol the canyons, and the enemy command bunker sits in the north-east behind a turret line. Destroy it.</p>
-      <p><kbd>Click</kbd> a mech or drag a box to select · <kbd>Click</kbd> ground to move · <kbd>Click</kbd> an enemy to attack (right-click works too)<br>
-        <kbd>1</kbd>–<kbd>4</kbd> pick a mech · <kbd>Q</kbd> all · <kbd>X</kbd> stop · <kbd>Esc</kbd> deselect · <kbd>Space</kbd> find selection · <kbd>WASD</kbd>, arrows or the minimap to scroll</p>
-      <p>Mech torsos turn independently of their legs, and heavier mechs twist slower. The Mortar shells an area from far away but needs someone to spot. The Lancer outranges turrets. The Hare sees furthest. The Bulwark soaks fire. Wrecks sometimes leave repair crates.</p>
-      <button class="start-button" id="start-button">Deploy lance</button>
-    </div>
+    <div class="dialog" id="dialog"><h1>Ironfall</h1><p>Loading…</p></div>
   </div>
+
+  <template id="controls-help">
+    <p><kbd>Click</kbd> a mech or drag a box to select · <kbd>Click</kbd> ground to move · <kbd>Click</kbd> an enemy or a barrel to attack it (right-click works too)<br>
+      <kbd>1</kbd>–<kbd>4</kbd> pick a mech · <kbd>Q</kbd> all · <kbd>X</kbd> stop · <kbd>Esc</kbd> deselect · <kbd>Space</kbd> find selection · <kbd>WASD</kbd>, arrows or the minimap to scroll</p>
+    <p>Torsos turn independently of legs; heavier mechs twist slower. The Mortar shells an area from far away but needs a spotter. The Lancer outranges turrets, the Hare sees furthest, the Bulwark soaks fire. Fuel barrels and depots explode and hurt everyone nearby. Wrecks sometimes leave repair crates.</p>
+  </template>
 
   <!-- Plain scripts sharing one global scope, loaded in dependency order. -->
   <script src="js/config.js"></script>
   <script src="js/util.js"></script>
+  <script src="js/missions.js"></script>
   <script src="js/map.js"></script>
   <script src="js/iso.js"></script>
   <script src="js/models.js"></script>
@@ -39,6 +39,7 @@
   <script src="js/game.js"></script>
   <script src="js/render.js"></script>
   <script src="js/input.js"></script>
+  <script src="js/campaign.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

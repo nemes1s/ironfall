@@ -1,6 +1,8 @@
-// Headless smoke test: loads the game scripts with a fake canvas that throws on
-// the inputs a browser rejects, then plays a scripted battle.
-// Run: node test/smoke.js [frames]
+// Headless smoke test. Loads the game scripts with a fake canvas that throws on
+// the inputs a browser rejects, then for every mission: checks that each objective
+// can be reached from the landing zone, checks input, and plays a scripted battle.
+// Also checks the mech lab and the mission payout.
+// Run: node test/smoke.js [frames per mission]
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const root = path.join(__dirname, '..');
@@ -21,57 +23,113 @@ const fakeContext = () => new Proxy({}, {
   set(store, key, value) { store[key] = value; return true; },
 });
 const fakeElement = () => ({
-  getContext: fakeContext, addEventListener() {}, querySelectorAll: () => [], focus() {}, setPointerCapture() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
-  classList: { toggle() {} }, style: {}, width: 200, height: 100, hidden: false, innerHTML: '',
+  getContext: fakeContext, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null,
+  focus() {}, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+  classList: { toggle() {} }, style: {}, width: 200, height: 100, hidden: false, innerHTML: '', dataset: {},
 });
 
 let now = 0, frames = [];
-const elements = {};
+const elements = {}, storage = {};
 const sandbox = {
   document: { getElementById: id => (elements[id] ??= fakeElement()), createElement: fakeElement },
+  localStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
   innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
-  addEventListener() {}, setTimeout: (fn, ms) => fn(),
-  requestAnimationFrame: fn => frames.push(fn),
-  performance: { now: () => now },
-  console, Math, Map, Set, Array, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
+  addEventListener() {}, requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
+  console, Math, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
 for (const src of scripts) vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), sandbox, { filename: src });
-
 const run = code => vm.runInContext(code, sandbox);
-run("phase = 'play'");
+const fail = (...msg) => { console.error('FAIL', ...msg); process.exit(1); };
 
-// Input: a drag box over the whole screen selects the lance; a click orders a move.
-run(`{
-  selected.clear();
-  selectInBox({ startX: 0, startY: 0, x: viewW, y: viewH }, false);
-  if (selected.size !== ROSTER.length) throw new Error('box select picked ' + selected.size + ' units');
-  issueOrder({ clientX: viewW / 2 + 60, clientY: viewH / 2 - 40 });
-  if (!playerUnits().some(u => u.order === 'move' && u.path.length)) throw new Error('move order gave no path');
-}`);
-
-const total = +process.argv[2] || 20000;
-let killsSeen = 0;
-for (let f = 0; f < total; f++) {
+function step(label) {
   now += 1000 / 60;
-  // Every 2 s, send the whole lance at the nearest enemy.
-  if (f % 120 === 0) run(`{
-    const me = playerUnits(), foes = units.filter(u => u.team === ENEMY);
-    if (me.length && foes.length) {
-      foes.sort((a, b) => distance(a, me[0]) - distance(b, me[0]));
-      for (const u of me) { u.order = 'attack'; u.targetId = foes[0].id; u.repathTimer = 0; }
-    }
-  }`);
   const pending = frames;
   frames = [];
   try { pending.forEach(fn => fn(now)); }
-  catch (e) { console.error(`FAIL at frame ${f}:`, e.stack.split('\n').slice(0, 4).join('\n')); process.exit(1); }
-  if (!frames.length) { console.error(`FAIL: game loop stopped at frame ${f}`); process.exit(1); }
-  killsSeen = run('kills');
-  if (run('phase') === 'over') break;
+  catch (e) { fail(label, e.stack.split('\n').slice(0, 4).join('\n')); }
+  if (!frames.length) fail(label, 'game loop stopped');
 }
-const summary = run('({ mine: playerUnits().length, enemies: units.filter(u => u.team === ENEMY).length, phase, time: formatTime(missionTime) })');
-if (!killsSeen) { console.error('FAIL: no enemy destroyed', summary); process.exit(1); }
-console.log('ok', { kills: killsSeen, ...summary });
+
+// ---- Mech lab -------------------------------------------------------------------
+run(`{
+  campaign = newCampaign();
+  campaign.credits = 100000;
+  const before = upgradedStats('hare');
+  buyUpgrade('hare', 'armor'); buyUpgrade('hare', 'weapons');
+  const after = upgradedStats('hare');
+  if (!(after.maxHp > before.maxHp && after.damage > before.damage)) throw new Error('upgrades did not change stats');
+  for (let i = 0; i < 5; i++) buyUpgrade('hare', 'targeting');
+  if (powerUsed('hare') > POWER_SUPPLY.hare) throw new Error('power supply exceeded');
+  const credits = campaign.credits;
+  sellUpgrade('hare', 'armor');
+  if (campaign.credits !== credits + UPGRADES.armor.cost[0]) throw new Error('sell did not refund');
+  campaign = newCampaign();
+}`);
+console.log('ok mech lab');
+
+// ---- Every mission ------------------------------------------------------------------
+const framesPerMission = +process.argv[2] || 9000;
+const missionCount = run('MISSIONS.length');
+for (let m = 0; m < missionCount; m++) {
+  run(`campaign.mission = ${m}; showBriefing();`);
+  const name = run('currentMission().name');
+
+  // Everything an objective needs, and every spawn, must be reachable from the landing zone.
+  const unreachable = run(`{
+    const from = playerUnits()[0], bad = [];
+    const targets = units.filter(u => u.team !== PLAYER).map(u => [u.type + (u.tag ? '#' + u.tag : ''), u.x, u.y, statsOf(u).kind]);
+    for (const o of objectives) if (o.type === 'reach') targets.push(['reach', (o.at[0] + 0.5) * TILE, (o.at[1] + 0.5) * TILE, 'spot']);
+    for (const [label, x, y, kind] of targets) {
+      const p = findPath(from.x, from.y, x, y), end = p[p.length - 1];
+      // Structures are attacked from range, so getting within 4 tiles counts.
+      const slack = kind === 'structure' ? 4 * TILE : 1.6 * TILE;
+      if (!end || Math.hypot(end[0] - x, end[1] - y) > slack) bad.push(label + ' at tile ' + Math.floor(x / TILE) + ',' + Math.floor(y / TILE));
+    }
+    bad;
+  }`);
+  if (unreachable.length) fail(name, 'unreachable:', unreachable.join('; '));
+
+  run(`phase = 'play'; overlay.hidden = true;`);
+  if (m === 0) run(`{ // input: box select the whole screen, then order a move
+    selected.clear();
+    selectInBox({ startX: 0, startY: 0, x: viewW, y: viewH }, false);
+    if (selected.size !== ROSTER.length) throw new Error('box select picked ' + selected.size);
+    issueOrder({ clientX: viewW / 2 + 60, clientY: viewH / 2 - 40 });
+    if (!playerUnits().some(u => u.order === 'move' && u.path.length)) throw new Error('move order gave no path');
+  }`);
+
+  // Blow up a barrel straight away to exercise chain explosions.
+  run(`{ const b = units.find(u => u.type === 'barrel'); if (b) damage(b, 999, null); }`);
+
+  for (let f = 0; f < framesPerMission && run('phase') === 'play'; f++) {
+    if (f % 120 === 0) run(`{ // every 2 s, send the lance at the nearest enemy
+      const me = playerUnits(), foes = units.filter(u => u.team === ENEMY);
+      if (me.length && foes.length) {
+        foes.sort((a, b) => distance(a, me[0]) - distance(b, me[0]));
+        for (const u of me) { u.order = 'attack'; u.targetId = foes[0].id; u.repathTimer = 0; }
+      }
+    }`);
+    step(`${name} frame ${f}`);
+  }
+  const result = run(`({ phase, kills, time: formatTime(missionTime), mechs: playerUnits().length, objectives: objectives.map(o => o.status).join(' ') })`);
+  if (!result.kills) fail(name, 'no enemy destroyed', result);
+  console.log('ok', name, result);
+}
+
+// ---- Payout ----------------------------------------------------------------------
+run(`{
+  campaign = newCampaign();
+  showBriefing();
+  phase = 'play';
+  salvage = 250;
+  for (const o of objectives) if (o.primary) o.status = 'done';
+  const before = campaign.credits;
+  endMission(true);
+  const minimum = MISSIONS[0].reward + 250;
+  if (campaign.mission !== 1) throw new Error('campaign did not advance');
+  if (campaign.credits - before < minimum) throw new Error('payout too small: ' + (campaign.credits - before));
+  if (!JSON.parse(localStorage.getItem(SAVE_KEY)).mission) throw new Error('campaign not saved');
+}`);
+console.log('ok payout and save');

@@ -66,12 +66,12 @@ function unitUnderPointer(e) {
   return best;
 }
 
-// Order the selection to attack the enemy under the pointer, or move there in formation.
+// Order the selection to attack the enemy or object under the pointer, or move there in formation.
 function issueOrder(e) {
   if (!selected.size) return;
   const group = [...selected].map(liveUnit).filter(Boolean);
   const target = unitUnderPointer(e);
-  if (target && target.team === ENEMY) {
+  if (target && target.team !== PLAYER) {
     for (const u of group) { u.order = 'attack'; u.targetId = target.id; u.repathTimer = 0; }
     pings.push({ x: target.x, y: target.y, life: 0.6, color: '#ff5a46' });
     return;
@@ -181,11 +181,3 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keysDown.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keysDown.clear());
 addEventListener('resize', resize);
-
-// The dialog's button is re-rendered by endMission, so listen on the dialog.
-dialog.addEventListener('click', e => {
-  if (e.target.id !== 'start-button') return;
-  if (phase === 'over') newGame();
-  phase = 'play';
-  overlay.hidden = true;
-});

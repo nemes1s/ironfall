@@ -30,9 +30,10 @@ function valueNoise(cell) {
   };
 }
 
-// Fixed seed: every mission uses the same hand-checked map.
-function generateMap() {
-  seedRandom(90210);
+// Builds the terrain for a mission's map definition (see missions.js).
+// The seed is fixed per mission, so its map always comes out the same.
+function generateMap({ seed, roads, clearings }) {
+  seedRandom(seed);
   const elevation = valueNoise(6), detail = valueNoise(3), vegetation = valueNoise(5);
   terrain = new Uint8Array(MAP_W * MAP_H);
   for (let y = 0; y < MAP_H; y++) {
@@ -51,19 +52,14 @@ function generateMap() {
       for (let x = cx - r; x <= cx + r; x++)
         if (inBounds(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= r * r + 1) terrain[tileIndex(x, y)] = value;
   };
-  // Wiggly roads guarantee the start and the enemy base are connected.
-  const road = (ax, ay, bx, by) => {
+  // Wiggly roads guarantee the places they join are connected.
+  for (const [ax, ay, bx, by] of roads) {
     for (let i = 0; i <= 200; i++) {
       const t = i / 200, wiggle = Math.sin(t * PI * 3) * 3;
       fillCircle(Math.round(ax + (bx - ax) * t + wiggle), Math.round(ay + (by - ay) * t - wiggle), 1, TERRAIN.ROAD);
     }
-  };
-  road(6, MAP_H - 6, 30, 26);
-  road(30, 26, MAP_W - 8, 7);
-  road(6, MAP_H - 6, MAP_W - 14, MAP_H - 10);
-  road(MAP_W - 14, MAP_H - 10, MAP_W - 8, 7);
-  fillCircle(6, MAP_H - 6, 5, TERRAIN.GROUND);  // landing zone
-  fillCircle(MAP_W - 8, 7, 6, TERRAIN.GROUND);  // enemy base
+  }
+  for (const [x, y, r] of clearings) fillCircle(x, y, r, TERRAIN.GROUND);
 }
 
 // Paints the ground once. Scorch marks are added to it later as units die.

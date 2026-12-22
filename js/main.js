@@ -19,13 +19,14 @@ function gameLoop(now) {
 
 // When the page is updated while open, claude.ai hands back the last snapshot so
 // a battle in progress survives. SAVE_VERSION skips snapshots from older code.
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 function start(saved) {
   resize();
-  newGame();
+  if (saved?.version === SAVE_VERSION && saved.campaign) campaign = saved.campaign;
+  showBriefing();
   if (saved?.version === SAVE_VERSION && saved.phase === 'play') {
-    ({ units, crates, nextId, kills, missionTime, camera } = saved);
+    ({ units, crates, nextId, kills, salvage, missionTime, camera, objectives } = saved);
     explored = Uint8Array.from(saved.explored);
     selected = new Set(saved.selected);
     phase = 'play';
@@ -37,7 +38,7 @@ function start(saved) {
 }
 
 window.claude?.hot?.snapshot?.(() => ({
-  version: SAVE_VERSION, phase, units, crates, nextId, kills, missionTime, camera,
+  version: SAVE_VERSION, phase, campaign, units, crates, nextId, kills, salvage, missionTime, camera, objectives,
   explored: Array.from(explored || []), selected: [...selected],
 }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(start);
