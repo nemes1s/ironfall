@@ -32,7 +32,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/effects.js` | Particles: muzzle flashes, smoke, sparks, explosions, dust; plays their sounds |
 | `js/game.js` | Game state, fog of war, combat, explosives, AI, movement, objectives, the update tick |
 | `js/render.js` | Drawing the world, minimap and HUD |
-| `js/input.js` | Camera control, mouse selection and orders, keyboard |
+| `js/input.js` | Camera control, mouse and touch selection and orders, keyboard |
 | `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / debrief screens |
 | `js/main.js` | Game loop and start-up |
 

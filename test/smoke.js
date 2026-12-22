@@ -23,7 +23,7 @@ const fakeContext = () => new Proxy({}, {
   set(store, key, value) { store[key] = value; return true; },
 });
 const fakeElement = () => ({
-  getContext: fakeContext, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null,
+  on: {}, addEventListener(type, fn) { (this.on[type] ??= []).push(fn); }, getContext: fakeContext, querySelectorAll: () => [], querySelector: () => null,
   focus() {}, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
   classList: { toggle() {} }, style: {}, width: 200, height: 100, hidden: false, innerHTML: '', dataset: {},
 });
@@ -257,6 +257,37 @@ console.log('ok footsteps');
   panelOpen = false;
 }
 console.log('ok pause');
+
+// ---- Touch ----------------------------------------------------------------------
+{
+  let time = 0;
+  const send = (type, x, y, wait = 16, id = 1) => elements.view.on[type].forEach(fn => fn({
+    pointerType: 'touch', pointerId: id, button: 0, clientX: x, clientY: y, timeStamp: time += wait, preventDefault() {},
+  }));
+  const tapAll = () => elements.cards.on.click.forEach(fn => fn({ target: { closest: s => s === '#select-all' } }));
+  run(`showBriefing(); phase = 'play'; overlay.hidden = true; selected.clear();`);
+  tapAll();
+  if (run('selected.size') !== run('ROSTER.length')) fail('touch: All selected', run('selected.size'));
+
+  run('camera.x = 0; camera.y = 300; clampCamera();');
+  const from = run('({ ...camera })');
+  send('pointerdown', 600, 400); send('pointermove', 550, 380); send('pointerdown', 100, 100, 16, 2);
+  send('pointermove', 90, 90, 16, 2); send('pointerup', 90, 90, 16, 2); send('pointermove', 500, 360); send('pointerup', 500, 360);
+  if (run('camera.x') - from.x !== 100 || run('camera.y') - from.y !== 40) fail('touch: drag did not pan the map', run('camera'), from);
+  if (run('playerUnits().some(u => u.order)')) fail('touch: panning gave an order');
+  if (run('selected.size') !== run('ROSTER.length')) fail('touch: panning changed the selection');
+
+  tapAll(); // already all selected: finds them
+  send('pointerdown', 660, 380); send('pointermove', 664, 383); send('pointerup', 664, 383);
+  if (!run(`playerUnits().some(u => u.order === 'move')`)) fail('touch: a wobbly tap gave no order');
+
+  run('selected.clear();');
+  const still = run('camera.x');
+  send('pointerdown', 0, 0); send('pointermove', 1280, 800, 500); send('pointerup', 1280, 800);
+  if (run('selected.size') !== run('ROSTER.length') || run('camera.x') !== still) fail('touch: hold and drag did not box select');
+  run('campaign = newCampaign();');
+}
+console.log('ok touch');
 
 // ---- Every mission ------------------------------------------------------------------
 const framesPerMission = +process.argv[2] || 9000;
