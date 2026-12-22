@@ -2,6 +2,7 @@
 // To add one: add a line here, then read it with option('key').
 
 const OPTIONS = {
+  sound: { label: 'Sound effects', default: true },
   showRange: { label: 'Show weapon range of selected mechs', default: true },
 };
 

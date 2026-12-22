@@ -1,4 +1,4 @@
-// Particle effects: muzzle flashes, smoke, sparks, explosions, dust.
+// Particle effects: muzzle flashes, smoke, sparks, explosions, dust. Each also plays its sound.
 //
 // A particle lives in world space: x, y on the ground, z height, velocities in px/s.
 //   life / maxLife  seconds left / at birth (sets fade)
@@ -17,6 +17,7 @@ function addParticle(p) {
 function muzzleEffects(u, stats, [x, y, z]) {
   const cos = Math.cos(u.torso), sin = Math.sin(u.torso), weapon = stats.weapon;
   const heavy = weapon === 'cannon' || weapon === 'mortar';
+  if (isVisibleToPlayer(u)) SOUNDS[weapon](u); // hidden shooters stay silent; their hits don't
   const flashColor = weapon === 'laser' ? (u.team === PLAYER ? '#c8fbff' : '#ff8a7a') : '#fff1b8';
   addParticle({
     x, y, z, life: 0.08, color: flashColor, additive: true,
@@ -42,6 +43,7 @@ function muzzleEffects(u, stats, [x, y, z]) {
 }
 
 function explosion(x, y, size, z = size * 0.8) {
+  SOUNDS.explosion({ x, y }, size);
   addParticle({ x, y, z, life: 0.18, color: '#fff4d0', radius: size * 2.2, additive: true }); // flash
   for (let i = 0; i < 10 + size; i++) { // fireball
     const a = random() * 7, v = 20 + random() * size * 5, life = 0.25 + random() * 0.45;
@@ -67,6 +69,7 @@ function explosion(x, y, size, z = size * 0.8) {
 }
 
 function sparks(x, y, z = 10, count = 5, color = '#ffd27a') {
+  SOUNDS.impact({ x, y });
   for (let i = 0; i < count; i++) {
     const a = random() * 7;
     addParticle({ x, y, z, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90, vz: random() * 90, gravity: 300, life: 0.25, color, radius: 1.5, additive: true });
@@ -75,6 +78,7 @@ function sparks(x, y, z = 10, count = 5, color = '#ffd27a') {
 
 // A puff under the foot that just planted.
 function footDust(u, stats) {
+  SOUNDS.footstep(u, stats.size);
   const side = Math.floor(u.gaitPhase / PI) % 2 ? 1 : -1;
   const x = u.x - Math.sin(u.heading) * side * stats.size * 0.5;
   const y = u.y + Math.cos(u.heading) * side * stats.size * 0.5;
@@ -83,6 +87,7 @@ function footDust(u, stats) {
 }
 
 function healBurst(x, y) {
+  SOUNDS.crate({ x, y });
   for (let i = 0; i < 8; i++)
     addParticle({ x, y, z: 6, vz: 60 + random() * 60, vx: jitter(40), vy: jitter(40), life: 0.6, color: '#9dffb0', radius: 2 });
 }

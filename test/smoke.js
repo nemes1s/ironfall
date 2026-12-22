@@ -29,12 +29,46 @@ const fakeElement = () => ({
 });
 
 let now = 0, frames = [];
+
+// A silent audio device that throws on values a real one rejects and ends sounds on time.
+const finite = (...values) => { if (!values.every(Number.isFinite)) throw new Error('audio: non-finite value'); };
+const audioParam = () => ({
+  value: 0,
+  setValueAtTime(v, t) { finite(v, t); },
+  linearRampToValueAtTime(v, t) { finite(v, t); },
+  exponentialRampToValueAtTime(v, t) { finite(v, t); if (v <= 0) throw new Error('audio: exponential ramp to ' + v); },
+});
+const audioNode = () => ({
+  connect() {}, disconnect() {}, gain: audioParam(), pan: audioParam(), frequency: audioParam(), Q: audioParam(), delayTime: audioParam(),
+  threshold: audioParam(), knee: audioParam(), ratio: audioParam(), attack: audioParam(),
+});
+class FakeAudioContext {
+  static sources = [];
+  static started = 0;
+  state = 'running'; sampleRate = 8000; destination = {};
+  get currentTime() { return now / 1000; }
+  resume() {}
+  createBuffer(channels, length) { const data = new Float32Array(length); return { getChannelData: () => data }; }
+  createSource() {
+    const source = { ...audioNode(), start: t => { finite(t); FakeAudioContext.started++; }, stop: t => { finite(t); FakeAudioContext.sources.push({ source, end: t }); } };
+    return source;
+  }
+  createOscillator() { return this.createSource(); }
+  createBufferSource() { return this.createSource(); }
+  static endFinished() {
+    const done = this.sources.filter(s => s.end <= now / 1000);
+    this.sources = this.sources.filter(s => s.end > now / 1000);
+    done.forEach(s => s.source.onended());
+  }
+}
+for (const kind of ['Gain', 'StereoPanner', 'BiquadFilter', 'Delay', 'DynamicsCompressor']) FakeAudioContext.prototype['create' + kind] = audioNode;
 const elements = {}, storage = {};
 const sandbox = {
   document: { getElementById: id => (elements[id] ??= fakeElement()), createElement: fakeElement },
   localStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
   innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
   addEventListener() {}, requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
+  AudioContext: FakeAudioContext,
   console, Math, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
 };
 sandbox.window = sandbox;
@@ -45,6 +79,7 @@ const fail = (...msg) => { console.error('FAIL', ...msg); process.exit(1); };
 
 function step(label) {
   now += 1000 / 60;
+  FakeAudioContext.endFinished();
   const pending = frames;
   frames = [];
   try { pending.forEach(fn => fn(now)); }
@@ -85,6 +120,22 @@ run(`{
   drawRangeRings = original;
 }`);
 console.log('ok options');
+
+// ---- Sound ----------------------------------------------------------------------
+run(`SOUNDS.mg()`);
+if (FakeAudioContext.started) fail('sound played before the first click');
+run(`unlockAudio()`);
+run(`{
+  setOption('sound', false);
+  SOUNDS.mg();
+  if (soundsPlaying) throw new Error('sound played while switched off');
+  setOption('sound', true);
+  for (let i = 0; i < 100; i++) SOUNDS.mg();
+  if (soundsPlaying !== MAX_SOUNDS) throw new Error('sound limit not kept: ' + soundsPlaying);
+  const left = placeSound(screenToGround(camera.x, camera.y + viewH / 2)), far = placeSound({ x: 1e6, y: 0 });
+  if (!(left.pan < -0.5) || far.volume !== 0) throw new Error('sounds are placed wrongly');
+}`);
+console.log('ok sound rules');
 
 // ---- Enemy targeting ------------------------------------------------------------
 run(`{
@@ -155,6 +206,13 @@ for (let m = 0; m < missionCount; m++) {
   if (!result.kills) fail(name, 'no enemy destroyed', result);
   console.log('ok', name, result);
 }
+
+// Every sound must have ended, or the limit would slowly silence the game.
+now += 10000;
+FakeAudioContext.endFinished();
+if (run('soundsPlaying') !== 0) fail('sounds never ended:', run('soundsPlaying'));
+if (FakeAudioContext.started < 200) fail('battle was nearly silent:', FakeAudioContext.started);
+console.log('ok battle sound,', FakeAudioContext.started, 'played');
 
 // ---- Payout ----------------------------------------------------------------------
 run(`{
