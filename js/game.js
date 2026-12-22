@@ -377,7 +377,7 @@ function update(dt) {
 
     u.hitFlash = Math.max(0, u.hitFlash - dt);
     for (let i = 0; i < u.recoil.length; i++) u.recoil[i] = Math.max(0, u.recoil[i] - dt * (stats.weapon === 'laser' ? 2.5 : 6));
-    const moving = Math.hypot(u.x - oldX, u.y - oldY) > 0.3 ? 1 : 0;
+    const moving = Math.hypot(u.x - oldX, u.y - oldY) > 18 * dt ? 1 : 0; // px per second, so any frame rate works
     u.moveBlend += (moving - u.moveBlend) * Math.min(1, dt * 6);
     // A foot plants every half cycle.
     const footPlanted = Math.floor(u.gaitPhase / PI) !== Math.floor(oldPhase / PI);

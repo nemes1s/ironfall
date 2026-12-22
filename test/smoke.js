@@ -206,6 +206,36 @@ run(`{
 }`);
 console.log('ok buildings');
 
+// ---- Footsteps: one sound per step, at any screen refresh rate ------------------------
+now += 10000;
+FakeAudioContext.endFinished(); // free the slots used by the sound checks above
+run(`{
+  const original = SOUNDS.footstep;
+  for (const ground of [TERRAIN.GROUND, TERRAIN.SCRUB]) for (const hz of [60, 120]) for (const slot of [0, 1, 2, 3]) {
+    showBriefing();
+    const mech = playerUnits()[slot];
+    units = [mech];
+    terrain.fill(ground);
+    mech.x = 200; mech.y = 700; mech.path = [[1800, 700]];
+    let heard = 0;
+    SOUNDS.footstep = () => heard++;
+    for (let i = 0; i < hz; i++) update(1 / hz); // get up to speed
+    heard = 0;
+    const from = Math.floor(mech.gaitPhase / PI);
+    for (let i = 0; i < 4 * hz; i++) update(1 / hz);
+    const steps = Math.floor(mech.gaitPhase / PI) - from;
+    if (!steps || heard !== steps) throw new Error(mech.type + ' took ' + steps + ' steps but ' + heard + ' sounded at ' + hz + ' Hz');
+  }
+  SOUNDS.footstep = original;
+
+  // And the sound itself never skips: steps in quick succession, like a fast Hare's, all play.
+  const before = soundsPlaying;
+  SOUNDS.footstep(playerUnits()[0], 11); SOUNDS.footstep(playerUnits()[0], 11);
+  if (soundsPlaying - before !== 2) throw new Error('footstep dropped');
+  campaign = newCampaign();
+}`);
+console.log('ok footsteps');
+
 // ---- Every mission ------------------------------------------------------------------
 const framesPerMission = +process.argv[2] || 9000;
 const missionCount = run('MISSIONS.length');
