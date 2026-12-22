@@ -62,12 +62,12 @@ class FakeAudioContext {
   }
 }
 for (const kind of ['Gain', 'StereoPanner', 'BiquadFilter', 'Delay', 'DynamicsCompressor']) FakeAudioContext.prototype['create' + kind] = audioNode;
-const elements = {}, storage = {};
+const elements = {}, storage = {}, listeners = {};
 const sandbox = {
   document: { getElementById: id => (elements[id] ??= fakeElement()), createElement: fakeElement },
   localStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
   innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
-  addEventListener() {}, requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
+  addEventListener: (type, fn) => (listeners[type] ??= []).push(fn), requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
   AudioContext: FakeAudioContext,
   console, Math, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
 };
@@ -235,6 +235,28 @@ run(`{
   campaign = newCampaign();
 }`);
 console.log('ok footsteps');
+
+// ---- Pause ----------------------------------------------------------------------
+{
+  let panelOpen = false;
+  elements.options.matches = () => panelOpen;
+  const press = (extra = {}) => listeners.keydown.forEach(fn => fn({ key: 'Escape', target: {}, preventDefault() {}, ...extra }));
+  const expect = (phase, why) => { if (run('phase') !== phase) fail('pause:', why, 'but phase is', run('phase')); };
+  run('showBriefing()');
+  press(); expect('brief', 'Esc does nothing on the briefing');
+  run(`phase = 'play'; overlay.hidden = true;`);
+  press(); expect('paused', 'Esc pauses');
+  const time = run('missionTime');
+  for (let i = 0; i < 30; i++) step('paused');
+  if (run('missionTime') !== time) fail('the battle kept running while paused');
+  press({ repeat: true }); expect('paused', 'holding Esc does not flicker');
+  press(); expect('play', 'Esc resumes');
+  for (let i = 0; i < 30; i++) step('resumed');
+  if (!(run('missionTime') > time)) fail('the battle did not resume');
+  panelOpen = true; press(); expect('play', 'Esc only closes Options');
+  panelOpen = false;
+}
+console.log('ok pause');
 
 // ---- Every mission ------------------------------------------------------------------
 const framesPerMission = +process.argv[2] || 9000;

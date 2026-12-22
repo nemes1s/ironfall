@@ -10,7 +10,7 @@ let nextId = 1, kills = 0, missionTime = 0;
 let salvage = 0;      // credits earned from kills this mission, banked on a win
 let objectives = [];  // the current mission's objectives, each with a live `status`
 let winCountdown = -1; // seconds until the win screen once primaries are done
-let phase = 'brief';  // brief | lab | play | over
+let phase = 'brief';  // brief | lab | play | paused | over
 let explored, visible; // per tile: ever seen / seen right now
 let fogTimer = 0;
 

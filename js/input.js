@@ -169,6 +169,10 @@ addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (key === ' ' && e.target.closest?.('#options, #options-button')) return; // Space works the controls there
   if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
+  if (key === 'escape') { // with the Options panel open, Esc only closes that
+    if (!e.repeat && !optionsPanel.matches(':popover-open')) togglePause();
+    return;
+  }
   keysDown.add(key);
   if (phase !== 'play') return;
   if (key.startsWith('arrow') || key === ' ') e.preventDefault();
@@ -178,7 +182,6 @@ addEventListener('keydown', e => {
     if (u) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
   }
   if (key === 'q') selected = new Set(playerUnits().map(u => u.id));
-  if (key === 'escape') selected.clear();
   if (key === 'x') for (const id of selected) { const u = liveUnit(id); if (u) { u.path = []; u.order = null; } }
   if (key === ' ') centerCameraOn([...selected]);
 });
