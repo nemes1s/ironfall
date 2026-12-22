@@ -25,13 +25,14 @@ function start(saved) {
   resize();
   if (saved?.version === SAVE_VERSION && saved.campaign) campaign = saved.campaign;
   showBriefing();
-  if (saved?.version === SAVE_VERSION && saved.phase === 'play') {
+  if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) {
     ({ units, crates, nextId, kills, salvage, missionTime, camera, objectives } = saved);
     explored = Uint8Array.from(saved.explored);
     selected = new Set(saved.selected);
     phase = 'play';
     overlay.hidden = true;
     updateFog();
+    if (saved.phase === 'paused') togglePause();
   }
   updateHud();
   requestAnimationFrame(gameLoop);

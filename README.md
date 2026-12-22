@@ -23,7 +23,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 |---|---|
 | `js/config.js` | Every tunable number: unit stats, model proportions, upgrade costs and power |
 | `js/util.js` | Seeded random, angles, 3D vector helpers |
-| `js/options.js` | The Options panel and its saved settings |
+| `js/options.js` | The Options panel and its saved settings, including difficulty (tuned in `DIFFICULTY` in `js/config.js`) |
 | `js/missions.js` | The campaign: maps, spawns, objectives and rewards per mission |
 | `js/map.js` | Map generation, ground painting, walkability, A* pathfinding |
 | `js/iso.js` | Isometric projection, camera, the lit box renderer used by models |

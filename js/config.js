@@ -72,6 +72,13 @@ const RIGS = {
   barrel:  { torsoHeight: 0, topHeight: 1.6, muzzles: [[0, 0, 0]] },
 };
 
+// Difficulty, chosen in Options: multiplies the damage each side's units take.
+const DIFFICULTY = {
+  easy:   { label: 'Easy',   playerTakes: 0.25, enemyTakes: 1.5 },
+  normal: { label: 'Normal', playerTakes: 1,    enemyTakes: 1 },
+  hard:   { label: 'Hard',   playerTakes: 1.4,  enemyTakes: 1 },
+};
+
 const ALERT_RADIUS = 260;   // an enemy that spots you calls in friends this close
 const LEASH = 2.2;          // enemies give up a chase beyond aggro × LEASH
 
