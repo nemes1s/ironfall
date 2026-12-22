@@ -1,0 +1,328 @@
+// Game state and simulation: units, fog of war, combat, AI and movement.
+
+let units = [];
+let shots = [];       // projectiles in flight
+let beams = [];       // laser beams, drawn for a moment
+let crates = [];      // repair crates on the ground
+let pings = [];       // order markers on the ground
+let selected = new Set(); // ids of selected player units
+let nextId = 1, kills = 0, missionTime = 0;
+let phase = 'brief';  // brief | play | over
+let explored, visible; // per tile: ever seen / seen right now
+let fogTimer = 0;
+
+const statsOf = u => UNIT_TYPES[u.type];
+const liveUnit = id => units.find(u => u.id === id && u.hp > 0);
+const playerUnits = () => units.filter(u => u.team === PLAYER);
+
+// The player sees own units, anything in sight, and structures once discovered.
+const isVisibleToPlayer = u =>
+  u.team === PLAYER || visible[tileIndexOf(u)] === 1 ||
+  (statsOf(u).kind === 'structure' && explored[tileIndexOf(u)] === 1);
+
+function spawnUnit(type, team, [x, y], slot = -1) {
+  const heading = team === PLAYER ? -PI / 4 : PI * 0.75; // face the enemy base / the landing zone
+  const unit = {
+    id: nextId++, type, team, slot, x, y, hp: UNIT_TYPES[type].maxHp,
+    heading, torso: heading,       // legs and torso turn separately
+    gaitPhase: 0, moveBlend: 0,    // walk cycle and 0..1 how much it is walking
+    path: [], order: null, targetId: -1,
+    cooldown: random(), repathTimer: 0,
+    homeX: x, homeY: y, wanderTimer: random() * 3, // enemy patrol area
+    recoil: [0, 0], gunIndex: 0, hitFlash: 0,
+  };
+  units.push(unit);
+  return unit;
+}
+
+function newGame() {
+  generateMap();
+  paintGround();
+  units = []; shots = []; beams = []; particles = []; crates = []; pings = [];
+  nextId = 1; kills = 0; missionTime = 0;
+  explored = new Uint8Array(MAP_W * MAP_H);
+  visible = new Uint8Array(MAP_W * MAP_H);
+
+  PLAYER_START.forEach((tile, i) => spawnUnit(ROSTER[i], PLAYER, spawnPoint(...tile), i));
+  spawnUnit('bunker', ENEMY, spawnPoint(...BUNKER_TILE));
+  TURRET_TILES.forEach(tile => spawnUnit('turret', ENEMY, spawnPoint(...tile)));
+  for (const patrol of PATROLS)
+    patrol.units.forEach((type, i) => spawnUnit(type, ENEMY, spawnPoint(patrol.at[0] + i, patrol.at[1] + i % 2)));
+
+  selected = new Set(playerUnits().map(u => u.id));
+  updateFog();
+  buildCards();
+  centerCameraOn([...selected]);
+}
+
+// ---- Fog of war ------------------------------------------------------------
+// One pixel per tile; the renderer stretches it over the map, which blurs the edges.
+const fogCanvas = document.createElement('canvas');
+fogCanvas.width = MAP_W;
+fogCanvas.height = MAP_H;
+const fogCtx = fogCanvas.getContext('2d');
+const fogPixels = fogCtx.createImageData(MAP_W, MAP_H);
+
+function updateFog() {
+  visible.fill(0);
+  for (const u of playerUnits()) {
+    const r = statsOf(u).sight / TILE, cx = u.x / TILE, cy = u.y / TILE;
+    for (let y = Math.floor(cy - r); y <= cy + r; y++)
+      for (let x = Math.floor(cx - r); x <= cx + r; x++)
+        if (inBounds(x, y) && (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) {
+          visible[tileIndex(x, y)] = 1;
+          explored[tileIndex(x, y)] = 1;
+        }
+  }
+  for (let i = 0; i < MAP_W * MAP_H; i++) {
+    const p = i * 4;
+    fogPixels.data[p] = 8; fogPixels.data[p + 1] = 10; fogPixels.data[p + 2] = 9;
+    fogPixels.data[p + 3] = visible[i] ? 0 : explored[i] ? 125 : 238;
+  }
+  fogCtx.putImageData(fogPixels, 0, 0);
+}
+
+// ---- Combat ----------------------------------------------------------------
+
+// Closest unit of `team` whose edge is within `range`.
+function nearestTarget(from, team, range, onlyVisible) {
+  let best = null, bestDist = Infinity;
+  for (const o of units) {
+    if (o.team !== team || o.hp <= 0 || (onlyVisible && !isVisibleToPlayer(o))) continue;
+    const d = distance(from, o) - statsOf(o).size;
+    if (d <= range && d < bestDist) { bestDist = d; best = o; }
+  }
+  return best;
+}
+
+// An enemy that spots or is shot by a player unit calls in idle friends nearby.
+function alertSquad(enemy, target) {
+  enemy.targetId = target.id;
+  enemy.repathTimer = 0;
+  for (const o of units)
+    if (o.team === ENEMY && statsOf(o).kind !== 'structure' && o.targetId < 0 && distance(o, enemy) < ALERT_RADIUS) {
+      o.targetId = target.id;
+      o.repathTimer = 0;
+    }
+}
+
+// Twist the torso toward the target and fire once it lines up. Heavier units twist slower.
+function aimAndFire(u, target, stats, dt) {
+  const angle = Math.atan2(target.y - u.y, target.x - u.x);
+  const twistSpeed = stats.kind === 'structure' ? 3 : 70 / stats.size;
+  u.torso = turnToward(u.torso, angle, dt * twistSpeed);
+  const offAxis = Math.abs(turnToward(u.torso, angle, 9) - u.torso);
+  if (offAxis < 0.25 && u.cooldown <= 0) fire(u, target, stats);
+}
+
+function fire(u, target, stats) {
+  u.cooldown = stats.reload * (0.9 + random() * 0.2);
+  u.gunIndex = (u.gunIndex + 1) % RIGS[u.type].muzzles.length; // alternate guns
+  u.recoil[u.gunIndex] = 1;
+  const muzzle = muzzlePosition(u, u.gunIndex);
+  const hitZ = stats.weapon === 'mortar' ? 4 : unitTop(target) * 0.55;
+  muzzleEffects(u, stats, muzzle);
+
+  if (stats.weapon === 'laser') { // instant hit
+    beams.push({ from: muzzle, to: [target.x, target.y, hitZ], life: 0.25, color: u.team === PLAYER ? '#8ff6ff' : '#ff6b5e' });
+    damage(target, stats.damage, u);
+    sparks(target.x, target.y, hitZ, 10, u.team === PLAYER ? '#c8fbff' : '#ff8a7a');
+    return;
+  }
+  const tx = target.x + jitter(10), ty = target.y + jitter(10);
+  shots.push({
+    x: muzzle[0], y: muzzle[1], startZ: muzzle[2], endZ: hitZ, targetX: tx, targetY: ty,
+    length: Math.hypot(tx - muzzle[0], ty - muzzle[1]), speed: stats.projectileSpeed,
+    damage: stats.damage, splash: stats.splash || 0, weapon: stats.weapon,
+    team: u.team, sourceId: u.id, targetId: target.id,
+  });
+}
+
+function damage(target, amount, source) {
+  if (target.hp <= 0) return;
+  target.hp -= amount;
+  target.hitFlash = 0.15;
+  if (target.team === ENEMY && source && target.targetId < 0 && statsOf(target).kind !== 'structure') alertSquad(target, source);
+  if (target.hp <= 0) destroy(target);
+}
+
+function destroy(u) {
+  const size = statsOf(u).size;
+  explosion(u.x, u.y, size);
+  selected.delete(u.id);
+
+  // Leave a scorch mark and wreckage in the ground texture for good.
+  const g = groundCanvas.getContext('2d');
+  g.fillStyle = '#1a120c66';
+  g.beginPath(); g.arc(u.x, u.y, size * 1.4, 0, 7); g.fill();
+  g.fillStyle = '#2a2522';
+  for (let i = 0; i < 4; i++) g.fillRect(u.x + jitter(size * 1.6), u.y + jitter(size * 1.6), 4 + random() * 6, 3 + random() * 4);
+
+  if (u.team === ENEMY) {
+    kills++;
+    if (statsOf(u).kind !== 'structure' && random() < CRATE_CHANCE) crates.push({ x: u.x, y: u.y });
+  }
+  if (u.type === 'bunker') setTimeout(() => endMission(true), 900);
+}
+
+function updateShots(dt) {
+  shots = shots.filter(s => {
+    const dx = s.targetX - s.x, dy = s.targetY - s.y, left = Math.hypot(dx, dy), step = s.speed * dt;
+    if (step < left) { s.x += dx / left * step; s.y += dy / left * step; return true; }
+
+    const source = liveUnit(s.sourceId), impact = { x: s.targetX, y: s.targetY };
+    if (s.splash) { // damage falls to half at the edge of the blast
+      explosion(s.targetX, s.targetY, 12, 6);
+      for (const o of units) {
+        if (o.team === s.team || o.hp <= 0) continue;
+        const reach = s.splash + statsOf(o).size, d = distance(o, impact);
+        if (d < reach) damage(o, s.damage * (1 - d / reach * 0.5), source);
+      }
+    } else {
+      const target = liveUnit(s.targetId);
+      if (target && distance(target, impact) < statsOf(target).size + 12) damage(target, s.damage, source);
+      sparks(s.targetX, s.targetY, s.endZ);
+    }
+    return false;
+  });
+}
+
+// Fraction of a shot's flight already covered, 0..1.
+const shotProgress = s => 1 - Math.hypot(s.targetX - s.x, s.targetY - s.y) / (s.length || 1);
+
+// ---- AI --------------------------------------------------------------------
+
+function thinkPlayer(u, stats, dt) {
+  const target = u.order === 'attack' ? liveUnit(u.targetId) : null;
+  if (u.order === 'attack' && !target) { u.order = null; u.path = []; }
+
+  if (target) { // chase until in range, then stand and shoot
+    if (distance(u, target) - statsOf(target).size <= stats.range) {
+      u.path = [];
+      aimAndFire(u, target, stats, dt);
+    } else if ((u.repathTimer -= dt) <= 0) {
+      u.repathTimer = 0.8;
+      u.path = findPath(u.x, u.y, target.x, target.y);
+    }
+    return;
+  }
+  // Otherwise shoot whatever comes in range, even on the move; idle torsos scan around.
+  const enemy = nearestTarget(u, ENEMY, stats.range, true);
+  if (enemy) aimAndFire(u, enemy, stats, dt);
+  else u.torso = turnToward(u.torso, u.heading + (u.moveBlend > 0.5 ? 0 : Math.sin(missionTime * 0.6 + u.id) * 0.8), dt * 1.5);
+  if (u.order === 'move' && !u.path.length) u.order = null;
+}
+
+function thinkEnemy(u, stats, dt) {
+  if (stats.kind === 'structure') {
+    const enemy = nearestTarget(u, PLAYER, stats.range);
+    if (enemy) aimAndFire(u, enemy, stats, dt);
+    return;
+  }
+
+  let target = liveUnit(u.targetId);
+  if (target && distance(u, target) > stats.aggro * LEASH) { // give up and go home
+    target = null;
+    u.targetId = -1;
+    u.path = findPath(u.x, u.y, u.homeX, u.homeY);
+  }
+  if (!target) {
+    target = nearestTarget(u, PLAYER, stats.aggro);
+    if (target) alertSquad(u, target);
+    else { // patrol: wander around home now and then
+      if ((u.wanderTimer -= dt) <= 0 && !u.path.length) {
+        u.wanderTimer = 3 + random() * 4;
+        u.path = findPath(u.x, u.y, u.homeX + jitter(220), u.homeY + jitter(220));
+      }
+      u.torso = turnToward(u.torso, u.heading, dt * 4);
+      return;
+    }
+  }
+
+  const d = distance(u, target) - statsOf(target).size;
+  if (d <= stats.range * 0.85) u.path = [];
+  else if ((u.repathTimer -= dt) <= 0) { u.repathTimer = 1; u.path = findPath(u.x, u.y, target.x, target.y); }
+  if (d <= stats.range) aimAndFire(u, target, stats, dt);
+  else u.torso = turnToward(u.torso, u.heading, dt * 4);
+}
+
+// ---- Movement --------------------------------------------------------------
+
+function followPath(u, stats, dt) {
+  if (!u.path.length || !stats.speed) return;
+  const [px, py] = u.path[0], dx = px - u.x, dy = py - u.y, d = Math.hypot(dx, dy);
+  if (d < 5) { u.path.shift(); return; }
+  const slow = terrain[tileIndexOf(u)] === TERRAIN.SCRUB ? SCRUB_SLOWDOWN : 1;
+  const step = Math.min(stats.speed * slow * dt, d);
+  const nx = u.x + dx / d * step, ny = u.y + dy / d * step;
+  if (isWalkableAt(nx, ny)) { u.x = nx; u.y = ny; }
+  else u.path.shift(); // blocked: skip this waypoint
+  u.heading = turnToward(u.heading, Math.atan2(dy, dx), dt * 7);
+  u.gaitPhase += step * 2.6 / stats.size; // bigger mechs take longer strides
+}
+
+// Push overlapping units apart. Structures never move.
+// ponytail: O(n²) over ~30 units; add a spatial grid if unit counts grow a lot
+function separateUnits() {
+  for (let i = 0; i < units.length; i++) {
+    for (let j = i + 1; j < units.length; j++) {
+      const a = units[i], b = units[j], sa = statsOf(a), sb = statsOf(b);
+      const aFixed = sa.kind === 'structure', bFixed = sb.kind === 'structure';
+      if (aFixed && bFixed) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      const overlap = sa.size + sb.size + 2 - d;
+      if (overlap <= 0) continue;
+      const aShare = aFixed ? 0 : bFixed ? 1 : 0.5, bShare = 1 - aShare;
+      const px = dx / d * overlap, py = dy / d * overlap;
+      if (isWalkableAt(a.x - px * aShare, a.y - py * aShare)) { a.x -= px * aShare; a.y -= py * aShare; }
+      if (isWalkableAt(b.x + px * bShare, b.y + py * bShare)) { b.x += px * bShare; b.y += py * bShare; }
+    }
+  }
+}
+
+function pickUpCrates() {
+  crates = crates.filter(crate => {
+    const u = playerUnits().find(m => distance(m, crate) < 20);
+    if (!u) return true;
+    const max = statsOf(u).maxHp;
+    u.hp = Math.min(max, u.hp + max * CRATE_HEAL);
+    healBurst(crate.x, crate.y);
+    return false;
+  });
+}
+
+// ---- Tick --------------------------------------------------------------------
+
+function update(dt) {
+  missionTime += dt;
+  if ((fogTimer -= dt) <= 0) { fogTimer = 0.2; updateFog(); }
+
+  for (const u of units) {
+    if (u.hp <= 0) continue;
+    const stats = statsOf(u), oldX = u.x, oldY = u.y, oldPhase = u.gaitPhase;
+    u.cooldown -= dt;
+    if (u.team === PLAYER) thinkPlayer(u, stats, dt);
+    else thinkEnemy(u, stats, dt);
+    followPath(u, stats, dt);
+
+    u.hitFlash = Math.max(0, u.hitFlash - dt);
+    for (let i = 0; i < u.recoil.length; i++) u.recoil[i] = Math.max(0, u.recoil[i] - dt * (stats.weapon === 'laser' ? 2.5 : 6));
+    const moving = Math.hypot(u.x - oldX, u.y - oldY) > 0.3 ? 1 : 0;
+    u.moveBlend += (moving - u.moveBlend) * Math.min(1, dt * 6);
+    // A foot plants every half cycle.
+    const footPlanted = Math.floor(u.gaitPhase / PI) !== Math.floor(oldPhase / PI);
+    if (stats.kind === 'mech' && u.moveBlend > 0.4 && footPlanted && isVisibleToPlayer(u)) footDust(u, stats);
+  }
+  units = units.filter(u => u.hp > 0);
+  separateUnits();
+  updateShots(dt);
+
+  for (const b of beams) b.life -= dt;
+  beams = beams.filter(b => b.life > 0);
+  for (const p of pings) p.life -= dt;
+  pings = pings.filter(p => p.life > 0);
+  updateParticles(dt);
+  pickUpCrates();
+
+  if (phase === 'play' && !playerUnits().length) endMission(false);
+}

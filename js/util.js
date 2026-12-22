@@ -1,0 +1,25 @@
+// Small shared helpers: seeded randomness, angles and 3D vectors.
+
+// Seeded generator, so the same seed always builds the same map.
+let rngSeed = 1;
+const seedRandom = seed => { rngSeed = seed; };
+const random = () => (rngSeed = rngSeed * 16807 % 2147483647) / 2147483647;
+const jitter = amount => (random() - 0.5) * amount; // uniform in ±amount/2
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Rotate angle `from` toward `to` by at most `maxStep` radians, the short way round.
+function turnToward(from, to, maxStep) {
+  const diff = ((to - from) % (2 * PI) + 3 * PI) % (2 * PI) - PI;
+  return from + clamp(diff, -maxStep, maxStep);
+}
+
+const vAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vScale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const vDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vNormalize = a => vScale(a, 1 / (Math.hypot(...a) || 1));
+
+const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;

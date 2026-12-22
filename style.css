@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+  --ink: #ece6d6;
+  --hud: #1c211e;
+  --edge: #3b4741;
+  --accent: #ff7a2f;
+  --player: #3fb8ca;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
+
+body {
+  color: var(--ink);
+  font: 15px/1.45 "Chakra Petch", system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Stop the browser from dragging the canvas as an image, which steals box selection. */
+canvas { -webkit-user-drag: none; user-drag: none; }
+
+#view { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+
+#top-bar {
+  position: fixed; top: 10px; left: 10px; right: 10px;
+  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  pointer-events: none;
+}
+.panel { background: #1c211ee6; border: 1px solid var(--edge); padding: 6px 12px; border-radius: 6px; }
+#objective b { color: var(--accent); }
+
+#cards {
+  position: fixed; left: 10px; bottom: 10px; right: 222px;
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;
+}
+.card {
+  width: 150px; min-height: 44px; padding: 6px 10px;
+  background: var(--hud); border: 1px solid var(--edge); border-radius: 6px;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.card.selected { border-color: var(--player); box-shadow: 0 0 0 1px var(--player); }
+.card.dead { opacity: .35; cursor: default; }
+.card small { display: block; opacity: .7; font-size: 13px; }
+.health { height: 6px; margin-top: 4px; background: #0009; border-radius: 3px; overflow: hidden; }
+.health i { display: block; height: 100%; background: var(--player); }
+
+#minimap {
+  position: fixed; right: 10px; bottom: 10px; width: 200px; height: 100px;
+  background: #000; border: 1px solid var(--edge); border-radius: 6px; cursor: pointer;
+}
+
+#overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: #0b0e0cd8; }
+#overlay[hidden] { display: none; }
+.dialog {
+  max-width: 580px; padding: 28px;
+  background: var(--hud); border: 1px solid var(--edge); border-top: 4px solid var(--accent); border-radius: 10px;
+}
+.dialog p { margin: 0 0 12px; }
+h1 { font-size: 46px; line-height: 1.05; margin: 0 0 12px; }
+kbd { background: #0007; border: 1px solid var(--edge); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 13px; }
+
+.start-button {
+  margin-top: 6px; padding: 12px 26px; min-height: 44px;
+  background: var(--accent); color: #1a1206; border: 0; border-radius: 6px;
+  font: 700 18px "Chakra Petch", sans-serif; cursor: pointer;
+}
+button:focus-visible { outline: 2px solid var(--player); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  #cards { right: 10px; bottom: 120px; }
+  .card { width: 118px; }
+  h1 { font-size: 36px; }
+}
