@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "stop": [
+      {
+        "command": "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" node .cursor/hooks/verify-on-stop.js",
+        "timeout": 300,
+        "loop_limit": 3
+      }
+    ]
+  }
+}

@@ -58,7 +58,8 @@ optionsPanel.addEventListener('change', () => { if (audio) audio.master.gain.val
 function placeSound(at) {
   if (!at) return { pan: 0, volume: 1 };
   const [sx, sy] = toScreen(at.x, at.y);
-  const dx = (sx - camera.x) / viewW - 0.5, dy = (sy - camera.y) / viewH - 0.5; // 0 is the middle, ±0.5 the edge
+  const [w, h] = viewSpan();
+  const dx = (sx - camera.x) / w - 0.5, dy = (sy - camera.y) / h - 0.5; // 0 is the middle, ±0.5 the edge
   return { pan: clamp(dx * 2, -1, 1) * 0.8, volume: clamp((1.5 - Math.hypot(dx, dy)) / 1.1, 0, 1) };
 }
 
@@ -146,6 +147,9 @@ const SOUNDS = {
   mortar(at) {
     tone('triangle', 130, 45, { at, volume: 0.8, duration: 0.3 });
     hiss({ type: 'lowpass', from: 500, to: 150 }, { at, volume: 0.4, duration: 0.2 });
+  },
+  rocket(at) {
+    hiss({ type: 'bandpass', from: vary(500), to: 1800, q: 0.8 }, { at, volume: 1.3, duration: 0.5 });
   },
   // Swells as the shell falls and stops as it lands, `flightTime` seconds later.
   whistle(at, flightTime) {

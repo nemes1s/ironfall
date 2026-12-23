@@ -17,7 +17,7 @@ function addParticle(p) {
 function muzzleEffects(u, stats, [x, y, z]) {
   const cos = Math.cos(u.torso), sin = Math.sin(u.torso), weapon = stats.weapon;
   const heavy = weapon === 'cannon' || weapon === 'mortar';
-  if (isVisibleToPlayer(u)) SOUNDS[weapon](u); // hidden shooters stay silent; their hits don't
+  if (canSee(PLAYER, u)) SOUNDS[weapon](u); // hidden shooters stay silent; their hits don't
   const flashColor = weapon === 'laser' ? (u.team === PLAYER ? '#c8fbff' : '#ff8a7a') : '#fff1b8';
   addParticle({
     x, y, z, life: 0.08, color: flashColor, additive: true,

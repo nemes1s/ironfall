@@ -1,0 +1,31 @@
+---
+description: Modular, data-driven architecture for Ironfall game code and its tooling
+globs: js/**,playtest/**,test/**,index.html
+alwaysApply: false
+---
+
+# Architecture
+
+No build step, no dependencies. Browser loads plain scripts in `index.html` order; they share one global scope (two files can't declare the same top-level name — smoke test fails).
+
+## Content is data
+Add content by editing tables, not engine code:
+- units → `UNIT_TYPES` + `RIGS` (config.js) + `MODELS` (models.js)
+- missions → `MISSIONS` (missions.js)
+- objective kinds → `OBJECTIVE_TYPES` (objectives.js)
+- upgrades → `UPGRADES`, `POWER_SUPPLY`; options → `OPTIONS`; difficulty → `DIFFICULTY`
+`test/content.test.js` validates every table cross-reference. New table → add its check there.
+
+## Features hang off seams
+- Simulation emits events: `emit('damage'|'destroy'|'fire'|'objective'|'missionStart'|'missionEnd', payload)` (events.js). New features (audio cues, stats, voice, music, telemetry) subscribe with `on(type, fn)` instead of editing `game.js`.
+- Registries over `if/else` chains: a new kind = a new entry with the same shape.
+- Simulation (`game.js`, `map.js`, `objectives.js`) must not read input or draw. Render/input/audio read state; they never change the battle outcome (audio uses `Math.random`, sim uses seeded `random()`).
+
+## Layers (load order = dependency order)
+`config → util → events → options → missions → objectives → map → iso → models → audio → effects → game → render → input → campaign → main`
+A file may only use names from files above it at load time.
+
+## Testability
+- Everything runs headless via `test/harness.js` `loadGame()` (fresh VM per call).
+- Determinism: same mission + seed + inputs + dt ⇒ same result. Never use `Math.random`/`Date` in the sim.
+- Playtest bots act only through player input (`playtest/driver.js`); if a bot needs a backdoor, the UI is missing something.

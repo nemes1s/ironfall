@@ -1,0 +1,106 @@
+// What the HUD draws on the battlefield (grid, selection, callouts, brackets, target), and
+// the muted terrain under it.
+
+// Greys and darkens terrain art so mechs and marks stand out. Keeps its transparency.
+function muteTone(canvas) {
+  const g = canvas.getContext('2d'), alpha = canvasOf(canvas.width, canvas.height);
+  alpha.getContext('2d').drawImage(canvas, 0, 0);
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [mode, color, strength] of [['saturation', '#808080', 0.75], ['multiply', '#d4dada', 1]]) {
+    g.globalCompositeOperation = mode;
+    g.globalAlpha = strength;
+    g.fillStyle = color;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(alpha, 0, 0);
+  g.restore();
+}
+// Water keeps its colour, or it stops reading as water: paint it again over the muted ground.
+on('missionStart', () => {
+  muteTone(groundCanvas);
+  paintWater(groundCanvas.getContext('2d'), waterSeed);
+});
+
+// Survey lines every `step` tiles, in ground coordinates.
+function drawGrid(c, step, color, width) {
+  c.lineWidth = width;
+  c.strokeStyle = color;
+  c.beginPath();
+  for (let x = 0; x <= MAP_W; x += step) { c.moveTo(x * TILE, 0); c.lineTo(x * TILE, WORLD_H); }
+  for (let y = MAP_H; y >= 0; y -= step) { c.moveTo(0, y * TILE); c.lineTo(WORLD_W, y * TILE); }
+  c.stroke();
+}
+
+// A ring with four ticks under a selected unit. Expects the ground transform.
+function drawSelectionRing(x, y, r) {
+  ctx.strokeStyle = SELECT_COLOR;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * PI); ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const cos = Math.cos(i * PI / 2), sin = Math.sin(i * PI / 2);
+    ctx.moveTo(x + cos * r, y + sin * r);
+    ctx.lineTo(x + cos * (r + 8), y + sin * (r + 8));
+  }
+  ctx.stroke();
+}
+
+// Above everything: our mechs named (picked) or numbered, hostiles bracketed, and a reticle
+// on whatever the selection was ordered to attack. Marks keep their screen size at any zoom.
+function drawUnitMarks(visibleUnits) {
+  const px = 1 / camera.zoom;
+  const targets = new Set([...selected].map(liveUnit).filter(u => u?.order === 'attack').map(u => u.targetId));
+  const text = (s, x, y, color) => {
+    ctx.font = `600 ${11 * px}px "Saira Semi Condensed", sans-serif`;
+    ctx.lineWidth = 3 * px; ctx.strokeStyle = '#000c'; ctx.strokeText(s, x, y);
+    ctx.fillStyle = color; ctx.fillText(s, x, y);
+  };
+  const bar = (x, y, w, share, color) => {
+    ctx.fillStyle = '#000b'; ctx.fillRect(x - px, y - px, w + 2 * px, 5 * px);
+    ctx.fillStyle = color; ctx.fillRect(x, y, w * clamp(share, 0, 1), 3 * px);
+  };
+  const lines = (color, ...paths) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5 * px;
+    ctx.beginPath();
+    for (const [[x, y], ...rest] of paths) { ctx.moveTo(x, y); for (const [a, b] of rest) ctx.lineTo(a, b); }
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  for (const u of visibleUnits) {
+    const stats = statsOf(u), share = u.hp / stats.maxHp, [sx, sy] = toScreen(u.x, u.y), top = sy - unitTop(u);
+    if (u.team === PLAYER) {
+      const color = share < DOLL.criticalAt ? PALETTE.alert : share < DOLL.wornAt ? PALETTE.signal : PALETTE.teal;
+      if (selected.has(u.id)) {
+        const x = sx + 24 * px, y = top - 14 * px;
+        lines(SELECT_COLOR, [[sx + 6 * px, top + 4 * px], [x, y], [x + 58 * px, y]]);
+        text(`${u.slot + 1}  ${UNIT_TYPES[u.type].name.toUpperCase()}`, x + 2 * px, y - 4 * px, PALETTE.bone);
+        bar(x + 2 * px, y + 4 * px, 54 * px, share, color);
+      } else {
+        text(String(u.slot + 1), sx - 3 * px, top - 10 * px, PALETTE.teal);
+        if (share < 1) bar(sx - 14 * px, top - 6 * px, 28 * px, share, color);
+      }
+      continue;
+    }
+    // Barrels are scenery until aimed at or hit.
+    if (u.team === NEUTRAL && !targets.has(u.id) && share >= 1) continue;
+    const color = TEAM_DOT[u.team], cy = sy - unitTop(u) / 2, r = Math.max(stats.size * 1.15, unitTop(u) * 0.62), arm = 7 * px;
+    lines(color, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) =>
+      [[sx + dx * r, cy + dy * (r - arm)], [sx + dx * r, cy + dy * r], [sx + dx * (r - arm), cy + dy * r]]));
+    bar(sx - r, cy + r + 4 * px, 2 * r, share, color);
+    if (targets.has(u.id)) {
+      lines(PALETTE.signal, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) =>
+        [[sx + dx * r * 1.4, cy + dy * r * 1.4], [sx + dx * r * 1.9, cy + dy * r * 1.9]]));
+      ctx.setLineDash([6 * px, 5 * px]);
+      ctx.beginPath(); ctx.arc(sx, cy, r * 1.55, 0, 2 * PI); ctx.stroke();
+      ctx.setLineDash([]);
+      text(`TARGET  ${(UNIT_TYPES[u.type].name || u.type).toUpperCase()}`, sx + r * 1.7, cy - r * 1.2, PALETTE.signal);
+    }
+  }
+  ctx.restore();
+}

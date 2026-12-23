@@ -1,0 +1,33 @@
+---
+description: Keep docs/DESIGN.md and CHANGELOG.md hyper-succinct, current, and agent-readable
+alwaysApply: true
+---
+
+# Design doc + changelog
+
+Two files, read at session start, updated in the same change as the code.
+
+## `docs/DESIGN.md` — what is true now
+- Present tense. No history, no plans-as-facts, no prose paragraphs.
+- Terse `key: value` lines and short bullets. Fragments OK. Target ≤ 150 lines.
+- Sections fixed: Pitch · Loop · Content · Systems · Seams · Invariants · Balance · Gates · Open.
+- Every mechanic names its file/symbol: `crates: 40% drop, heal 40% maxHp → CRATE_* config.js`.
+- Invariants are testable sentences: `never X`, `only when Y`. Each names its gate.
+- Edit in place; delete what stopped being true. Never append "Update:" notes.
+
+## `CHANGELOG.md` — why it changed
+- Newest first. One line per shipped slice; never batch unrelated work.
+- Shape: `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: test/check name`
+- Tags: `Feat` `Fix` `Bal` (balance) `Ref` (refactor) `Test` `Doc` `Tool`.
+- `Gate:` is the check that fails without the change (`playtest:stuck`, `test/events.test.js`). `Gate: none` must say why.
+- Over 80 lines: move the oldest to `docs/CHANGELOG-ARCHIVE.md`.
+
+```text
+❌ Fixed some bugs with enemies and improved things.
+✅ 2026-12-22 Fix: tank froze on turret corner→slide only if shift>5% step. Rsn: patrols deadlocked M2. Gate: smoke:wall-corners
+```
+
+## When
+- Behaviour, content, balance, seam, or tooling change → CHANGELOG line, and DESIGN if a fact changed.
+- Pure formatting / comment-only → neither.
+- Before saying "done": both files match the diff.

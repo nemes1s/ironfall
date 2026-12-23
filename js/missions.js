@@ -26,9 +26,9 @@ const MISSIONS = [
     start: [[5, 42], [7, 43], [4, 40], [8, 41]],
     spawns: [
       ['bunker', 57, 6, 'bunker'],
-      ['turret', 51, 6], ['turret', 57, 12], ['turret', 51, 12], ['turret', 31, 25], ['turret', 47, 32],
+      ['turret', 51, 6], ['turret', 57, 12], ['turret', 51, 12], ['turret', 31, 25], ['turret', 47, 32], ['hawk', 55, 9], ['nest', 49, 10],
       ['raider', 22, 30], ['raider', 23, 31],
-      ['raider', 38, 18], ['tank', 39, 19], ['raider', 40, 18],
+      ['raider', 38, 18], ['viper', 39, 19], ['raider', 40, 18],
       ['tank', 46, 38], ['raider', 47, 39],
       ['raider', 52, 16], ['tank', 53, 17], ['raider', 54, 16],
       ['raider', 16, 14], ['raider', 17, 15],
@@ -57,6 +57,7 @@ const MISSIONS = [
       ['turret', 54, 30], ['tank', 52, 33], ['brute', 57, 29],
       ['turret', 27, 40], ['tank', 22, 37], ['raider', 25, 43],
       ['tank', 46, 22], ['raider', 16, 24], ['raider', 17, 25],
+      ['jammer', 40, 14], ['hawk', 55, 30], ['nest', 25, 42], ['brute', 33, 27], ['viper', 39, 16],
       ['barrel', 55, 34], ['barrel', 56, 35], ['barrel', 38, 10], ['barrel', 26, 38],
     ],
     objectives: [
@@ -79,7 +80,7 @@ const MISSIONS = [
       ['bunker', 32, 5, 'bunker'],
       ['turret', 27, 9], ['turret', 37, 9], ['turret', 28, 13], ['turret', 36, 13], ['turret', 18, 24], ['turret', 46, 24],
       ['brute', 30, 11], ['brute', 34, 11],
-      ['tank', 20, 20], ['tank', 44, 20],
+      ['viper', 20, 20], ['hawk', 44, 20], ['jammer', 32, 14], ['nest', 36, 6],
       ['raider', 25, 30], ['raider', 26, 31], ['raider', 39, 30], ['raider', 40, 31], ['raider', 32, 18], ['raider', 33, 19],
       ['depot', 40, 6, 'depot'],
       ['barrel', 29, 9], ['barrel', 35, 9], ['barrel', 31, 14], ['barrel', 33, 14], ['barrel', 19, 26], ['barrel', 45, 26],

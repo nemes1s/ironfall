@@ -11,15 +11,18 @@ function solveKnee(hip, ankle, thigh, shin, reverseKnee) {
   return [hip[0] + Math.cos(angle) * thigh, hip[1], hip[2] + Math.sin(angle) * thigh];
 }
 
-// Draws pelvis and both legs, then returns the torso's frame (which turns on its own).
-function drawLegs(u, size, rig, col) {
+// Draws pelvis and the legs still attached, then returns the torso's frame (which turns on
+// its own). `look(partId)` is the palette for that part, or null once it is severed.
+function drawLegs(u, size, rig, look) {
   const blend = u.moveBlend, phase = u.gaitPhase;
   const hull = frame([u.x, u.y, 0], u.heading);
   // Crouch slightly while walking and bob twice per stride.
   const hipZ = (rig.hipHeight - 0.08 * blend + Math.cos(phase * 2) * 0.06 * blend) * size;
-  part(hull, size, [0, 0, hipZ / size], [0.22, rig.stance * 0.95, 0.13], col.frame);
+  part(hull, size, [0, 0, hipZ / size], [0.22, rig.stance * 0.95, 0.13], look('torso').frame);
 
   for (const side of [-1, 1]) {
+    const col = look(side > 0 ? 'legL' : 'legR');
+    if (!col) continue;
     // Legs are half a stride apart. While sin > 0 the foot swings forward in the air;
     // otherwise it is planted and slides back as the body moves over it.
     const legPhase = phase + (side > 0 ? PI : 0);
@@ -41,83 +44,152 @@ function drawLegs(u, size, rig, col) {
   return frame([u.x - Math.cos(u.torso) * kick, u.y - Math.sin(u.torso) * kick, hipZ], u.torso);
 }
 
-const MODELS = {
+// Mechs are drawn part by part, keyed by BODIES part ids (legs come from drawLegs), so a
+// severed part can vanish and a destroyed one show charred. Each part draws in the torso
+// frame t: (t, size, palette, kick) with kick = [left gun, right gun] recoil.
+// `pair` builds armL (+y, left gun) and armR (−y, right gun) from one function of the side.
+const pair = draw => ({
+  armL: (t, s, col, kick) => draw(t, s, col, 1, kick[0]),
+  armR: (t, s, col, kick) => draw(t, s, col, -1, kick[1]),
+});
+
+const MECH_MODELS = {
   // Light scout: wedge body with a canopy, two side machine guns, an antenna.
-  hare(u, s, rig, col, kick) {
-    const t = drawLegs(u, s, rig, col);
-    part(t, s, [0.02, 0, 0.34], [0.44, 0.36, 0.26], col.armor);
-    part(t, s, [0.44, 0, 0.36], [0.18, 0.26, 0.17], col.panel, -0.25);   // nose
-    part(t, s, [0.58, 0, 0.44], [0.08, 0.17, 0.06], col.glass, -0.25);   // canopy
-    part(t, s, [-0.4, 0, 0.42], [0.14, 0.27, 0.2], col.frame);           // backpack
-    part(t, s, [-0.46, 0.18, 0.86], [0.02, 0.02, 0.3], col.gun);         // antenna
-    part(t, s, [0.05, 0, 0.61], [0.3, 0.07, 0.01], col.stripe);
-    [1, -1].forEach((side, i) => {
+  hare: {
+    torso(t, s, col) {
+      part(t, s, [0.02, 0, 0.34], [0.44, 0.36, 0.26], col.armor);
+      part(t, s, [0.44, 0, 0.36], [0.18, 0.26, 0.17], col.panel, -0.25);   // nose
+      part(t, s, [0.58, 0, 0.44], [0.08, 0.17, 0.06], col.glass, -0.25);   // canopy
+      part(t, s, [-0.4, 0, 0.42], [0.14, 0.27, 0.2], col.frame);           // backpack
+      part(t, s, [-0.46, 0.18, 0.86], [0.02, 0.02, 0.3], col.gun);         // antenna
+      part(t, s, [0.05, 0, 0.61], [0.3, 0.07, 0.01], col.stripe);
+    },
+    ...pair((t, s, col, side, k) => {
       part(t, s, [0.2, side * 0.5, 0.3], [0.22, 0.1, 0.1], col.frame);              // gun pod
-      part(t, s, [0.58 - kick[i] * 0.18, side * 0.5, 0.3], [0.2, 0.04, 0.04], col.gun); // barrel
-    });
+      part(t, s, [0.58 - k * 0.18, side * 0.5, 0.3], [0.2, 0.04, 0.04], col.gun);   // barrel
+    }),
   },
 
   // Enemy light mech: boxy body, tail fins, one chin cannon.
-  raider(u, s, rig, col, kick) {
-    const t = drawLegs(u, s, rig, col);
-    part(t, s, [0, 0, 0.38], [0.4, 0.34, 0.28], col.armor);
-    part(t, s, [0.32, 0, 0.5], [0.12, 0.27, 0.12], col.panel);
-    part(t, s, [0.44, 0, 0.54], [0.02, 0.18, 0.05], col.glass);
-    part(t, s, [-0.35, 0.22, 0.7], [0.18, 0.03, 0.14], col.frame);   // fins
-    part(t, s, [-0.35, -0.22, 0.7], [0.18, 0.03, 0.14], col.frame);
-    part(t, s, [0.2, 0, 0.12], [0.2, 0.12, 0.1], col.frame);
-    part(t, s, [0.6 - kick[0] * 0.2, 0, 0.12], [0.32, 0.06, 0.06], col.gun);
+  raider: {
+    torso(t, s, col, kick) {
+      part(t, s, [0, 0, 0.38], [0.4, 0.34, 0.28], col.armor);
+      part(t, s, [0.32, 0, 0.5], [0.12, 0.27, 0.12], col.panel);
+      part(t, s, [0.44, 0, 0.54], [0.02, 0.18, 0.05], col.glass);
+      part(t, s, [-0.35, 0.22, 0.7], [0.18, 0.03, 0.14], col.frame);   // fins
+      part(t, s, [-0.35, -0.22, 0.7], [0.18, 0.03, 0.14], col.frame);
+      part(t, s, [0.2, 0, 0.12], [0.2, 0.12, 0.1], col.frame);
+      part(t, s, [0.6 - kick[0] * 0.2, 0, 0.12], [0.32, 0.06, 0.06], col.gun);
+    },
   },
 
   // Assault: wide chest, shoulder armour, an autocannon on each arm.
-  bulwark(u, s, rig, col, kick) {
-    const t = drawLegs(u, s, rig, col);
-    part(t, s, [0, 0, 0.44], [0.42, 0.5, 0.38], col.armor);
-    part(t, s, [0.37, 0, 0.42], [0.08, 0.38, 0.28], col.panel);    // chest plate
-    part(t, s, [0.46, 0, 0.6], [0.02, 0.26, 0.05], col.glass);     // visor slit
-    for (const side of [-1, 1]) {
-      const k = side > 0 ? kick[0] : kick[1];
-      part(t, s, [-0.46, side * 0.24, 0.76], [0.08, 0.08, 0.18], col.frame);   // exhaust stack
+  bulwark: {
+    torso(t, s, col) {
+      part(t, s, [0, 0, 0.44], [0.42, 0.5, 0.38], col.armor);
+      part(t, s, [0.37, 0, 0.42], [0.08, 0.38, 0.28], col.panel);    // chest plate
+      part(t, s, [0.46, 0, 0.6], [0.02, 0.26, 0.05], col.glass);     // visor slit
+      for (const side of [-1, 1]) part(t, s, [-0.46, side * 0.24, 0.76], [0.08, 0.08, 0.18], col.frame); // exhaust stacks
+    },
+    ...pair((t, s, col, side, k) => {
       part(t, s, [0, side * 0.68, 0.68], [0.32, 0.2, 0.18], col.panel);       // shoulder
       part(t, s, [0, side * 0.68, 0.87], [0.32, 0.05, 0.01], col.stripe);
       part(t, s, [0.05, side * 0.74, 0.38], [0.14, 0.14, 0.22], col.frame);   // upper arm
       part(t, s, [0.35 - k * 0.18, side * 0.76, 0.2], [0.34, 0.13, 0.13], col.gun); // cannon body
       part(t, s, [0.84 - k * 0.3, side * 0.76, 0.2], [0.24, 0.05, 0.05], col.gun);  // barrel
       part(t, s, [1.1 - k * 0.3, side * 0.76, 0.2], [0.05, 0.08, 0.08], col.frame); // muzzle brake
-    }
+    }),
   },
 
-  // Sniper: slim body, a long rail rifle on the right shoulder with glowing coils.
-  lancer(u, s, rig, col, kick) {
-    const t = drawLegs(u, s, rig, col), k = kick[0] * 0.25;
-    part(t, s, [0, 0, 0.4], [0.36, 0.36, 0.32], col.armor);
-    part(t, s, [0.22, 0, 0.8], [0.16, 0.14, 0.1], col.panel);      // head
-    part(t, s, [0.39, 0, 0.8], [0.02, 0.12, 0.04], col.glass);     // visor
-    part(t, s, [-0.38, 0, 0.5], [0.12, 0.26, 0.25], col.frame);    // capacitor pack
-    part(t, s, [-0.51, 0, 0.5], [0.01, 0.18, 0.04], col.glass);
-    part(t, s, [0.1, -0.48, 0.3], [0.15, 0.1, 0.2], col.panel);    // left arm
-    part(t, s, [0, 0.5, 0.55], [0.2, 0.12, 0.12], col.frame);      // rifle mount
-    part(t, s, [0.4 - k, 0.5, 0.55], [0.45, 0.09, 0.09], col.gun); // rifle body
-    part(t, s, [1.25 - k, 0.5, 0.55], [0.45, 0.035, 0.035], col.gun); // barrel
-    part(t, s, [0.3 - k, 0.5, 0.7], [0.16, 0.04, 0.04], col.frame);   // scope
-    for (let i = 0; i < 3; i++) part(t, s, [0.95 + i * 0.25 - k, 0.5, 0.55], [0.03, 0.065, 0.065], col.stripe);
+  // Sniper: slim body, a long rail rifle on the left shoulder with glowing coils.
+  lancer: {
+    torso(t, s, col) {
+      part(t, s, [0, 0, 0.4], [0.36, 0.36, 0.32], col.armor);
+      part(t, s, [0.22, 0, 0.8], [0.16, 0.14, 0.1], col.panel);      // head
+      part(t, s, [0.39, 0, 0.8], [0.02, 0.12, 0.04], col.glass);     // visor
+      part(t, s, [-0.38, 0, 0.5], [0.12, 0.26, 0.25], col.frame);    // capacitor pack
+      part(t, s, [-0.51, 0, 0.5], [0.01, 0.18, 0.04], col.glass);
+    },
+    armL(t, s, col, kick) {
+      const k = kick[0] * 0.25;
+      part(t, s, [0, 0.5, 0.55], [0.2, 0.12, 0.12], col.frame);      // rifle mount
+      part(t, s, [0.4 - k, 0.5, 0.55], [0.45, 0.09, 0.09], col.gun); // rifle body
+      part(t, s, [1.25 - k, 0.5, 0.55], [0.45, 0.035, 0.035], col.gun); // barrel
+      part(t, s, [0.3 - k, 0.5, 0.7], [0.16, 0.04, 0.04], col.frame);   // scope
+      for (let i = 0; i < 3; i++) part(t, s, [0.95 + i * 0.25 - k, 0.5, 0.55], [0.03, 0.065, 0.065], col.stripe);
+    },
+    armR(t, s, col) {
+      part(t, s, [0.1, -0.48, 0.3], [0.15, 0.1, 0.2], col.panel);
+    },
   },
 
   // Artillery: squat body, a four-tube launcher box on each shoulder.
-  mortar(u, s, rig, col, kick) {
-    const t = drawLegs(u, s, rig, col);
-    part(t, s, [0, 0, 0.34], [0.45, 0.42, 0.27], col.armor);
-    part(t, s, [0.42, 0, 0.4], [0.08, 0.26, 0.13], col.panel);
-    part(t, s, [0.51, 0, 0.45], [0.02, 0.18, 0.05], col.glass);
-    for (const side of [-1, 1]) {
-      const z = 0.78 - (side > 0 ? kick[0] : kick[1]) * 0.1; // launcher dips when it fires
+  mortar: {
+    torso(t, s, col) {
+      part(t, s, [0, 0, 0.34], [0.45, 0.42, 0.27], col.armor);
+      part(t, s, [0.42, 0, 0.4], [0.08, 0.26, 0.13], col.panel);
+      part(t, s, [0.51, 0, 0.45], [0.02, 0.18, 0.05], col.glass);
+    },
+    ...pair((t, s, col, side, k) => {
+      const z = 0.78 - k * 0.1; // launcher dips when it fires
       part(t, s, [-0.05, side * 0.56, z], [0.32, 0.22, 0.2], col.panel);
       part(t, s, [-0.05, side * 0.56, z - 0.21], [0.32, 0.22, 0.01], col.stripe);
       for (const dx of [-1, 1])
         for (const dy of [-1, 1])
           part(t, s, [-0.05 + dx * 0.14, side * 0.56 + dy * 0.1, z + 0.21], [0.05, 0.04, 0.015], '#111214'); // tube mouths
-    }
+    }),
   },
+};
+MECH_MODELS.brute = MECH_MODELS.bulwark; // enemy heavy: same frame, enemy colours
+
+// Wrecked parts lose their paint.
+const CHARRED = { armor: '#2e2925', panel: '#3b3531', frame: '#1f1c1a', gun: '#1b1918', glass: '#3a2c26', stripe: '#463828' };
+
+function drawMech(u, s, rig, col) {
+  const look = id => { const state = u.body?.parts[id]?.state ?? 'ok'; return state === 'ok' ? col : state === 'destroyed' ? CHARRED : null; };
+  const t = drawLegs(u, s, rig, look);
+  for (const [id, draw] of Object.entries(MECH_MODELS[u.type])) {
+    const palette = look(id);
+    if (palette) draw(t, s, palette, u.recoil);
+  }
+}
+
+// A torn-off part lying where it fell (or tumbling, until it settles). Arms and torsos reuse
+// their model, shifted so the part's centre sits at the debris; a leg lies straight.
+function drawDebris(d) {
+  const s = UNIT_TYPES[d.type].size, rig = RIGS[d.type], def = BODIES[d.type].parts[d.part];
+  const col = TEAM_COLORS[d.team], lift = d.z + s * 0.15;
+  if (def.onHull) {
+    const f = frame([d.x, d.y, lift], d.yaw), len = (rig.thigh + rig.shin) * s / 2, w = rig.limbWidth * s;
+    limb(f, [-len, 0, 0], [0, 0, 0], w, w * 1.1, col.armor);
+    limb(f, [0, 0, 0], [len, 0, 0], w * 0.8, w * 0.9, col.frame);
+    part(f, 1, [len + s * 0.1, 0, 0], [s * 0.1, w * 1.6, s * 0.25], col.gun); // foot, on its side
+  } else {
+    const centre = vScale([def.at[0], def.at[1], def.at[2] - rig.torsoHeight], s);
+    const f = frame([0, 0, 0], d.yaw), [cx, cy] = rotateInFrame(f, centre);
+    MECH_MODELS[d.type][d.part](frame([d.x - cx, d.y - cy, lift - centre[2]], d.yaw), s, col, [0, 0]);
+  }
+  drawBoxes();
+}
+
+// The shared body of the missile launchers; returns the turret frame.
+function launcherHull(u, s, rig, col, kick) {
+  const hull = frame([u.x, u.y, 0], u.heading), t = frame([u.x, u.y, rig.torsoHeight * s], u.torso);
+  for (const side of [-1, 1]) part(hull, s, [0, side * 0.72, 0.22], [0.95, 0.22, 0.22], '#2a2826');
+  part(hull, s, [0, 0, 0.45], [0.8, 0.52, 0.16], col.armor);
+  part(hull, s, [0.78, 0, 0.4], [0.1, 0.48, 0.1], col.panel);
+  part(t, s, [0, 0, 0.08], [0.35, 0.35, 0.1], col.frame);
+  for (const y of [-0.3, 0.3]) {
+    part(t, s, [0.05, y, 0.36], [0.6, 0.22, 0.17], col.armor);
+    part(t, s, [0.68, y, 0.36], [0.03, 0.18, 0.13], '#1b1a19'); // tube mouths
+  }
+  part(t, s, [0.75 - kick[0] * 0.2, -0.3, 0.1], [0.3, 0.04, 0.04], col.gun);
+  return t;
+}
+
+// Mech entries are tables of parts (see MECH_MODELS); everything else is one function.
+const MODELS = {
+  ...MECH_MODELS,
 
   tank(u, s, rig, col, kick) {
     const hull = frame([u.x, u.y, 0], u.heading), t = frame([u.x, u.y, rig.torsoHeight * s], u.torso);
@@ -133,6 +205,41 @@ const MODELS = {
     part(t, s, [-0.25, 0.25, 0.48], [0.02, 0.02, 0.2], col.gun);    // radio whip
     part(t, s, [0.85 - kick[0] * 0.25, 0, 0.2], [0.45, 0.07, 0.07], col.gun);
     part(t, s, [1.3 - kick[0] * 0.25, 0, 0.2], [0.06, 0.09, 0.09], col.frame);
+  },
+
+  // Missile launchers: a tracked hull under a tube rack; the radar one carries a dish.
+  viper(u, s, rig, col, kick) { launcherHull(u, s, rig, col, kick); },
+  hawk(u, s, rig, col, kick) {
+    const t = launcherHull(u, s, rig, col, kick);
+    part(t, s, [-0.45, 0, 0.55], [0.03, 0.03, 0.35], col.frame);
+    part(t, s, [-0.4, 0, 0.92], [0.05, 0.38, 0.2], col.panel);
+  },
+
+  // Jammer truck: six wheels, a cab, and a mast hung with antenna panels.
+  jammer(u, s, rig, col) {
+    const hull = frame([u.x, u.y, 0], u.heading), mast = frame([u.x, u.y, rig.torsoHeight * s], missionTime * 2);
+    for (const side of [-1, 1]) for (const x of [-0.7, 0, 0.7]) part(hull, s, [x, side * 0.62, 0.22], [0.24, 0.14, 0.22], '#211f1d');
+    part(hull, s, [0, 0, 0.55], [1.05, 0.55, 0.14], col.armor);
+    part(hull, s, [0.72, 0, 0.92], [0.3, 0.52, 0.25], col.armor);
+    part(hull, s, [1.02, 0, 0.98], [0.02, 0.42, 0.12], col.glass);
+    part(hull, s, [-0.35, 0, 0.85], [0.55, 0.5, 0.2], '#5b564c');
+    part(hull, s, [-0.35, 0, 1.6], [0.05, 0.05, 0.6], col.frame);
+    for (const z of [1.55, 2.05]) part(mast, s, [0, 0, z], [0.04, 0.55, 0.18], col.panel);
+    part(mast, s, [0, 0, 2.35], [0.06, 0.06, 0.06], col.stripe);
+  },
+
+  // Drone nest: a pad with hangar boxes and a parked quadcopter.
+  nest(u, s, rig, col) {
+    const base = frame([u.x, u.y, 0], 0);
+    part(base, s, [0, 0, 0.08], [1, 1, 0.08], '#4a453f');
+    for (const y of [-0.55, 0.55]) {
+      part(base, s, [-0.55, y, 0.45], [0.35, 0.35, 0.3], col.armor);
+      part(base, s, [-0.19, y, 0.42], [0.02, 0.25, 0.2], '#22201e'); // hangar mouth
+    }
+    part(base, s, [-0.55, 0, 0.85], [0.04, 0.04, 0.35], col.frame);
+    part(base, s, [0.45, 0, 0.17], [0.55, 0.55, 0.01], col.stripe);
+    for (const yaw of [PI / 4, -PI / 4]) part(frame([u.x + 0.45 * s, u.y, 0], yaw), s, [0, 0, 0.26], [0.42, 0.05, 0.03], col.gun);
+    part(base, s, [0.45, 0, 0.3], [0.13, 0.13, 0.08], col.panel);
   },
 
   turret(u, s, rig, col, kick) {
@@ -158,9 +265,6 @@ const MODELS = {
 };
 
 Object.assign(MODELS, {
-  // Enemy heavy: same frame as the Bulwark, in enemy colours.
-  brute: MODELS.bulwark,
-
   // Lattice radio mast with a dish and a blinking tip (drawn in drawUnit).
   relay(u, s, rig, col) {
     const base = frame([u.x, u.y, 0], 0), turned = frame([u.x, u.y, 0], PI / 4);
@@ -199,7 +303,8 @@ function drawUnit(u) {
     ctx.fillStyle = '#00000045';
     ctx.beginPath(); ctx.ellipse(5, 5, size * 1.15, size, 0, 0, 7); ctx.fill();
   });
-  MODELS[u.type](u, size, RIGS[u.type], TEAM_COLORS[u.team], u.recoil);
+  if (MECH_MODELS[u.type]) drawMech(u, size, RIGS[u.type], TEAM_COLORS[u.team]);
+  else MODELS[u.type](u, size, RIGS[u.type], TEAM_COLORS[u.team], u.recoil);
   drawBoxes(1 + u.hitFlash * 6);
 
   // Blinking lamps on the bunker's and relay's masts.

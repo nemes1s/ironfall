@@ -41,7 +41,7 @@ function upgradedStats(type) {
     sight: base.sight * (1 + bonus('targeting')),
     speed: base.speed * (1 + bonus('actuators')),
     twist: 1 + bonus('actuators'),
-    reload: base.reload * (1 - bonus('cooling')),
+    dissipation: 1 + bonus('cooling'),
   };
 }
 
@@ -75,8 +75,11 @@ function sellUpgrade(type, key) {
 function showScreen(html, wide = false) {
   overlay.hidden = false;
   dialog.classList.toggle('wide', wide);
+  const before = dialog.querySelector('h1')?.textContent;
   dialog.innerHTML = html;
-  dialog.querySelector('[data-focus]')?.focus();
+  // A new screen opens at its title, even where the focused button is further down.
+  if (dialog.querySelector('h1')?.textContent !== before) overlay.scrollTop = 0;
+  dialog.querySelector('[data-focus]')?.focus({ preventScroll: true });
 }
 
 const controlsHelp = () => document.getElementById('controls-help').innerHTML;
@@ -84,7 +87,7 @@ const controlsHelp = () => document.getElementById('controls-help').innerHTML;
 function objectiveRows(list) {
   return `<ul class="objectives">${list.map(o => `
     <li class="${o.primary ? 'primary' : ''}">
-      <span>${o.primary ? 'Primary: ' : ''}${o.text}</span>
+      <span>${o.text}</span>
       ${o.reward ? `<b>+${formatCredits(o.reward)}</b>` : ''}
     </li>`).join('')}</ul>`;
 }
@@ -95,11 +98,13 @@ function showBriefing() {
   const m = currentMission();
   startMission(m, upgradedStats);
   showScreen(`
-    <p class="kicker">Mission ${campaign.mission + 1} of ${MISSIONS.length}</p>
+    <p class="kicker"><span>Briefing</span><em>Mission ${campaign.mission + 1} of ${MISSIONS.length}</em></p>
     <h1>${m.name}</h1>
+    <h2>Situation</h2>
     <p>${m.briefing}</p>
     <h2>Objectives</h2>
     ${objectiveRows(m.objectives)}
+    <h2>Pay</h2>
     <p>Mission reward <b>${formatCredits(m.reward)}</b>, plus salvage for every enemy destroyed. You have <b>${formatCredits(campaign.credits)}</b>.</p>
     <div class="actions">
       <button class="start-button" data-action="deploy" data-focus>Deploy lance</button>
@@ -107,6 +112,9 @@ function showBriefing() {
     </div>
     <details><summary>Controls</summary>${controlsHelp()}</details>
     <button class="link" data-action="restart">Restart campaign</button>`);
+  // On a wide window the briefing is a column on the right: centre the lance in what is left.
+  const column = dialog.getBoundingClientRect().width;
+  if (column < viewW) centerCameraOn([...selected], (viewW - column) / 2);
 }
 
 function showLab() {
@@ -118,7 +126,7 @@ function showLab() {
       return `
         <li>
           <div class="upgrade-name"><b>${upgrade.name}</b><small>${upgrade.effect} · ${upgrade.power} power</small></div>
-          <span class="pips" aria-label="Level ${level} of ${MAX_UPGRADE_LEVEL}">${'●'.repeat(level)}${'○'.repeat(MAX_UPGRADE_LEVEL - level)}</span>
+          <span class="pips" aria-label="Level ${level} of ${MAX_UPGRADE_LEVEL}">${Array.from({ length: MAX_UPGRADE_LEVEL }, (_, i) => (i < level ? '<i class="on"></i>' : '<i></i>')).join('')}</span>
           <button class="small" data-action="sell" data-mech="${type}" data-upgrade="${key}" ${level ? '' : 'disabled'}
             aria-label="Remove a level of ${upgrade.name} from ${base.name}">−</button>
           <button class="small buy" data-action="buy" data-mech="${type}" data-upgrade="${key}" ${blocker ? 'disabled' : ''}
@@ -126,11 +134,16 @@ function showLab() {
         </li>`;
     }).join('');
     return `
-      <section class="mech">
-        <h3>${base.name} <small>${base.role}</small></h3>
-        <div class="power"><span>Power ${used} / ${supply}</span><div class="meter"><i style="width:${used / supply * 100}%"></i></div></div>
+      <section class="mech fr">
+        <header>
+          ${dollCanvas(`data-type="${type}"`)}
+          <div>
+            <h3>${base.name} <small>${base.role}</small></h3>
+            <div class="power"><span>Power ${used} / ${supply}</span><div class="meter"><i style="width:${used / supply * 100}%"></i></div></div>
+          </div>
+        </header>
         <ul>${rows}</ul>
-        <p class="stats">Health ${now.maxHp} · Damage ${now.damage.toFixed(1)} · Range ${Math.round(now.range)} · Speed ${Math.round(now.speed)} · Reload ${now.reload.toFixed(2)} s</p>
+        <p class="stats">Health ${now.maxHp} · Damage ${now.damage.toFixed(1)} · Range ${Math.round(now.range)} · Speed ${Math.round(now.speed)} · Reload ${now.reload.toFixed(2)} s · Cooling ×${now.dissipation.toFixed(2)}</p>
       </section>`;
   }).join('');
   showScreen(`
@@ -138,6 +151,10 @@ function showLab() {
     <p>You have <b class="credits">${formatCredits(campaign.credits)}</b>. Each upgrade draws power from the mech's supply. Removing one refunds it in full.</p>
     <div class="lab">${cards}</div>
     <div class="actions"><button class="start-button" data-action="brief" data-focus>Back to briefing</button></div>`, true);
+  for (const canvas of dialog.querySelectorAll('canvas.doll')) { // each mech as it will deploy
+    const type = canvas.dataset.type, stats = upgradedStats(type);
+    drawDoll(canvas, { id: 0, type, team: PLAYER, stats, body: buildBody(type, stats) }); // no unit has id 0
+  }
 }
 
 function togglePause() {
@@ -157,10 +174,12 @@ function endMission(won) {
   phase = 'over';
   if (won) SOUNDS.victory(); else SOUNDS.defeat();
   const m = currentMission(), time = formatTime(missionTime);
+  if (won) settleObjectives();
+  emit('missionEnd', { mission: m, won });
   if (!won) {
     showScreen(`
       <h1>Lance lost</h1>
-      <p>All four mechs are down after ${time}. Nothing is earned; your credits and upgrades are as they were before the mission.</p>
+      <p>${!playerUnits().length ? 'All four mechs are down' : playerUnits().every(stranded) ? 'Your last mechs can no longer walk' : 'Your last mechs have no guns left'} after ${time}. Nothing is earned; your credits and upgrades are as they were before the mission.</p>
       ${option('difficulty') === 'easy' ? '' : '<p>Too tough? Pick an easier difficulty in Options, at the top right.</p>'}
       <div class="actions">
         <button class="start-button" data-action="brief" data-focus>Retry mission</button>
@@ -169,7 +188,6 @@ function endMission(won) {
     return;
   }
 
-  settleObjectives();
   const lines = [
     ['Mission reward', m.reward, 'done'],
     ...objectives.filter(o => !o.primary).map(o => [o.text, o.status === 'done' ? o.reward : 0, o.status]),
@@ -204,7 +222,7 @@ dialog.addEventListener('click', e => {
   if (!button || button.disabled) return;
   const { action, mech, upgrade } = button.dataset;
 
-  if (action === 'deploy') { phase = 'play'; overlay.hidden = true; }
+  if (action === 'deploy') { phase = 'play'; overlay.hidden = true; centerCameraOn([...selected]); }
   else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();
   else if (action === 'lab') showLab();

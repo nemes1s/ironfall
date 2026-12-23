@@ -4,20 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ironfall</title>
-  <meta name="claude:search" content="An original real-time tactics game in the browser where you command a lance of four combat mechs across a fog-covered badlands map. Play a three-mission campaign: select mechs with clicks or a drag box, order them to move and attack, use spotting, artillery and explosive barrels, complete side objectives for credits, and upgrade armor, weapons and more in a mech lab between missions. Isometric view with raised mesas, trees and lit 3D box-model mechs with walking legs, recoiling guns and muzzle flashes, minimap and unit cards; a squad-based mech RTS.">
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+  <meta name="claude:search" content="An original real-time tactics game in the browser where you command a lance of four combat mechs across a fog-covered badlands map. Play a three-mission campaign: select mechs with clicks or a drag box, order them to move and attack, use spotting, artillery and explosive barrels, complete side objectives for credits, and upgrade armor, weapons and more in a mech lab between missions. Isometric view with raised mesas, trees and lit 3D box-model mechs with walking legs, recoiling guns and muzzle flashes, minimap and unit cards with damage diagrams; a squad-based mech RTS.">
+  <link href="https://fonts.googleapis.com/css2?family=Saira:wght@200&family=Saira+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <canvas id="view"></canvas>
 
-  <div id="top-bar">
-    <div class="panel" id="objective"></div>
-    <div class="panel" id="status">Ready</div>
+  <div id="mfd">
+    <div class="fr" id="status">Ready</div>
+    <div class="fr" id="window">
+      <div id="screen">
+        <canvas id="minimap" width="200" height="100"></canvas>
+        <div id="mapfoot"><span>View <b id="gridref"></b></span><span>Grid 100 m</span></div>
+        <div id="data"><canvas class="doll" id="data-doll" width="128" height="176"></canvas><div id="data-text"></div></div>
+      </div>
+      <div id="tabs"><button class="on" data-tab="map">Map</button><button data-tab="data">Data</button></div>
+    </div>
+    <div id="cmds">
+      <button class="cmd fr" data-cmd="all" title="Select all (Q)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M1 1h6v5H1zM11 1h6v5h-6zM1 10h6v5H1zM11 10h6v5h-6z"/></svg>All<kbd>Q</kbd></button>
+      <button class="cmd fr" data-cmd="stop" title="Stop (X)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M5 1h8l4 4v6l-4 4H5l-4-4V5zM6 8h6"/></svg>Stop<kbd>X</kbd></button>
+      <button class="cmd fr" data-cmd="override" title="Fire through the heat limit (H)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1c4 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-4 2-4s0 3 2 3c2 0 0-4 1-8z"/></svg>Override<kbd>H</kbd></button>
+      <button class="cmd fr" data-cmd="silent" title="Run silent (E)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 6h3l4-4v12l-4-4H2zM12 5l5 6M17 5l-5 6"/></svg>Silent<kbd>E</kbd></button>
+      <button class="cmd fr" data-cmd="cm" title="Hold countermeasures (C)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1l7 3v4c0 4-4 6-7 7-3-1-7-3-7-7V4zM6 8h6"/></svg>Hold CM<kbd>C</kbd></button>
+      <button class="cmd fr" data-cmd="centre" title="Find the selection (Space)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1v4M9 11v4M1 8h4M13 8h4M6 5h6v6H6z"/></svg>Centre<kbd>Spc</kbd></button>
+      <button class="cmd fr" data-cmd="zoomIn" title="Zoom in (wheel)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M8 1a6 6 0 1 1 0 12A6 6 0 0 1 8 1zM12.5 11l4.5 4M5 7h6M8 4v6"/></svg>Zoom in</button>
+      <button class="cmd fr" data-cmd="zoomOut" title="Zoom out (wheel)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M8 1a6 6 0 1 1 0 12A6 6 0 0 1 8 1zM12.5 11l4.5 4M5 7h6"/></svg>Zoom out</button>
+      <button class="cmd fr" data-cmd="pause" title="Pause (Esc)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M5 2v12M13 2v12"/></svg>Pause<kbd>Esc</kbd></button>
+    </div>
   </div>
+  <div class="fr" id="tasks"><div id="objective"></div></div>
+  <div id="lance"><b>Lance</b></div>
   <div id="cards"></div>
-  <button id="pause-button" aria-label="Pause">❚❚</button>
-  <canvas id="minimap" width="200" height="100"></canvas>
 
   <div id="overlay">
     <div class="dialog" id="dialog"><h1>Ironfall</h1><p>Loading…</p></div>
@@ -31,24 +49,39 @@
 
   <template id="controls-help">
     <p class="touch-help"><b>Tap</b> a mech to select it · <b>Tap</b> ground to move · <b>Tap</b> an enemy or a barrel to attack it<br>
-      <b>Drag</b> to move the map · <b>Hold, then drag</b> to select with a box · <b>All</b> selects every mech · <b>Tap a selected card</b> to find that mech · <b>❚❚</b> pauses</p>
+      <b>Drag</b> to move the map · <b>Pinch</b> to zoom · <b>Hold, then drag</b> to select with a box · <b>All</b> selects every mech · <b>Tap a selected card</b> again to follow that mech</p>
     <p class="mouse-help"><kbd>Click</kbd> a mech or drag a box to select · <kbd>Click</kbd> ground to move · <kbd>Click</kbd> an enemy or a barrel to attack it (right-click works too)<br>
-      <kbd>1</kbd>–<kbd>4</kbd> pick a mech · <kbd>Q</kbd> all · <kbd>X</kbd> stop · <kbd>Esc</kbd> pause · <kbd>Space</kbd> find selection · <kbd>WASD</kbd>, arrows or the minimap to scroll</p>
+      <kbd>1</kbd>–<kbd>4</kbd> pick a mech · <kbd>Q</kbd> all · <kbd>X</kbd> stop · <kbd>H</kbd> fire through heat limit · <kbd>E</kbd> run silent · <kbd>C</kbd> hold countermeasures · <kbd>Esc</kbd> pause · <kbd>Space</kbd> find selection · <kbd>WASD</kbd>, arrows, middle-drag or the minimap to scroll · <kbd>Wheel</kbd> zoom · Click a selected card again to follow</p>
     <p>Torsos turn independently of legs; heavier mechs twist slower. The Mortar shells an area from far away but needs a spotter. The Lancer outranges turrets, the Hare sees furthest, the Bulwark soaks fire. Fuel barrels and depots explode and hurt everyone nearby. Wrecks sometimes leave repair crates.</p>
   </template>
 
   <!-- Plain scripts sharing one global scope, loaded in dependency order. -->
   <script src="js/config.js"></script>
   <script src="js/util.js"></script>
+  <script src="js/events.js"></script>
   <script src="js/options.js"></script>
   <script src="js/missions.js"></script>
+  <script src="js/objectives.js"></script>
+  <script src="js/bodies.js"></script>
+  <script src="js/weapons.js"></script>
   <script src="js/map.js"></script>
   <script src="js/iso.js"></script>
+  <script src="js/ground.js"></script>
+  <script src="js/scenery.js"></script>
+  <script src="js/water.js"></script>
   <script src="js/models.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/effects.js"></script>
+  <script src="js/body.js"></script>
+  <script src="js/heat.js"></script>
+  <script src="js/ballistics.js"></script>
+  <script src="js/sense.js"></script>
+  <script src="js/missiles.js"></script>
+  <script src="js/doll.js"></script>
   <script src="js/game.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/marks.js"></script>
+  <script src="js/hud.js"></script>
   <script src="js/input.js"></script>
   <script src="js/campaign.js"></script>
   <script src="js/main.js"></script>

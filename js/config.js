@@ -14,27 +14,40 @@ const WALKABLE = [TERRAIN.GROUND, TERRAIN.SCRUB, TERRAIN.ROAD];
 const SCRUB_SLOWDOWN = 0.6; // speed multiplier in scrub
 const SCRUB_PATH_COST = 1.6; // pathfinding prefers to go around scrub
 
+// Marks on the battlefield and the damage diagrams: teal is ours, signal means caution or the
+// ordered target, alert means enemy or critical. style.css carries the same three.
+const PALETTE = { bone: '#dde9e9', teal: '#3fe0b8', signal: '#ffb02e', alert: '#ff4b3e' };
+
 // Unit stats.
 //   kind:   mech (walks), vehicle (tracks) or structure (never moves)
 //   weapon: mg, cannon, laser or mortar; sets the projectile and the firing effects
 //   range, sight and aggro are in pixels; reload in seconds; speed in pixels per second
+//   armor:    { front, side, rear, top } of anything but mechs (theirs is per part, bodies.js)
+//   depth:    penetration a round spends passing through it
+//   sensors:  SENSORS kinds (weapons.js); mechs lose all but optics with their sensor module
 //   bounty:   salvage credits for destroying it; explodes: {radius, damage} when destroyed
 const UNIT_TYPES = {
-  hare:    { name: 'Hare',    role: 'Scout',     kind: 'mech', maxHp: 130, speed: 95, range: 170, damage: 7,  reload: 0.35, size: 11, sight: 330, weapon: 'mg',     projectileSpeed: 650 },
-  bulwark: { name: 'Bulwark', role: 'Assault',   kind: 'mech', maxHp: 340, speed: 48, range: 140, damage: 16, reload: 0.8,  size: 16, sight: 240, weapon: 'cannon', projectileSpeed: 480 },
-  lancer:  { name: 'Lancer',  role: 'Sniper',    kind: 'mech', maxHp: 150, speed: 60, range: 330, damage: 34, reload: 2.2,  size: 13, sight: 260, weapon: 'laser' },
-  mortar:  { name: 'Mortar',  role: 'Artillery', kind: 'mech', maxHp: 160, speed: 55, range: 400, damage: 26, reload: 3.2,  size: 14, sight: 220, weapon: 'mortar', projectileSpeed: 260, splash: 55 },
+  hare:    { name: 'Hare',    role: 'Scout',     kind: 'mech', maxHp: 130, speed: 95, range: 170, damage: 7,  reload: 0.35, size: 11, sight: 330, weapon: 'mg',     projectileSpeed: 650, sensors: ['optics', 'ir', 'esm'] },
+  bulwark: { name: 'Bulwark', role: 'Assault',   kind: 'mech', maxHp: 340, speed: 48, range: 140, damage: 16, reload: 0.8,  size: 16, sight: 240, weapon: 'cannon', projectileSpeed: 480, sensors: ['optics', 'radar'] },
+  lancer:  { name: 'Lancer',  role: 'Sniper',    kind: 'mech', maxHp: 150, speed: 60, range: 330, damage: 34, reload: 2.2,  size: 13, sight: 260, weapon: 'laser', sensors: ['optics', 'ir'] },
+  mortar:  { name: 'Mortar',  role: 'Artillery', kind: 'mech', maxHp: 160, speed: 55, range: 400, damage: 26, reload: 3.2,  size: 14, sight: 220, weapon: 'mortar', projectileSpeed: 260, splash: 55, sensors: ['optics', 'radar'] },
 
-  raider:  { kind: 'mech',      maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60 },
-  brute:   { kind: 'mech',      maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200 },
-  tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100 },
-  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 260, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80 },
-  bunker:  { kind: 'structure', maxHp: 1000, speed: 0, range: 350, damage: 20, reload: 1.5,  size: 30, weapon: 'cannon', projectileSpeed: 420, bounty: 300 },
-  relay:   { kind: 'structure', maxHp: 220, size: 14, bounty: 100 },
-  depot:   { kind: 'structure', maxHp: 260, size: 22, bounty: 0, explodes: { radius: 110, damage: 60 } },
+  raider:  { kind: 'mech',      maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60, sensors: ['optics'] },
+  brute:   { kind: 'mech',      maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200, sensors: ['optics', 'radar'] },
+  tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100, armor: { front: 50, side: 30, rear: 20, top: 15 }, depth: 40, sensors: ['optics', 'ir'] },
+  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 260, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80, armor: { front: 30, side: 30, rear: 30, top: 20 }, depth: 30, sensors: ['optics', 'radar'] },
+  // Missile-era enemies. `gear` is a vehicle's or building's fixed missile kit (missiles.js kit()).
+  viper:   { name: 'Heat launcher',  kind: 'vehicle',   maxHp: 140, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'ir'],    gear: { launcher: { munition: 'irMissile', ammo: 8, salvo: 2, reload: 8 } } },
+  hawk:    { name: 'Radar launcher', kind: 'vehicle',   maxHp: 130, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'radar'], gear: { launcher: { munition: 'radarMissile', ammo: 6, salvo: 2, reload: 9 } } },
+  jammer:  { name: 'Jammer truck',   kind: 'vehicle',   maxHp: 150, speed: 45, range: 260, damage: 3,  reload: 0.8,  size: 14, aggro: 260, weapon: 'mg',     projectileSpeed: 600, bounty: 150, armor: { front: 25, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'esm'],   gear: { jammer: {}, launcher: { munition: 'empRocket', ammo: 6, salvo: 3, reload: 10 } } },
+  nest:    { name: 'Drone nest',     kind: 'structure', maxHp: 240, speed: 0,  size: 18, aggro: 300, bounty: 200, armor: { front: 25, side: 25, rear: 25, top: 15 }, depth: 50, sensors: ['optics', 'radar', 'esm'], gear: { droneBay: { kind: 'loiter', ammo: 4 } } },
+
+  bunker:  { kind: 'structure', maxHp: 1000, speed: 0, range: 350, damage: 20, reload: 1.5,  size: 30, weapon: 'cannon', projectileSpeed: 420, bounty: 300, armor: { front: 45, side: 45, rear: 45, top: 40 }, depth: 80, sensors: ['optics', 'radar', 'ir', 'esm'] },
+  relay:   { kind: 'structure', maxHp: 220, size: 14, bounty: 100, armor: { front: 0, side: 0, rear: 0, top: 0 }, depth: 70, sensors: ['radar'] },
+  depot:   { kind: 'structure', maxHp: 260, size: 22, bounty: 0, explodes: { radius: 110, damage: 60 }, armor: { front: 0, side: 0, rear: 0, top: 0 }, depth: 80, sensors: [] },
 
   // Neutral map objects: never auto-targeted; order an attack on them, or catch them in a blast.
-  barrel:  { kind: 'structure', maxHp: 30, size: 8, explodes: { radius: 95, damage: 80 } },
+  barrel:  { kind: 'structure', maxHp: 30, size: 8, explodes: { radius: 95, damage: 80 }, armor: { front: 0, side: 0, rear: 0, top: 0 }, depth: 60, sensors: [] },
 };
 
 // The player's lance, in card order (keys 1–4).
@@ -65,6 +78,10 @@ const RIGS = {
   brute:   { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
   raider:  { hipHeight: 1.2,  stance: 0.32, thigh: 0.7,  shin: 0.76, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.2,  topHeight: 1.95, muzzles: [[0.92, 0, 0.12]] },
   tank:    { torsoHeight: 0.62, topHeight: 1.15, muzzles: [[1.35, 0, 0.2]] },
+  viper:   { torsoHeight: 0.62, topHeight: 1.3,  muzzles: [[0.9, -0.3, 0.1]] },
+  hawk:    { torsoHeight: 0.62, topHeight: 1.6,  muzzles: [[0.9, -0.3, 0.1]] },
+  jammer:  { torsoHeight: 0.7,  topHeight: 2.4,  muzzles: [[0.8, 0, 0.1]] },
+  nest:    { torsoHeight: 0, topHeight: 1.2, muzzles: [[0, 0, 0]] },
   turret:  { torsoHeight: 0.6,  topHeight: 1.15, muzzles: [[1.2, 0.2, 0.25], [1.2, -0.2, 0.25]] },
   bunker:  { torsoHeight: 1,    topHeight: 1.6,  muzzles: [[1, 0, 0.12]] },
   relay:   { torsoHeight: 0, topHeight: 3.4, muzzles: [[0, 0, 0]] },
@@ -103,6 +120,6 @@ const UPGRADES = {
   weapons:   { name: 'Weapon tuning', effect: '+15% damage',              perLevel: 0.15, cost: [400, 650, 1000], power: 3 },
   targeting: { name: 'Targeting',     effect: '+10% range and sight',     perLevel: 0.1,  cost: [350, 550, 850],  power: 2 },
   actuators: { name: 'Actuators',     effect: '+12% speed, faster twist', perLevel: 0.12, cost: [250, 400, 650],  power: 2 },
-  cooling:   { name: 'Cooling',       effect: '−12% reload time',         perLevel: 0.12, cost: [350, 550, 850],  power: 2 },
+  cooling:   { name: 'Cooling',       effect: '+25% heat loss',           perLevel: 0.25, cost: [350, 550, 850],  power: 2 },
 };
 const POWER_SUPPLY = { hare: 8, bulwark: 12, lancer: 10, mortar: 10 };
