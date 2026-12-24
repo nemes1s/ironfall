@@ -15,6 +15,8 @@ node test/smoke.js 9000 1       # only mission 1, 9000 frames; handy for running
 
 This loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, options, sound rules and enemy targeting, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves.
 
+GitHub runs it on every pull request and every push to `main`, one job per mission.
+
 ## Layout
 
 Plain scripts that share one global scope, loaded in this order by `index.html`:
@@ -32,7 +34,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/effects.js` | Particles: muzzle flashes, smoke, sparks, explosions, dust; plays their sounds |
 | `js/game.js` | Game state, fog of war, combat, explosives, AI, movement, objectives, the update tick |
 | `js/render.js` | Drawing the world, minimap and HUD |
-| `js/input.js` | Camera control, mouse selection and orders, keyboard |
+| `js/input.js` | Camera control, mouse and touch selection and orders, keyboard |
 | `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / debrief screens |
 | `js/main.js` | Game loop and start-up |
 
@@ -42,6 +44,6 @@ The simulation is top-down (`x`, `y` on the ground, `z` up). Only drawing and mo
 
 Campaign progress is saved in the browser's localStorage under `ironfall-campaign`.
 
-Adding a mission: append an entry to `MISSIONS` and run the smoke test; it fails if any spawn or objective can't be reached.
+Adding a mission: append an entry to `MISSIONS` and run the smoke test; it fails if any spawn or objective can't be reached. Add its number to the list in `.github/workflows/test.yml` too.
 
 Planned work: [MUSIC_PLAN.md](MUSIC_PLAN.md).

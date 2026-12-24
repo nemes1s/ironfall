@@ -1,9 +1,13 @@
-// Camera, mouse and keyboard.
+// Camera, mouse, touch and keyboard.
 
 const keysDown = new Set();
 const mouse = { x: 0, y: 0, inside: false };
-let drag = null; // {startX, startY, x, y} in screen pixels while the left button is held
+// While the left button or a finger is down: {id, startX, startY, x, y, mode} in screen pixels.
+// `mode` is null until it moves far enough, then 'box' (select) or 'pan' (move the map).
+let drag = null;
 const DRAG_THRESHOLD = 6;
+const TOUCH_DRAG_THRESHOLD = 12; // fingers wobble more than a mouse
+const TOUCH_BOX_DELAY = 350; // ms a finger must rest before dragging draws a box instead of panning
 const PAN_SPEED = 750;
 const EDGE_PAN_MARGIN = 8;
 const FORMATION_SPACING = 40;
@@ -121,25 +125,37 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (phase !== 'play') return;
   if (e.button === 2 || e.ctrlKey) { issueOrder(e); return; } // right click, or ctrl-click on a Mac
-  if (e.button === 0) {
-    drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY };
+  if (e.button === 0 && !drag) { // ignore extra fingers
+    drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, startTime: e.timeStamp, mode: null };
     canvas.setPointerCapture(e.pointerId);
   }
 });
 canvas.addEventListener('pointermove', e => {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
-  mouse.inside = true;
-  if (drag) { drag.x = e.clientX; drag.y = e.clientY; }
+  mouse.inside = e.pointerType !== 'touch'; // fingers don't scroll at the screen edge
+  if (drag?.id !== e.pointerId) return;
+  if (!drag.mode) {
+    const touch = e.pointerType === 'touch';
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > (touch ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD))
+      drag.mode = touch && e.timeStamp - drag.startTime < TOUCH_BOX_DELAY ? 'pan' : 'box';
+  }
+  if (drag.mode === 'pan') {
+    camera.x -= e.clientX - drag.x;
+    camera.y -= e.clientY - drag.y;
+    clampCamera();
+  }
+  if (drag.mode) { drag.x = e.clientX; drag.y = e.clientY; }
 });
 canvas.addEventListener('pointerleave', () => { mouse.inside = false; });
 canvas.addEventListener('pointerup', e => {
-  if (!drag) return;
-  const box = drag;
+  if (drag?.id !== e.pointerId) return;
+  const done = drag;
   drag = null;
-  if (Math.hypot(box.x - box.startX, box.y - box.startY) > DRAG_THRESHOLD) selectInBox(box, e.shiftKey);
-  else handleClick(e);
+  if (done.mode === 'box') selectInBox(done, e.shiftKey);
+  else if (!done.mode) handleClick(e);
 });
+canvas.addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drag = null; });
 
 function moveCameraFromMinimap(e) {
   if (!(e.buttons & 1)) return;
@@ -155,15 +171,27 @@ minimap.addEventListener('pointerdown', e => {
 });
 minimap.addEventListener('pointermove', moveCameraFromMinimap);
 
+// Select these mechs, or find them on the map if they already are the selection.
+function selectOrFind(ids) {
+  if (ids.length === selected.size && ids.every(id => selected.has(id))) centerCameraOn(ids);
+  else selected = new Set(ids);
+}
+const allMechIds = () => playerUnits().map(u => u.id);
+
 cardBar.addEventListener('click', e => {
+  if (e.target.closest('#select-all')) { selectOrFind(allMechIds()); updateHud(); return; }
   const card = e.target.closest('.card');
   const u = card && unitInSlot(+card.dataset.slot);
   if (!u) return;
   if (e.shiftKey) selected.add(u.id);
-  else selected = new Set([u.id]);
+  else selectOrFind([u.id]);
   updateHud();
 });
-cardBar.addEventListener('dblclick', e => { if (e.target.closest('.card')) centerCameraOn([...selected]); });
+
+document.getElementById('pause-button').addEventListener('click', () => togglePause()); // small screens only: no Esc key there
+
+// On small screens the objectives are folded to one line; tap to unfold.
+objectivePanel.addEventListener('click', () => objectivePanel.classList.toggle('unfolded'));
 
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
@@ -181,7 +209,7 @@ addEventListener('keydown', e => {
     const u = unitInSlot(+key - 1);
     if (u) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
   }
-  if (key === 'q') selected = new Set(playerUnits().map(u => u.id));
+  if (key === 'q') selected = new Set(allMechIds());
   if (key === 'x') for (const id of selected) { const u = liveUnit(id); if (u) { u.path = []; u.order = null; } }
   if (key === ' ') centerCameraOn([...selected]);
 });
