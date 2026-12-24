@@ -159,7 +159,7 @@ function postPass(program, target, width, height, textures, floats = {}, vectors
 // Replaces the picture on the game canvas with its processed self. `grade` is the mission's.
 function applyPost(grade = gradeFor(currentMission())) {
   if (!tune('post.enabled')) return;
-  if (!post.ready) { flatGrade(grade); return; }
+  if (!post.ready || !graphics().shader) { flatGrade(grade); return; }
   const { gl, source, small } = post, { width, height } = canvas;
   if (!width || !height) return;
   sizePost(width, height);

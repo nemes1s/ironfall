@@ -304,6 +304,11 @@ function drawTree(tree, dim) {
   ctx.restore();
 }
 
+// Bake every plant before the battle: the first one drawn mid-fight froze the picture for ~50 ms.
+on('missionStart', () => {
+  for (let n = 0; n < TREE_SPRITES.length; n++) for (const flip of [false, true]) for (const dim of [false, true]) treeCanvas(n, flip, dim);
+});
+
 const FALL_SECONDS = 0.9;
 
 // Walkers knock down the plants they touch, away from themselves. Cosmetic: the ground under

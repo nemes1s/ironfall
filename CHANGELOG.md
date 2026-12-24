@@ -1,6 +1,10 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-24 Feat: the shader pass was half the render time, 5% of frames over 8 ms on a retina M2 Pro→Graphics option (`GRAPHICS` config.js): medium caps the canvas at 1.5x, low at 1x with the 2D grade and half the particles; `option{key,value}` event resizes at once. Rsn: user reported the new look runs slower. Gate: test/graphics.test.js (red first)
+
+2026-12-24 Fix: first plant drawn mid-battle froze the picture ~50 ms→all plant pictures baked on `missionStart`. Rsn: visible hitch. Gate: test/graphics.test.js plants (red first)
+
 2026-12-23 Test: loadouts had no campaign chain or salvage oracle→refitter bot fits random legal modules; campaign jobs carry damage; oracles `illegal-fit` and `salvage` with mutants. Mission bands held; tactician campaign easy/normal 2/2. Rsn: carried damage needed its own run. Gate: test/loadout.test.js playtest flags (red first), mutants "hare deploys a medium cannon" / "shot-out modules still salvage", PLAYTEST_OK 111
 
 2026-12-23 Feat: mechs walked through trees that never moved→any walker knocks down the plants it touches: trees tip away over 0.9s and stay down, brush is trampled flat (`knockTrees`, `updateTrees` scenery.js). Cosmetic only; scrub still slows. Rsn: user asked for mechs to knock down trees. Gate: test/scenery.test.js felling tests (3 red first), SCENERY_PIXELS_OK fall check (fails with knockTrees off)
@@ -74,7 +78,3 @@
 2026-12-23 Feat: anything within sight radius was seen, through rock and however quiet→sensors (optics, IR, radar, passive ESM) read signatures over line of sight into per-team tracks (contact, identified, tracked) that build and decay; only fresh identified tracks draw, the rest are blips; fog is lit by optics with line of sight; firing and heat give units away. js/sense.js. Rsn: detection is a game to play (scout, hide, listen). Balance now easy (rusher hard 67%), retune with content. Gate: test/sense.test.js (6 red before), playtest:perception + mutant "fog ignores line of sight", SENSE_PIXELS_OK 4
 
 2026-12-23 Ref: detection was two ad-hoc checks (player fog test, enemy aggro radius)→one seam `canSee(team, u, from)` js/sense.js. Rsn: sensor tracks replace it next. Gate: none (no behaviour change: same replay hashes before and after, npm test green)
-
-2026-12-23 Feat: every hit was the same kind of hit→weak spot (central 15% of a face, penetrating rounds) takes a module outright; destroyed ammo guns cook off in their part; a reactor hit at ≥70° breaches into the torso; override fire past the hold line can jam a gun 3s; card flashes the part, jam pip. Rsn: swingy moments that reward aim and punish heat abuse. Gate: test/crits.test.js (6 red before), playtest:fired-module jammed + mutant "jammed module fires", DOLL_PIXELS_OK 31 (red with flash off)
-
-

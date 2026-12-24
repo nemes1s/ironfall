@@ -19,7 +19,7 @@
 - damage types: `WEAPON_DAMAGE` bodies.js. mg/cannon kinetic · mortar .6 kin/.4 therm · laser .6 therm/.4 em · blast .5/.5 · heat (burn) thermal.
 - missions: `MISSIONS` missions.js: map, spawns, objectives, reward, `conditions {hour, air}` (grade.js). Landfall (dawn, mist) · Dry Crossing (noon, dust) · Iron Gate (dusk, smoke).
 - objectives: `OBJECTIVE_TYPES` objectives.js: destroy, destroyAll, reach, noLosses, time.
-- upgrades: `UPGRADES` config.js; difficulty: `DIFFICULTY` config.js (damage taken multipliers).
+- upgrades: `UPGRADES` config.js; difficulty: `DIFFICULTY` config.js (damage taken multipliers); Graphics option: `GRAPHICS` config.js (canvas ratio cap, shader, particle density; cosmetic, applies at once) [graphics.test.js].
 - explosives: `explodes: {radius, damage}` on barrel, depot. Neutral; never auto-targeted.
 - crates: 40% drop from non-structures, heal 40% maxHp, clamped → `CRATE_*` config.js, `pickUpCrates` game.js. On a mech: every attached part/module +40% of its max (`repairBody`), destroyed ones come back; severed stay gone.
 - validation: `test/content.test.js` checks every table's refs and shapes.
@@ -87,7 +87,7 @@
 - icons: `icon(name)` icons.js on lab upgrades, stat grid, counters; always beside the name.
 - lines: `telegraphs()` telegraph.js. Attack/fire-at-will/threat dashes flow to the target; routes end in a diamond; enemy routes off by default, cut at the fog. Only what the player sees or tracks. Aim = `u.aimId/aimedAt` (game.js).
 - grade: `gradeFor` grade.js = hour + air; air also sets FX wind and dust colour; override `grade.<mission>.<param>`; briefing names the conditions.
-- post (post.js, WebGL 1, before marks and lines): large-radius unsharp (rim light/shade) on a quarter-size blur, small unsharp for detail, then grade. Shaders ask for `highp`. No WebGL → `flatGrade` (2D, grade only).
+- post (post.js, WebGL 1, before marks and lines): large-radius unsharp (rim light/shade) on a quarter-size blur, small unsharp for detail, then grade. Shaders ask for `highp`. No WebGL, or Graphics low → `flatGrade` (2D, grade only).
 - fx (effects.js): cached sprites, own `fxRandom`; `BLASTS` per explosion kind, `impactEffects`, smoke/fire/scorch/prints; cap `fx.max` 900, sheds short-lived before scorch, soot and fires (`LASTING`).
   - drawn ≠ simulated: hits on vehicles/structures pulled toward centre (`surfaceOf`), rockets in side-by-side lanes (`laneOf`), flares drawn lofted.
 

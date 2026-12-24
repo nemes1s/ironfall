@@ -4,6 +4,7 @@
 
 const OPTIONS = {
   difficulty: { label: 'Difficulty', default: 'normal', choices: DIFFICULTY },
+  graphics: { label: 'Graphics', default: 'high', choices: GRAPHICS },
   sound: { label: 'Sound effects', default: true },
   showRange: { label: 'Show weapon range of selected mechs', default: true },
 };
@@ -13,9 +14,11 @@ let savedOptions = {};
 try { savedOptions = JSON.parse(localStorage.getItem(OPTIONS_KEY)) || {}; } catch {}
 
 const option = key => savedOptions[key] ?? OPTIONS[key].default;
+const graphics = () => GRAPHICS[option('graphics')] ?? GRAPHICS.high;
 function setOption(key, value) {
   savedOptions[key] = value;
   try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(savedOptions)); } catch {}
+  emit('option', { key, value });
 }
 
 const optionsPanel = document.getElementById('options');

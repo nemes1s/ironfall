@@ -112,7 +112,7 @@ function centerCameraOn(ids, screenX = viewW / 2) {
 const longPressArmed = () => (gesture?.kind === 'press' && performance.now() - gesture.t >= LONG_PRESS_MS ? gesture : null);
 
 function resize() {
-  pixelRatio = devicePixelRatio || 1;
+  pixelRatio = Math.min(devicePixelRatio || 1, graphics().maxRatio);
   viewW = innerWidth;
   viewH = innerHeight;
   canvas.width = viewW * pixelRatio;
@@ -355,3 +355,4 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keysDown.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keysDown.clear());
 addEventListener('resize', resize);
+on('option', ({ key }) => { if (key === 'graphics') resize(); });
