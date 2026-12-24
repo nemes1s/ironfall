@@ -51,6 +51,12 @@
   check(`lab plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
   check('lab plate fills the screen height', dialog.offsetHeight >= innerHeight - 1);
   check('lab offers a refit button per mech', dialog.querySelectorAll('[data-action="refit"]').length === ROSTER.length);
+  for (const c of dialog.querySelectorAll('canvas.doll')) {
+    const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    let inked = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 40) inked++;
+    check(`lab diagram of the ${c.dataset.type} drawn (${inked}px)`, inked > 500);
+  }
   showRefit('hare');
   check(`refit plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
   for (const b of dialog.querySelectorAll('button')) {
@@ -58,12 +64,21 @@
     if (r.width && r.height) check('refit button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
   }
   check('refit names the fitted gun', dialog.textContent.includes('Light machine gun'));
+  check('refit hangar has a diagram', !!dialog.querySelector('canvas.doll[data-type="hare"]'));
+  check('refit hangar has a mount bay per hare mount', dialog.querySelectorAll('[data-action="pick-mount"]').length === Object.keys(BODIES.hare.mounts).length);
+  check('refit store and shop cards sit in the hangar', dialog.querySelectorAll('.mod').length > 0);
+  const plate = dialog.getBoundingClientRect();
+  for (const el of dialog.querySelectorAll('.hangar .mount, .hangar .mod, .hangar canvas.doll')) {
+    const r = el.getBoundingClientRect();
+    if (r.width) check('refit ' + (el.dataset.mount || el.dataset.action || el.className) + ' inside the plate',
+      r.left >= plate.left - 0.5 && r.right <= plate.right + 0.5);
+  }
   clearOfOptions('refit');
   for (const c of dialog.querySelectorAll('canvas.doll')) {
     const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     let inked = 0;
     for (let i = 3; i < data.length; i += 4) if (data[i] > 40) inked++;
-    check(`lab diagram of the ${c.dataset.type} drawn (${inked}px)`, inked > 500);
+    check(`refit diagram of the ${c.dataset.type || 'bay'} drawn (${inked}px)`, inked > 500);
   }
   for (const pip of dialog.querySelectorAll('.pips i')) {
     const r = pip.getBoundingClientRect();

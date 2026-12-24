@@ -19,6 +19,17 @@ const ICONS = {
   kills: 'M3 7a6 6 0 0 1 12 0v4h-3v4H6v-4H3zM6 8h2M10 8h2',
   bounty: 'M5 1h8l4 7l-4 7H5L1 8zM9 5a3 3 0 1 1 0 6a3 3 0 0 1 0-6z',
   lance: 'M6 1h6v4H6zM3 5h12v5H3zM6 10l-2 5M12 10l2 5',
+  // module roles (BODIES.mounts.accepts)
+  reactor: 'M9 1a7 7 0 1 1 0 14a7 7 0 0 1 0-14zM9 5v6M6 8h6',
+  sensor: 'M2 8h3l2-4l2 8l2-6l2 4h3',
+  sink: 'M4 3h10v10H4zM7 3V1M11 3V1M7 13v2M11 13v2',
+  actuator: 'M5 2h8v4H5zM7 6v4h4V6M6 10h6v4H6z',
+  weapon: 'M1 6h10v3H7l-1 5H4l1-5H1zM11 7h6v1h-6',
+  launcher: 'M3 12l4-9h4l4 9H3zM7 12v3M11 12v3',
+  designator: 'M9 2v3M9 11v3M2 8h3M13 8h3M9 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z',
+  cm: 'M3 13c2-6 4-8 6-8c2 0 4 2 6 8M6 9l1 2M12 9l-1 2',
+  droneBay: 'M4 7h10v5H4zM2 6h3M13 6h3M7 4h4v3H7z',
+  pd: 'M9 2l6 3v4c0 3-3 5-6 6c-3-1-6-3-6-6V5zM6 8h6',
 };
 
 tunables('icons', 'Stat icons', {

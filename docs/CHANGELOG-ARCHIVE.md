@@ -1,6 +1,10 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Ref: detection was two ad-hoc checks (player fog test, enemy aggro radius)→one seam `canSee(team, u, from)` js/sense.js. Rsn: sensor tracks replace it next. Gate: none (no behaviour change: same replay hashes before and after, npm test green)
+
+2026-12-23 Feat: every hit was the same kind of hit→weak spot (central 15% of a face, penetrating rounds) takes a module outright; destroyed ammo guns cook off in their part; a reactor hit at ≥70° breaches into the torso; override fire past the hold line can jam a gun 3s; card flashes the part, jam pip. Rsn: swingy moments that reward aim and punish heat abuse. Gate: test/crits.test.js (6 red before), playtest:fired-module jammed + mutant "jammed module fires", DOLL_PIXELS_OK 31 (red with flash off)
+
 2026-12-23 Feat: a round stopped at the first thing it hit→direct fire with pen ≥ plate/cos + part `depth` goes through: the part takes 45% of what is left, the rest flies on to the next part, then the next unit, with the leftover pen (`strike`, `flyThrough`). Shells and grazes never; structures too deep for current guns. Rsn: big guns on thin targets should punch through. Gate: test/armor.test.js overpen (4 red before), playtest:damage-conservation + mutant "overpenetration duplicates damage"
 2026-12-23 Tool: a disarmed bot mech stood forever (timeout hard M1 s4)→tactician remembers every crate it saw; mechs without a gun walk to any of them. Rsn: a player would; repairs keep the mission open. Gate: test/regressions.test.js "disarmed mech to a crate" (red: went exploring)
 2026-12-23 Feat: every round did full damage wherever it landed→armor per part/face (`pen` per weapon vs plate / cos θ): bounce under half, partial under all, else through; hits wear plates, EM passes through, a clean hit doubles the module chance; non-mechs armored; doll rims show front plate. Rsn: where and what you shoot with must matter. Gate: test/armor.test.js (5 red before), doll.test.js rim, playtest:armor + mutant "bounce still damages", DOLL_PIXELS_OK 28 (red with rim off)

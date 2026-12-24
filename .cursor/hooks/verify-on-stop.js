@@ -21,9 +21,14 @@ const hashOfTree = () => {
   for (const f of WATCHED.flatMap(filesUnder)) h.update(f + '\0').update(fs.readFileSync(path.join(root, f)));
   return h.digest('hex');
 };
+// Unit tests alone take ~5 min; smoke ~2 min. 4 min killed a passing suite and
+// reported the last ✔ lines as a red gate.
+const GATE_MS = 600000;
 const run = (cmd, args) => {
-  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout: 240000, env: { ...process.env, FORCE_COLOR: '0' } });
-  return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') };
+  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout: GATE_MS, env: { ...process.env, FORCE_COLOR: '0' } });
+  const out = (r.stdout || '') + (r.stderr || '');
+  const timedOut = !!(r.error && r.error.code === 'ETIMEDOUT');
+  return { ok: r.status === 0 && !timedOut, out, timedOut };
 };
 // The lines that say what failed, not the whole log.
 const decisive = out => out.split('\n').filter(l => /✖|not ok|FAIL|Error|AssertionError|bug\/|expected|actual/.test(l)).slice(0, 25).join('\n');
@@ -43,8 +48,8 @@ const gates = [['unit tests', ['--test', ...unitTests]], ['smoke', ['test/smoke.
 for (const [name, args] of gates) {
   const r = run(process.execPath, args);
   if (!r.ok) reply({
-    followup_message: `Gate red after your changes: ${name}. Follow .cursor/rules/red-green-refactor.mdc: ` +
-      `fix the cause (or the test, if the behaviour change was intended and DESIGN.md says so), re-run \`npm run check\`, then stop.\n\n${decisive(r.out) || r.out.slice(-2000)}`,
+    followup_message: `Gate red after your changes: ${name}${r.timedOut ? ` (timed out after ${GATE_MS / 1000}s)` : ''}. Follow .cursor/rules/red-green-refactor.mdc: ` +
+      `fix the cause (or the test, if the behaviour change was intended and DESIGN.md says so), re-run \`npm run check\`, then stop.\n\n${r.timedOut ? `timed out after ${GATE_MS / 1000}s` : (decisive(r.out) || r.out.slice(-2000))}`,
   });
 }
 fs.mkdirSync(path.dirname(stateFile), { recursive: true });

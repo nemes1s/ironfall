@@ -9,7 +9,7 @@
 - Win: every `primary` objective done → 1.2s countdown → `endMission(true)`. `objectives.js`
 - Lose: all player mechs destroyed, or for `STRANDED_GRACE` 6s every survivor is `stranded`, or `disarmed` (no working gun or loaded pod) with no crate that can repair one (`cannotFight`; a running win countdown still wins). Retry keeps credits/upgrades. Save: localStorage `ironfall-campaign`.
 - Credits: mission `reward` + side-objective rewards + `bounty` (kill credits), banked on win only.
-- Lab: 5 upgrades × 3 levels per mech; cost credits, draw power ≤ `powerSupply`; sell = full refund. Cooling = +25%/level heat loss (`dissipation`), not reload. Refit: swap modules from `stores`; shop sells basics; surplus sells at half. Win: `snapshotLance` + `recoverSalvage`. Stock modules reset; field repair floors structure at 50%; `repairMech` buys the rest. Lose: no new wear, no salvage.
+- Lab: 5 upgrades × 3 levels per mech; cost credits, draw power ≤ `powerSupply`; sell = full refund. Cooling = +25%/level heat loss (`dissipation`), not reload. Refit hangar (`showRefit`): diagram, mount bays, module cards; select a mount then a card. Shop sells basics; surplus sells at half. Win: `snapshotLance` + `recoverSalvage`. Stock modules reset; field repair floors structure at 50%; `repairMech` buys the rest. Lose: no new wear, no salvage.
 
 ## Content (data; add rows, not code)
 - units: `UNIT_TYPES` config.js. kind mech | vehicle | structure. Player `ROSTER` hare, bulwark, lancer, mortar. Vehicle/structure missile kit is fixed `gear`: viper (IR), hawk (radar), jammer truck (jammer + EMP rockets), drone nest (loiter).
@@ -73,7 +73,7 @@
   - sustained fire reaches hold in ~9–14s (lancer, hare, bulwark, raider); mortar never.
 - debris: severed parts fly (gravity 700, bounce .35, rock/edge reflect), settle at `DEBRIS.grace` 1.6s, stay as wreckage (cap 80). Cosmetic: no block, no hits. `updateDebris` body.js
 - HUD (hud.js, style.css; flat, chamfered, colours = `PALETTE` config.js): counters, map/DATA panel and 9 command buttons top left (`COMMANDS` input.js, same actions as the keys); objectives top right; lance cells bottom left (`cardReadout`: core %, heat gauge, OVR/SIL/LOCK/HOLD/RKT flags). Hidden behind screens. ≤700px wide or ≤520px tall: no DATA tab, cells and buttons along the bottom, objectives folded to the first open one (tap unfolds).
-- damage diagram: `drawPaperdoll` doll.js, wireframe per mech (`BUILD`, `dollShapes`): armor fill by hp (ok/worn <60%/critical <30%), destroyed dark + cross, severed dashed outline, module pips ok/worn/lost/hot/jammed, heat glow > 40% limit, rim as thick as the front plate, crit flash. Same drawing in cells, DATA tab, lab. Field marks and muted terrain: marks.js (`muteTone`; water repainted over it).
+- damage diagram: `drawPaperdoll` doll.js, wireframe per mech (`BUILD`, `dollShapes`): armor fill by hp (ok/worn <60%/critical <30%), destroyed dark + cross, severed dashed outline, module pips ok/worn/lost/hot/jammed, heat glow > 40% limit, rim as thick as the front plate, crit flash. Same drawing in cells, DATA tab, lab, refit. Field marks and muted terrain: marks.js (`muteTone`; water repainted over it).
 - camera: bounds grow by what the panels cover, measured live (`hudCover` input.js). On a wide briefing the lance is centred left of the column (`centerCameraOn(ids, screenX)`).
   - zoom: `camera.zoom` scales the canvas, `ZOOM_MIN` 0.5 – `ZOOM_MAX` 1.75; start `startZoom` = short side/640 in 0.7–1. Client→screen only via `fromClient`/`viewSpan` iso.js; follow: clicking the sole selected mech's card again keeps it centred until any manual camera move (`moveCamera`).
   - touch: drag pans (fling decays `FLING_DECAY`), pinch zooms about the fingers, tap = click, hold `LONG_PRESS_MS` then drag = box. A finger may wobble `TOUCH_DRAG_THRESHOLD` 12px and still tap. Taps hit units within +`TOUCH_SLOP`px.
@@ -116,7 +116,7 @@
 - same seed + same inputs → same result [playtest:nondeterminism]; event listeners never throw [playtest:listener-error]
 - every walkable tile can be scrolled clear of the HUD and clicked, at any window size and zoom [regressions:HUD; browser elementFromPoint sweep]
 - the ground under the pointer/fingers stays put while zooming; clicks hit what is drawn at any zoom [camera.test.js; test/browser/zoom-pixels.js]
-- the damage diagram shows each part/module state in its colour; every lance cell holds diagram, name and figures [doll.test.js; doll-pixels.js]; panels fit the window without overlapping, buttons ≥ 40px; screens open at their top, titles clear of Options; ground muted, selection and range rings key yellow, no teal anywhere [hud.test.js, style.test.js, test/browser/style-pixels.js]
+- the damage diagram shows each part/module state in its colour; every lance cell holds diagram, name and figures [doll.test.js; doll-pixels.js]; panels fit the window without overlapping, buttons ≥ 40px; screens open at their top, titles clear of Options; a store card offers Fit only for the selected mount [loadout.test.js]; ground muted, selection and range rings key yellow, no teal anywhere [hud.test.js, style.test.js, test/browser/style-pixels.js]
 - every spawn/objective reachable from the landing zone [smoke]
 - effects and tuning never draw `random()` [fx.test.js]; bad saved tuning is ignored [tuning.test.js]; lines never reveal an unseen unit [telegraph.test.js]
 - every tunable has a debug control; a group reset touches only its group [debug.test.js, debug-pixels.js]
@@ -136,11 +136,11 @@
 - side objectives: fuel depots done in 0% (Landfall) / 6% (Iron Gate) of wins (target ≥ 20%). Out of band.
 
 ## Gates
-- `npm test`: unit tests (`test/*.test.js`, including `loadout.test.js`) + smoke (`test/smoke.js`). ~4 min; CI (`.github/workflows/test.yml`): smoke only, one job per mission.
+- `npm test`: unit tests (`test/*.test.js`, including `loadout.test.js`) + smoke (`test/smoke.js`). ~7 min; CI (`.github/workflows/test.yml`): smoke only, one job per mission.
 - `npm run playtest:quick` (~2 min) / `npm run playtest` (111 jobs, ~3–14 min) → `PLAYTEST_OK`.
 - `npm run mutants`: 32 planted defects, each must be caught by its oracle → `MUTANTS_OK 32/32`. Jobs are pinned; a balance change can move a battle off them (rescan, repin).
 - browser: `node test/browser/run.js [--size WxH] [names]` runs `test/browser/*-pixels.js` in headless Chrome → `*_PIXELS_OK`. Not in CI. FX frame strips: `test/browser/fx-capture.js`.
-- `npm run check`: all of the above; stop hook `.cursor/hooks.json`: reruns test + quick playtest when code changed since last green; `npm run autoloop -- --agent claude`: playtest → agent fix → gates → commit per finding.
+- `npm run check`: all of the above; stop hook `.cursor/hooks.json`: reruns test + quick playtest when code changed since last green (10 min per gate, 30 min hook); `npm run autoloop -- --agent claude`: playtest → agent fix → gates → commit per finding.
 
 ## Open
 - Fuel depot side objectives rarely done: the tactician shoots primaries first and the bunker ends the battle in 1.2s, so depots only fall by accident. Bot priority or objective design? (design call)

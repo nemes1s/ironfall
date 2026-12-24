@@ -281,18 +281,41 @@ test('actuators are fitted as a pair', () => {
   assert.equal(got.right, 'actuatorFast');
 });
 
-test('the lab opens a refit screen that lists mounts, stores and the shop', () => {
+test('the lab opens a refit hangar with a diagram, mount bays and shop cards', () => {
   const g = loadGame();
   g.run('showLab()');
   const lab = g.elements.dialog.innerHTML;
   assert.match(lab, /data-action="refit"/);
   g.run("showRefit('hare')");
   const html = g.elements.dialog.innerHTML;
-  assert.match(html, /gunL|Left gun|L gun/i);
+  assert.match(html, /<canvas class="doll"[^>]*data-type="hare"/);
+  const mounts = json(g, 'Object.keys(BODIES.hare.mounts)');
+  const picks = [...html.matchAll(/data-action="pick-mount"[^>]*data-mount="(\w+)"|data-mount="(\w+)"[^>]*data-action="pick-mount"/g)]
+    .map(m => m[1] || m[2]);
+  assert.deepEqual([...picks].sort(), [...mounts].sort());
   assert.match(html, /Light machine gun/);
   assert.match(html, /data-action="shop"/);
   assert.match(html, /Light laser/);
   assert.match(html, /Power /);
+  assert.doesNotMatch(html, /<ul class="mounts">/);
+});
+
+test('a store card offers Fit only for the selected mount', () => {
+  const g = loadGame();
+  g.run(`campaign = newCampaign(); addStore('lightLaser', 1); addStore('reconBay', 1); showRefit('hare')`);
+  const html = g.elements.dialog.innerHTML;
+  const fits = [...html.matchAll(/data-action="fit"[^>]*data-mount="(\w+)"|data-mount="(\w+)"[^>]*data-action="fit"/g)]
+    .map(m => m[1] || m[2]);
+  assert.ok(fits.length, 'default gun mount shows no Fit');
+  assert.ok(fits.every(id => id === 'gunL'), 'Fit offered off the selected mount: ' + fits.join());
+  g.dispatch('dialog', 'click', { target: { closest: () => ({ dataset: { action: 'pick-mount', mech: 'hare', mount: 'bay' }, disabled: false }) } });
+  const after = g.elements.dialog.innerHTML;
+  const bayFits = [...after.matchAll(/data-action="fit"[^>]*data-mount="(\w+)"|data-mount="(\w+)"[^>]*data-action="fit"/g)]
+    .map(m => m[1] || m[2]);
+  assert.ok(bayFits.length && bayFits.every(id => id === 'bay'), 'bay Fit missing: ' + bayFits.join());
+  const uid = g.run("campaign.stores.find(s => s.item === 'reconBay').uid");
+  g.dispatch('dialog', 'click', { target: { closest: () => ({ dataset: { action: 'fit', mech: 'hare', mount: 'bay', uid: String(uid) }, disabled: false }) } });
+  assert.equal(g.run("campaign.loadouts.hare.bay"), 'reconBay');
 });
 
 test('a win debrief lists recovered modules; a loss lists none', () => {

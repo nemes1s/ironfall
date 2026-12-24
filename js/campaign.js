@@ -193,6 +193,21 @@ function fitStats(type) {
 }
 
 let refitType = 'hare';
+let refitMount = null;
+const firstGunMount = type => Object.entries(BODIES[type].mounts).find(([, m]) => m.accepts === 'weapon')?.[0]
+  || Object.keys(BODIES[type].mounts)[0];
+const mountFitsItem = (type, mountId, item) => {
+  const mount = BODIES[type].mounts[mountId];
+  return !!(item && mount && item.role === mount.accepts && SIZE_RANK[item.size] <= SIZE_RANK[mount.size]);
+};
+const mountCondition = (type, id, item) => campaign.fitted[type]?.[id]?.condition ?? (item ? 1 : 0);
+function previewMech(type) {
+  const stats = upgradedStats(type);
+  const u = { id: 0, type, team: PLAYER, stats, body: buildBody(type, stats, spawnFit(type)) };
+  applyCondition(u);
+  applyFittedCondition(u);
+  return u;
+}
 function salvageReport() {
   const rec = lastSalvage.recovered, lost = lastSalvage.lost;
   if (!rec.length && !lost.length) return '<h2>Salvage</h2><p>No modules recovered.</p>';
@@ -201,56 +216,80 @@ function salvageReport() {
 
 function showRefit(type) {
   phase = 'lab';
+  if (type !== refitType || !refitMount || !BODIES[type].mounts[refitMount]) refitMount = firstGunMount(type);
   refitType = type;
   const fit = campaignFit(type), used = powerUsed(type), supply = powerSupply(type), now = fitStats(type);
-  const mounts = Object.entries(BODIES[type].mounts).map(([id, mount]) => {
-    const item = fit[id], rec = campaign.fitted[type]?.[id];
-    const cond = rec ? Math.round(rec.condition * 100) + '%' : (item ? '100%' : '—');
-    const storeFits = campaign.stores.filter(s => {
-      const it = ITEMS[s.item];
-      return it && it.role === mount.accepts && SIZE_RANK[it.size] <= SIZE_RANK[mount.size];
-    }).map(s => `<button class="small" data-action="fit" data-mech="${type}" data-mount="${id}" data-uid="${s.uid}">${itemLabel(s.item)} ${Math.round(s.condition * 100)}%</button>`).join('');
-    const stock = mount.stock && item !== mount.stock
-      ? `<button class="small" data-action="stock" data-mech="${type}" data-mount="${id}">Stock</button>` : '';
-    const empty = !CORE_MOUNTS.includes(id) && item
-      ? `<button class="small" data-action="strip" data-mech="${type}" data-mount="${id}">Empty</button>` : '';
-    return `<li data-mount="${id}"><div><b>${mountLabel(id)}</b><small>${itemLabel(item)} · ${cond} · ${mount.size}</small></div>${storeFits}${stock}${empty}</li>`;
-  }).join('');
-  const stores = campaign.stores.map(s => `
-    <li>
-      <span>${itemLabel(s.item)} · ${Math.round(s.condition * 100)}%</span>
-      ${s.condition < 1 ? `<button class="small buy" data-action="fix-store" data-mech="${type}" data-uid="${s.uid}">Repair</button>` : ''}
-      <button class="small" data-action="sell-store" data-mech="${type}" data-uid="${s.uid}">Sell ${formatCredits(Math.floor((ITEMS[s.item]?.price || 0) / 2))}</button>
-    </li>`).join('') || '<li>No spare modules.</li>';
+  const selected = BODIES[type].mounts[refitMount], fitted = fit[refitMount];
+  const chips = ROSTER.map(id => `
+    <button class="chip fr${id === type ? ' on' : ''}" data-action="refit-pick" data-mech="${id}">
+      ${dollCanvas(`data-type="${id}"`)}<span>${UNIT_TYPES[id].name}</span>
+    </button>`).join('');
+  const byPart = {};
+  for (const [id, mount] of Object.entries(BODIES[type].mounts)) (byPart[mount.part] ??= []).push([id, mount]);
+  const bays = ['armL', 'torso', 'armR', 'legL', 'legR'].filter(part => byPart[part]).map(part => `
+    <section class="bay">
+      <h2>${PART_NAMES[part]}</h2>
+      ${byPart[part].map(([id, mount]) => {
+        const item = fit[id], share = mountCondition(type, id, item);
+        return `<button class="mount fr${id === refitMount ? ' on' : ''}" data-action="pick-mount" data-mech="${type}" data-mount="${id}">
+          ${icon(mount.accepts)}<b>${mountLabel(id)}</b>
+          <span>${itemLabel(item)}</span>
+          <i class="meter"><i style="width:${share * 100}%"></i></i>
+          <small>${item ? Math.round(share * 100) + '%' : '—'} · ${mount.size}</small>
+        </button>`;
+      }).join('')}
+    </section>`).join('');
+  const stock = selected.stock && fitted !== selected.stock
+    ? `<button class="small" data-action="stock" data-mech="${type}" data-mount="${refitMount}">Stock</button>` : '';
+  const empty = !CORE_MOUNTS.includes(refitMount) && fitted
+    ? `<button class="small" data-action="strip" data-mech="${type}" data-mount="${refitMount}">Empty</button>` : '';
+  const stores = campaign.stores.map(s => {
+    const item = ITEMS[s.item], ok = mountFitsItem(type, refitMount, item);
+    const face = `${icon(item?.role)}<b>${itemLabel(s.item)}</b><small>${item?.size || ''} · ${Math.round(s.condition * 100)}%</small>
+      <i class="meter"><i style="width:${s.condition * 100}%"></i></i>`;
+    return `<article class="mod fr${ok ? '' : ' dim'}">
+      ${ok ? `<button class="mod-fit" data-action="fit" data-mech="${type}" data-mount="${refitMount}" data-uid="${s.uid}">${face}</button>`
+        : `<div class="mod-fit">${face}</div>`}
+      <div class="mod-acts">
+        ${s.condition < 1 ? `<button class="small buy" data-action="fix-store" data-mech="${type}" data-uid="${s.uid}">Repair</button>` : ''}
+        <button class="small" data-action="sell-store" data-mech="${type}" data-uid="${s.uid}">Sell ${formatCredits(Math.floor((item?.price || 0) / 2))}</button>
+      </div>
+    </article>`;
+  }).join('') || '<p class="empty">No spare modules.</p>';
   const shop = Object.entries(ITEMS).filter(([, item]) => item.shop && item.price > 0).map(([id, item]) => `
-    <li>
-      <span>${item.name} · ${item.size} · ${item.power || 0} power</span>
-      <button class="small buy" data-action="shop" data-mech="${type}" data-item="${id}" ${campaign.credits < item.price ? 'disabled' : ''}>${formatCredits(item.price)}</button>
-    </li>`).join('');
+    <button class="mod shop fr" data-action="shop" data-mech="${type}" data-item="${id}" ${campaign.credits < item.price ? 'disabled' : ''}>
+      ${icon(item.role)}<b>${item.name}</b>
+      <small>${item.size} · ${item.power || 0} power</small>
+      <em>${formatCredits(item.price)}</em>
+    </button>`).join('');
   showScreen(`
     <h1>Refit ${UNIT_TYPES[type].name}</h1>
+    <div class="lance-strip">${chips}</div>
     <p>You have <b class="credits">${formatCredits(campaign.credits)}</b>. Power ${used} / ${supply}. Stock modules are free to refit.</p>
-    <div class="refit">
-      <section>
-        <h2>Mounts</h2>
-        <ul class="mounts">${mounts}</ul>
+    <div class="power hangar-power"><span>${icon('power')}Power ${used} / ${supply}</span><div class="meter"><i style="width:${supply ? used / supply * 100 : 0}%"></i></div></div>
+    <div class="hangar">
+      <div class="bays">${bays}</div>
+      <section class="bay-doll">
+        ${dollCanvas(`data-type="${type}" data-bay="1"`)}
+        <div class="slot-acts">${stock}${empty}</div>
         ${repairCost(type) ? `<button class="small buy" data-action="repair" data-mech="${type}">Repair mech ${formatCredits(repairCost(type))}</button>` : ''}
         <dl class="stats">${[
           ['health', 'Health', now.maxHp], ['damage', 'Damage', now.damage.toFixed(1)], ['range', 'Range', Math.round(now.range)],
           ['speed', 'Speed', Math.round(now.speed)], ['reload', 'Reload', `${now.reload.toFixed(2)} s`], ['cooling', 'Cooling', `×${now.dissipation.toFixed(2)}`],
         ].map(([key, label, value]) => `<div><dt>${icon(key)}${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
       </section>
-      <section>
+      <section class="racks">
         <h2>Stores</h2>
-        <ul class="stores">${stores}</ul>
+        <div class="mods">${stores}</div>
         <h2>Shop</h2>
-        <ul class="stores">${shop}</ul>
+        <div class="mods">${shop}</div>
       </section>
     </div>
     <div class="actions">
       <button class="start-button" data-action="lab" data-focus>Back to lab</button>
       <button class="secondary" data-action="brief">Briefing</button>
     </div>`, true);
+  for (const canvas of dialog.querySelectorAll('canvas.doll')) drawDoll(canvas, previewMech(canvas.dataset.type));
 }
 
 function togglePause() {
@@ -324,7 +363,8 @@ dialog.addEventListener('click', e => {
   else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();
   else if (action === 'lab') showLab();
-  else if (action === 'refit') showRefit(mech);
+  else if (action === 'refit' || action === 'refit-pick') showRefit(mech);
+  else if (action === 'pick-mount') { refitMount = button.dataset.mount; showRefit(mech); }
   else if (action === 'shop') { buyItem(button.dataset.item); showRefit(mech || ROSTER[0]); }
   else if (action === 'fit') { fitStore(mech, button.dataset.mount, +button.dataset.uid); showRefit(mech); }
   else if (action === 'stock') { fitStock(mech, button.dataset.mount); showRefit(mech); }
