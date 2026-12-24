@@ -114,6 +114,7 @@ const VALIDATE = `{
     if (up.cost.length !== MAX_UPGRADE_LEVEL) bad('upgrade ' + key + ': needs ' + MAX_UPGRADE_LEVEL + ' costs');
     positive('upgrade ' + key, up, 'power', 'perLevel');
   }
+  for (const [key, g] of Object.entries(GRAPHICS)) if (!(g.maxRatio >= 1) || !(g.density > 0)) bad('graphics ' + key + ': needs maxRatio >= 1 and density > 0');
   for (const [key, d] of Object.entries(DIFFICULTY)) positive('difficulty ' + key, d, 'playerTakes', 'enemyTakes');
   const groundIds = new Set();
   for (const layer of GROUND_LAYERS) {

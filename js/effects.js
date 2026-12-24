@@ -30,7 +30,7 @@ let particles = [];
 let fxRandom = Math.random; // never the battle's random()
 const fxBetween = (lo, hi) => lo + fxRandom() * (hi - lo);
 const fxJitter = amount => (fxRandom() - 0.5) * amount;
-const fxCount = n => Math.round(n * tune('fx.density'));
+const fxCount = n => Math.round(n * tune('fx.density') * graphics().density);
 
 // Marks and fires that stay: a full house sheds the short-lived before these.
 const LASTING = new Set(['scorch', 'soot', 'emitter']);

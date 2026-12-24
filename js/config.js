@@ -97,6 +97,14 @@ const DIFFICULTY = {
   hard:   { label: 'Hard',   playerTakes: 1.4,  enemyTakes: 1 },
 };
 
+// What the Graphics option trades for speed. maxRatio caps canvas pixels per CSS pixel; without
+// `shader` the colour grade is approximated and nothing is sharpened; density scales particles.
+const GRAPHICS = {
+  high:   { label: 'High',   maxRatio: Infinity, shader: true,  density: 1 },
+  medium: { label: 'Medium', maxRatio: 1.5,      shader: true,  density: 1 },
+  low:    { label: 'Low',    maxRatio: 1,        shader: false, density: 0.5 },
+};
+
 const ALERT_RADIUS = 260;   // an enemy that spots you calls in friends this close
 const LEASH = 2.2;          // enemies give up a chase beyond aggro × LEASH
 

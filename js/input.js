@@ -11,6 +11,7 @@ const EDGE_DRAG_MARGIN = 40; // a selection box this close to the edge scrolls t
 const FORMATION_SPACING = 40;
 const ZOOM_MIN = 0.5, ZOOM_MAX = 1.75;
 const WHEEL_ZOOM = 0.0015, PINCH_WHEEL_ZOOM = 0.01; // zoom per unit of wheel delta (mouse notch ±100; trackpad pinch a few)
+const DOUBLE_PRESS_MS = 400; // a mech's number pressed twice within this centres the view on it
 const LONG_PRESS_MS = 400; // a finger held this still this long draws a box instead of panning
 const TOUCH_SLOP = 20; // extra hit radius around units for a fingertip, client pixels
 const FLING_DECAY = 4, FLING_STOP = 20, FLING_MAX_HOLD_MS = 100; // glide: per-second decay, stop speed, lift-off window
@@ -20,6 +21,7 @@ const FLING_DECAY = 4, FLING_STOP = 20, FLING_MAX_HOLD_MS = 100; // glide: per-s
 const pointers = new Map();
 let gesture = null;
 let fling = { x: 0, y: 0 }; // screen pixels per second
+let lastPick = { key: '', t: -Infinity }; // the last mech number pressed, and when
 let follow = -1; // id of the mech the camera keeps centred
 
 const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
@@ -112,7 +114,7 @@ function centerCameraOn(ids, screenX = viewW / 2) {
 const longPressArmed = () => (gesture?.kind === 'press' && performance.now() - gesture.t >= LONG_PRESS_MS ? gesture : null);
 
 function resize() {
-  pixelRatio = devicePixelRatio || 1;
+  pixelRatio = Math.min(devicePixelRatio || 1, graphics().maxRatio);
   viewW = innerWidth;
   viewH = innerHeight;
   canvas.width = viewW * pixelRatio;
@@ -349,9 +351,15 @@ addEventListener('keydown', e => {
   if (['1', '2', '3', '4'].includes(key)) {
     const u = unitInSlot(+key - 1);
     if (u) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
+    if (!e.repeat) {
+      const now = performance.now();
+      if (u && lastPick.key === key && now - lastPick.t <= DOUBLE_PRESS_MS) { follow = -1; fling = { x: 0, y: 0 }; centerCameraOn([u.id]); }
+      lastPick = { key, t: now };
+    }
   }
   if (key in KEY_COMMANDS && !(e.repeat && ['h', 'e', 'c'].includes(key))) COMMANDS[KEY_COMMANDS[key]]();
 });
 addEventListener('keyup', e => keysDown.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keysDown.clear());
 addEventListener('resize', resize);
+on('option', ({ key }) => { if (key === 'graphics') resize(); });

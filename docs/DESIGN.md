@@ -19,7 +19,7 @@
 - damage types: `WEAPON_DAMAGE` bodies.js. mg/cannon kinetic · mortar .6 kin/.4 therm · laser .6 therm/.4 em · blast .5/.5 · heat (burn) thermal.
 - missions: `MISSIONS` missions.js: map, spawns, objectives, reward, `conditions {hour, air}` (grade.js). Landfall (dawn, mist) · Dry Crossing (noon, dust) · Iron Gate (dusk, smoke).
 - objectives: `OBJECTIVE_TYPES` objectives.js: destroy, destroyAll, reach, noLosses, time.
-- upgrades: `UPGRADES` config.js; difficulty: `DIFFICULTY` config.js (damage taken multipliers).
+- upgrades: `UPGRADES` config.js; difficulty: `DIFFICULTY` config.js (damage taken multipliers); Graphics option: `GRAPHICS` config.js (canvas ratio cap, shader, particle density; cosmetic, applies at once) [graphics.test.js].
 - explosives: `explodes: {radius, damage}` on barrel, depot. Neutral; never auto-targeted.
 - crates: 40% drop from non-structures, heal 40% maxHp, clamped → `CRATE_*` config.js, `pickUpCrates` game.js. On a mech: every attached part/module +40% of its max (`repairBody`), destroyed ones come back; severed stay gone.
 - validation: `test/content.test.js` checks every table's refs and shapes.
@@ -75,7 +75,7 @@
 - HUD (hud.js, style.css; flat, chamfered, colours = `PALETTE` config.js): counters, map/DATA panel and 9 command buttons top left (`COMMANDS` input.js, same actions as the keys; Hold CM lights with `cmHold`); objectives top right; lance cells bottom left (`cardReadout`: core %, heat gauge, OVR/SIL/LOCK/HOLD/FLR/CHF/SMK/RKT flags). Hidden behind screens. ≤700px wide or ≤520px tall: no DATA tab, cells and buttons along the bottom, objectives folded to the first open one (tap unfolds).
 - damage diagram: `drawPaperdoll` doll.js, rear-view of that mech's model boxes (`dollShapes`; rest pose, fitted guns, left on the left): armor fill by hp (ok/worn <60%/critical <30%), destroyed dark + cross, severed dashed outline, module pips ok/worn/lost/hot/jammed, heat glow > 40% limit, rim as thick as the front plate, crit flash. Same drawing in cells, DATA tab, lab, refit. Field marks and muted terrain: marks.js (`muteTone`; water repainted over it).
 - camera: bounds grow by what the panels cover, measured live (`hudCover` input.js). On a wide briefing the lance is centred left of the column (`centerCameraOn(ids, screenX)`).
-  - zoom: `camera.zoom` scales the canvas, `ZOOM_MIN` 0.5 – `ZOOM_MAX` 1.75; start `startZoom` = short side/640 in 0.7–1. Client→screen only via `fromClient`/`viewSpan` iso.js; follow: clicking the sole selected mech's card again keeps it centred until any manual camera move (`moveCamera`).
+  - zoom: `camera.zoom` scales the canvas, `ZOOM_MIN` 0.5 – `ZOOM_MAX` 1.75; start `startZoom` = short side/640 in 0.7–1. Client→screen only via `fromClient`/`viewSpan` iso.js; follow: clicking the sole selected mech's card again keeps it centred until any manual camera move (`moveCamera`); its number key twice within `DOUBLE_PRESS_MS` centres once [camera.test.js].
   - touch: drag pans (fling decays `FLING_DECAY`), pinch zooms about the fingers, tap = click, hold `LONG_PRESS_MS` then drag = box. A finger may wobble `TOUCH_DRAG_THRESHOLD` 12px and still tap. Taps hit units within +`TOUCH_SLOP`px.
   - desktop: left-drag box, middle-drag pans, wheel notch / trackpad pinch (ctrlKey) zoom at cursor, two-finger scroll and other wheel deltas pan (`isWheelNotch` heuristic). Box near edge scrolls.
   - page: `touch-action` blocks browser pinch/double-tap zoom; canvas and minimap take all touches; controls help: `.touch-help` on `pointer: coarse`, else `.mouse-help` (index.html `#controls-help`).
@@ -87,7 +87,7 @@
 - icons: `icon(name)` icons.js on lab upgrades, stat grid, counters; always beside the name.
 - lines: `telegraphs()` telegraph.js. Attack/fire-at-will/threat dashes flow to the target; inbound enemy missiles too; routes end in a diamond; enemy routes off by default, cut at the fog. Only what the player sees or tracks. Aim = `u.aimId/aimedAt` (game.js).
 - grade: `gradeFor` grade.js = hour + air; air also sets FX wind and dust colour; override `grade.<mission>.<param>`; briefing names the conditions.
-- post (post.js, WebGL 1, before marks and lines): large-radius unsharp (rim light/shade) on a quarter-size blur, small unsharp for detail, then grade. Shaders ask for `highp`. No WebGL → `flatGrade` (2D, grade only).
+- post (post.js, WebGL 1, before marks and lines): large-radius unsharp (rim light/shade) on a quarter-size blur, small unsharp for detail, then grade. Shaders ask for `highp`. No WebGL, or Graphics low → `flatGrade` (2D, grade only).
 - fx (effects.js): cached sprites, own `fxRandom`; `BLASTS` per explosion kind, `impactEffects`, smoke/fire/scorch/prints; cap `fx.max` 900, sheds short-lived before scorch, soot and fires (`LASTING`).
   - drawn ≠ simulated: hits on vehicles/structures pulled toward centre (`surfaceOf`), rockets in side-by-side lanes (`laneOf`), flares drawn lofted.
 
