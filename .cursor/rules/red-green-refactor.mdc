@@ -1,0 +1,28 @@
+---
+description: Red-green-refactor for every behaviour change, fix, and balance tweak
+alwaysApply: true
+---
+
+# Red → Green → Refactor
+
+1. **Red.** Write the check first: `test/*.test.js` (node:test), a `test/smoke.js` block, or a playtest invariant / balance band. Run it; quote the failure. A test that passes before the change proves nothing — fix the test.
+2. **Green.** Smallest code change that makes it pass. Nothing speculative.
+3. **Refactor.** Clean up with the suite green: names, duplication, moving logic behind a seam. Re-run `npm test`.
+4. **Record.** CHANGELOG line with `Gate:` naming the check from step 1.
+
+## Which check
+| Change | Red check |
+|---|---|
+| Pure logic (economy, objectives, targeting) | `test/*.test.js` via `loadGame()` |
+| Whole-battle flow, UI, sound | `test/smoke.js` block |
+| Bug found by playtest | regression test replaying its `repro` (seed + job) |
+| Balance | band in `playtest/targets.js`; run `npm run playtest` |
+| New invariant / oracle | add a mutant to `playtest/mutants.js`; it must be caught |
+
+## Rules
+- Bugs: reproduce red from the playtest `repro` before touching code.
+- Red after the fact: revert the fix in a patch module (`{ 'js/x.js': s => s.replace(fixed, old) }`), run `IRONFALL_PATCH=<module> node --test <file>`; it must fail. Not `git stash` (it drops unrelated work).
+- Red after the fact: revert the fix in a patch module (`{ 'js/x.js': s => s.replace(fixed, old) }`), run `IRONFALL_PATCH=<module> node --test <file>`; it must fail. Not `git stash` (it drops unrelated work).
+- Refactors with no behaviour change: suite green before **and** after; no new test needed.
+- Never weaken an assert or widen a balance band just to go green; say why in CHANGELOG `Rsn:` if a target was wrong.
+- Commands: `npm test` (unit + smoke), `npm run playtest:quick`, `npm run playtest`, `npm run mutants`.

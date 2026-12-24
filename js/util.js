@@ -5,6 +5,11 @@ let rngSeed = 1;
 const seedRandom = seed => { rngSeed = seed; };
 const random = () => (rngSeed = rngSeed * 16807 % 2147483647) / 2147483647;
 const jitter = amount => (random() - 0.5) * amount; // uniform in ±amount/2
+// An independent generator, for cosmetic work that must not shift the battle's random().
+const seededRandom = seed => {
+  let s = (Math.imul(seed, 2654435761) >>> 0) % 2147483646 + 1;
+  return () => (s = s * 16807 % 2147483647) / 2147483647;
+};
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -23,3 +28,7 @@ const vCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], 
 const vNormalize = a => vScale(a, 1 / (Math.hypot(...a) || 1));
 
 const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+// `a` shifted the share `t` of the way to `b`, both '#rrggbb'.
+const mixHex = (a, b, t) => '#' + [1, 3, 5].map(i =>
+  Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');

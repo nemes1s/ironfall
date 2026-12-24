@@ -1,0 +1,16 @@
+{
+  "name": "ironfall",
+  "private": true,
+  "description": "Isometric mech squad tactics in the browser. No build step, no dependencies.",
+  "scripts": {
+    "test": "node --test test/*.test.js && node test/smoke.js",
+    "test:unit": "node --test test/*.test.js",
+    "smoke": "node test/smoke.js",
+    "playtest": "node playtest/run.js",
+    "playtest:quick": "node playtest/run.js --quick",
+    "mutants": "node playtest/mutants.js",
+    "check": "npm test && npm run playtest:quick && npm run mutants",
+    "autoloop": "node playtest/autoloop.js",
+    "autoloop:selftest": "node playtest/autoloop-selftest.js"
+  }
+}

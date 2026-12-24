@@ -25,8 +25,13 @@ function drawOnGround(x, y, z, draw) {
 }
 
 // Camera position is the top-left of the view, in screen space (before the camera offset).
-let camera = { x: 0, y: 0 };
+// `zoom` scales screen space onto the canvas: at 2 one screen pixel covers two client pixels.
+let camera = { x: 0, y: 0, zoom: 1 };
 let viewW = 0, viewH = 0, pixelRatio = 1;
+// The screen-space point under a client (CSS pixel) position on the canvas.
+const fromClient = (cx, cy) => [camera.x + cx / camera.zoom, camera.y + cy / camera.zoom];
+// Width and height of the view in screen space.
+const viewSpan = () => [viewW / camera.zoom, viewH / camera.zoom];
 const CAMERA_BOUNDS = { left: -WORLD_H * ISO, right: WORLD_W * ISO, top: -80, bottom: (WORLD_W + WORLD_H) * ISO / 2 + 20 };
 
 // ---- Box renderer ----------------------------------------------------------
@@ -52,9 +57,12 @@ function shade(hex, light) {
 }
 
 let pendingBoxes = [];
+let boxLog = null;   // when set, addBox also records the world box and `modelPart`
+let modelPart = 'torso';
 
 // A box from its centre and three half-axis vectors, all in world space.
 function addBox(center, ax, ay, az, color) {
+  if (boxLog) boxLog.push({ center: center.slice(), ax: ax.slice(), ay: ay.slice(), az: az.slice(), part: modelPart });
   const faces = [];
   const sides = [[ax, ay, az], [vScale(ax, -1), az, ay], [ay, az, ax], [vScale(ay, -1), ax, az], [az, ax, ay], [vScale(az, -1), ay, ax]];
   for (const [out, u, v] of sides) {

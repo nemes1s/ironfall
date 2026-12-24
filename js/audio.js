@@ -58,7 +58,8 @@ optionsPanel.addEventListener('change', () => { if (audio) audio.master.gain.val
 function placeSound(at) {
   if (!at) return { pan: 0, volume: 1 };
   const [sx, sy] = toScreen(at.x, at.y);
-  const dx = (sx - camera.x) / viewW - 0.5, dy = (sy - camera.y) / viewH - 0.5; // 0 is the middle, ±0.5 the edge
+  const [w, h] = viewSpan();
+  const dx = (sx - camera.x) / w - 0.5, dy = (sy - camera.y) / h - 0.5; // 0 is the middle, ±0.5 the edge
   return { pan: clamp(dx * 2, -1, 1) * 0.8, volume: clamp((1.5 - Math.hypot(dx, dy)) / 1.1, 0, 1) };
 }
 
@@ -146,6 +147,19 @@ const SOUNDS = {
   mortar(at) {
     tone('triangle', 130, 45, { at, volume: 0.8, duration: 0.3 });
     hiss({ type: 'lowpass', from: 500, to: 150 }, { at, volume: 0.4, duration: 0.2 });
+  },
+  rocket(at) {
+    hiss({ type: 'bandpass', from: vary(500), to: 1800, q: 0.8 }, { at, volume: 1.3, duration: 0.5 });
+  },
+  countermeasure(at, kind) {
+    if (kind === 'flare') {
+      hiss({ type: 'highpass', from: vary(2400) }, { at, volume: 0.7, duration: 0.18 });
+      tone('sine', vary(1400), 700, { at, volume: 0.18, duration: 0.16 });
+    } else if (kind === 'chaff') {
+      hiss({ type: 'bandpass', from: vary(3200), q: 0.7 }, { at, volume: 0.85, duration: 0.22 });
+    } else {
+      hiss({ type: 'lowpass', from: vary(700), to: 220 }, { at, volume: 1.1, duration: 0.35 });
+    }
   },
   // Swells as the shell falls and stops as it lands, `flightTime` seconds later.
   whistle(at, flightTime) {

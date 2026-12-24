@@ -1,0 +1,41 @@
+---
+description: How to run the autoplay playtest and turn its findings into fixes. Use when running playtests, fixing playtest findings, balancing, or when the stop hook reports red.
+globs: playtest/**
+alwaysApply: false
+---
+
+# Playtest loop
+
+```sh
+npm run playtest:quick        # ~5s: 1 seed, normal, bugs only
+npm run playtest              # full matrix (~25s) → playtest/out/report.{json,md}
+npm run playtest -- --job <id> --trace   # replay one job verbosely
+npm run mutants               # proves each oracle still fails on its defect
+npm run autoloop -- --agent claude       # unattended: finding → agent → gates → commit
+```
+
+Findings in `report.json` are `{ kind, severity, detail, jobs, t, context, state? }`.
+- `severity: bug` (crash, invariant, stuck, softlock, nondeterminism) → exit code 1.
+- `severity: ux` (misclick, hud-blocked) and `balance` (band miss) → warnings; `--strict` makes them fail.
+- `state` (stuck, order-dropped): exact unit + neighbours. Rebuild it in a test: `units = [...]`, set x/y/path/order, `update()`.
+
+## Per finding (highest severity, then most jobs affected)
+1. Replay: `npm run playtest -- --job <id> --trace`. Read `context` and `state`.
+2. Red: a test that fails for the same cause (`test/regressions.test.js`, name the job in a comment).
+3. Green: smallest fix in game code. Never fix by changing the bot, unless the bot did something no player can do.
+4. Prove red: put the revert in a patch module, `IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js` must fail.
+5. Refactor; `npm test` + `npm run playtest:quick` green.
+6. CHANGELOG line with `Gate:`; DESIGN if a fact changed.
+
+## New oracle
+Add the check in `invariants.js`, then a mutant in `mutants.js` that only it catches (`MUTANTS_OK`).
+
+## Balance findings
+- Tune data in `config.js` / `missions.js`, not engine code. One knob per iteration.
+- Bands live in `playtest/targets.js` and assert both sides (winnable **and** tense).
+- `tactician` must beat `rusher` (skill must matter); if not, the design is flat — report, don't tune around it.
+- Re-run the full matrix after every tune; balance noise across ≥ 3 seeds before trusting a win rate.
+
+## Don't
+- Don't delete or loosen an invariant to go green.
+- Don't let bots read hidden state (fog, enemy plans). Driver enforces this; keep it so.

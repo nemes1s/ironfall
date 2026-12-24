@@ -2,49 +2,114 @@
 
 const keysDown = new Set();
 const mouse = { x: 0, y: 0, inside: false };
-// While the left button or a finger is down: {id, startX, startY, x, y, mode} in screen pixels.
-// `mode` is null until it moves far enough, then 'box' (select) or 'pan' (move the map).
-let drag = null;
+let drag = null; // selection box {startX, startY, x, y} in client pixels while it is held
 const DRAG_THRESHOLD = 6;
 const TOUCH_DRAG_THRESHOLD = 12; // fingers wobble more than a mouse
-const TOUCH_BOX_DELAY = 350; // ms a finger must rest before dragging draws a box instead of panning
-const PAN_SPEED = 750;
+const PAN_SPEED = 750; // client pixels per second, at any zoom
 const EDGE_PAN_MARGIN = 8;
+const EDGE_DRAG_MARGIN = 40; // a selection box this close to the edge scrolls the view
 const FORMATION_SPACING = 40;
+const ZOOM_MIN = 0.5, ZOOM_MAX = 1.75;
+const WHEEL_ZOOM = 0.0015, PINCH_WHEEL_ZOOM = 0.01; // zoom per unit of wheel delta (mouse notch ±100; trackpad pinch a few)
+const LONG_PRESS_MS = 400; // a finger held this still this long draws a box instead of panning
+const TOUCH_SLOP = 20; // extra hit radius around units for a fingertip, client pixels
+const FLING_DECAY = 4, FLING_STOP = 20, FLING_MAX_HOLD_MS = 100; // glide: per-second decay, stop speed, lift-off window
+
+// Touch and middle-button pointers on the battlefield, id -> {x, y}, and what they are doing:
+// press (not moved yet) · pan · pinch · box. Mouse left-button selection uses `drag` alone.
+const pointers = new Map();
+let gesture = null;
+let fling = { x: 0, y: 0 }; // screen pixels per second
+let follow = -1; // id of the mech the camera keeps centred
+
+const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
+const startZoom = () => clamp(Math.min(viewW, viewH) / 640, 0.7, 1);
+
+// How far the HUD reaches into the view from the left, top and bottom; it changes with the
+// layout (style.css @media).
+function hudCover() {
+  const box = id => document.getElementById(id).getBoundingClientRect();
+  const cards = box('cards'), lance = box('lance');
+  return {
+    left: box('mfd').right, // zero where the panel breaks up into strips
+    top: box('tasks').bottom,
+    bottom: Math.max(0, viewH - (lance.height ? Math.min(lance.top, cards.top) : cards.top)),
+  };
+}
 
 function clampCamera() {
   const fit = (pos, min, max, size) => (max - min < size ? (min + max - size) / 2 : clamp(pos, min, max - size));
-  camera.x = fit(camera.x, CAMERA_BOUNDS.left, CAMERA_BOUNDS.right, viewW);
-  camera.y = fit(camera.y, CAMERA_BOUNDS.top, CAMERA_BOUNDS.bottom, viewH);
+  const [w, h] = viewSpan();
+  // The view can scroll past an edge by as much as the panels there, or ground under them
+  // could never be clicked.
+  const cover = hudCover(), z = camera.zoom;
+  camera.x = fit(camera.x, CAMERA_BOUNDS.left - cover.left / z, CAMERA_BOUNDS.right, w);
+  camera.y = fit(camera.y, CAMERA_BOUNDS.top - cover.top / z, CAMERA_BOUNDS.bottom + cover.bottom / z, h);
 }
 
-function panCamera(dt) {
+// A move the player makes; it ends following.
+function moveCamera(dx, dy) {
+  follow = -1;
+  camera.x += dx;
+  camera.y += dy;
+  clampCamera();
+}
+
+// Zoom by `factor`, moving the ground under client point `from` to client point `to`.
+function zoomAt(from, to, factor) {
+  const [px, py] = fromClient(from.x, from.y);
+  camera.zoom = clamp(camera.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+  camera.x = px - to.x / camera.zoom;
+  camera.y = py - to.y / camera.zoom;
+  clampCamera();
+}
+
+function updateCamera(dt) {
   const held = (...keys) => keys.some(k => keysDown.has(k));
+  const box = drag && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > DRAG_THRESHOLD;
+  const { x, y } = camera;
   let dx = 0, dy = 0;
   if (held('a', 'arrowleft')) dx--;
   if (held('d', 'arrowright')) dx++;
   if (held('w', 'arrowup')) dy--;
   if (held('s', 'arrowdown')) dy++;
-  if (mouse.inside && !drag && phase === 'play') {
-    if (mouse.x < EDGE_PAN_MARGIN) dx--;
-    if (mouse.x > viewW - EDGE_PAN_MARGIN) dx++;
-    if (mouse.y < EDGE_PAN_MARGIN) dy--;
-    if (mouse.y > viewH - EDGE_PAN_MARGIN) dy++;
+  if (phase === 'play') {
+    const edge = box ? { x: drag.x, y: drag.y, margin: EDGE_DRAG_MARGIN } : mouse.inside && !drag && { ...mouse, margin: EDGE_PAN_MARGIN };
+    if (edge) {
+      if (edge.x < edge.margin) dx--;
+      if (edge.x > viewW - edge.margin) dx++;
+      if (edge.y < edge.margin) dy--;
+      if (edge.y > viewH - edge.margin) dy++;
+    }
   }
-  camera.x += dx * PAN_SPEED * dt;
-  camera.y += dy * PAN_SPEED * dt;
-  clampCamera();
+  if (dx || dy) moveCamera(dx * PAN_SPEED * dt / camera.zoom, dy * PAN_SPEED * dt / camera.zoom);
+  if (fling.x || fling.y) {
+    moveCamera(fling.x * dt, fling.y * dt);
+    const decay = Math.exp(-FLING_DECAY * dt);
+    fling = Math.hypot(fling.x, fling.y) * decay < FLING_STOP ? { x: 0, y: 0 } : { x: fling.x * decay, y: fling.y * decay };
+  }
+  if (follow >= 0) {
+    if (liveUnit(follow)) centerCameraOn([follow]);
+    else follow = -1;
+  }
+  if (drag) { // the box's start stays on the same ground while the view scrolls
+    drag.startX -= (camera.x - x) * camera.zoom;
+    drag.startY -= (camera.y - y) * camera.zoom;
+  }
 }
 
-function centerCameraOn(ids) {
+function centerCameraOn(ids, screenX = viewW / 2) {
   const group = ids.map(liveUnit).filter(Boolean);
   if (!group.length) return;
   const avg = key => group.reduce((sum, u) => sum + u[key], 0) / group.length;
-  const [sx, sy] = toScreen(avg('x'), avg('y'));
-  camera.x = sx - viewW / 2;
-  camera.y = sy - viewH / 2;
+  const [sx, sy] = toScreen(avg('x'), avg('y')), [, h] = viewSpan();
+  camera.x = sx - screenX / camera.zoom;
+  camera.y = sy - h / 2;
   clampCamera();
 }
+
+// The finger of a press held long enough that dragging it will draw a box.
+const longPressArmed = () => (gesture?.kind === 'press' && performance.now() - gesture.t >= LONG_PRESS_MS ? gesture : null);
 
 function resize() {
   pixelRatio = devicePixelRatio || 1;
@@ -55,17 +120,17 @@ function resize() {
   clampCamera();
 }
 
-const groundUnderPointer = e => screenToGround(e.clientX + camera.x, e.clientY + camera.y);
+const groundUnderPointer = e => screenToGround(...fromClient(e.clientX, e.clientY));
 
 // The visible unit under the pointer. Units stand upright, so measure to their middle.
 function unitUnderPointer(e) {
-  const px = e.clientX + camera.x, py = e.clientY + camera.y;
+  const [px, py] = fromClient(e.clientX, e.clientY), slop = (isTouch(e) ? TOUCH_SLOP : 8) / camera.zoom;
   let best = null, bestDist = Infinity;
   for (const u of units) {
-    if (!isVisibleToPlayer(u)) continue;
+    if (u.hp <= 0 || !canSee(PLAYER, u)) continue;
     const [sx, sy] = toScreen(u.x, u.y, unitTop(u) * 0.5);
     const d = Math.hypot(sx - px, sy - py);
-    if (d < statsOf(u).size + 8 && d < bestDist) { bestDist = d; best = u; }
+    if (d < statsOf(u).size + slop && d < bestDist) { bestDist = d; best = u; }
   }
   return best;
 }
@@ -78,7 +143,7 @@ function issueOrder(e) {
   if (target && target.team !== PLAYER) {
     for (const u of group) { u.order = 'attack'; u.targetId = target.id; u.repathTimer = 0; }
     SOUNDS.attackOrder();
-    pings.push({ x: target.x, y: target.y, life: 0.6, color: '#ff5a46' });
+    pings.push({ x: target.x, y: target.y, life: 0.6, color: PALETTE.alert });
     return;
   }
   const dest = groundUnderPointer(e);
@@ -91,7 +156,7 @@ function issueOrder(e) {
     u.path = findPath(u.x, u.y, dest.x + ox, dest.y + oy);
   });
   SOUNDS.moveOrder();
-  pings.push({ x: dest.x, y: dest.y, life: 0.6, color: SELECT_COLOR });
+  pings.push({ x: dest.x, y: dest.y, life: 0.6, color: PALETTE.key });
 }
 
 // Left click: select own unit (shift toggles), otherwise give an order.
@@ -107,8 +172,8 @@ function handleClick(e) {
 }
 
 function selectInBox(box, additive) {
-  const left = Math.min(box.x, box.startX) + camera.x, right = Math.max(box.x, box.startX) + camera.x;
-  const top = Math.min(box.y, box.startY) + camera.y, bottom = Math.max(box.y, box.startY) + camera.y;
+  const [left, top] = fromClient(Math.min(box.x, box.startX), Math.min(box.y, box.startY));
+  const [right, bottom] = fromClient(Math.max(box.x, box.startX), Math.max(box.y, box.startY));
   if (!additive) selected = new Set();
   for (const u of playerUnits()) {
     const [sx, sy] = toScreen(u.x, u.y, unitTop(u) * 0.5);
@@ -121,57 +186,101 @@ function selectInBox(box, additive) {
 addEventListener('dragstart', e => e.preventDefault()); // no native image drag
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
+// ---- Touch and middle-button gestures -------------------------------------------
+// One finger: tap = click, drag = pan, hold then drag = selection box. Two fingers: pinch
+// zooms and pans. A fast pan glides on after lift-off.
+
+function pressPointer(e) {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size > 1) { gesture = { kind: 'pinch' }; drag = null; return; }
+  gesture = { kind: isTouch(e) ? 'press' : 'pan', x: e.clientX, y: e.clientY, t: performance.now() };
+}
+
+function movePointer(e) {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const now = performance.now(), from = { x: p.x, y: p.y }, to = { x: e.clientX, y: e.clientY };
+  if (gesture.kind === 'press') {
+    if (Math.hypot(to.x - from.x, to.y - from.y) <= TOUCH_DRAG_THRESHOLD) return; // still a tap
+    if (longPressArmed()) drag = { startX: from.x, startY: from.y, x: to.x, y: to.y };
+    gesture = { kind: drag ? 'box' : 'pan', t: now };
+  }
+  p.x = to.x;
+  p.y = to.y;
+  if (gesture.kind === 'pan') {
+    const dx = (from.x - to.x) / camera.zoom, dy = (from.y - to.y) / camera.zoom, dt = (now - gesture.t) / 1000;
+    if (dt > 0) fling = { x: dx / dt, y: dy / dt };
+    gesture.t = now;
+    moveCamera(dx, dy);
+  } else if (gesture.kind === 'pinch') {
+    const other = [...pointers].find(([id]) => id !== e.pointerId)?.[1];
+    if (!other) return;
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), spread = a => Math.hypot(a.x - other.x, a.y - other.y);
+    follow = -1;
+    zoomAt(mid(from, other), mid(to, other), spread(from) ? spread(to) / spread(from) : 1);
+  }
+}
+
+function releasePointer(e) {
+  pointers.delete(e.pointerId);
+  const now = performance.now();
+  if (gesture.kind === 'press') handleClick(e);
+  if (gesture.kind === 'box' && drag) { selectInBox(drag, false); drag = null; }
+  if (gesture.kind === 'pan' && now - gesture.t > FLING_MAX_HOLD_MS) fling = { x: 0, y: 0 }; // held still before lifting
+  gesture = pointers.size ? { kind: 'pan', t: now } : null; // a pinch's last finger keeps panning
+}
+
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (phase !== 'play') return;
+  fling = { x: 0, y: 0 };
+  canvas.setPointerCapture(e.pointerId);
+  if (isTouch(e) || e.button === 1) { pressPointer(e); return; }
   if (e.button === 2 || e.ctrlKey) { issueOrder(e); return; } // right click, or ctrl-click on a Mac
-  if (e.button === 0 && !drag) { // ignore extra fingers
-    drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, startTime: e.timeStamp, mode: null };
-    canvas.setPointerCapture(e.pointerId);
-  }
+  if (e.button === 0) drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointermove', e => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
-  mouse.inside = e.pointerType !== 'touch'; // fingers don't scroll at the screen edge
-  if (drag?.id !== e.pointerId) return;
-  if (!drag.mode) {
-    const touch = e.pointerType === 'touch';
-    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > (touch ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD))
-      drag.mode = touch && e.timeStamp - drag.startTime < TOUCH_BOX_DELAY ? 'pan' : 'box';
+  if (!isTouch(e)) {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+    mouse.inside = true;
   }
-  if (drag.mode === 'pan') {
-    camera.x -= e.clientX - drag.x;
-    camera.y -= e.clientY - drag.y;
-    clampCamera();
-  }
-  if (drag.mode) { drag.x = e.clientX; drag.y = e.clientY; }
+  if (drag) { drag.x = e.clientX; drag.y = e.clientY; }
+  movePointer(e);
 });
-canvas.addEventListener('pointerleave', () => { mouse.inside = false; });
+canvas.addEventListener('pointerleave', e => { if (!isTouch(e)) mouse.inside = false; });
 canvas.addEventListener('pointerup', e => {
-  if (drag?.id !== e.pointerId) return;
-  const done = drag;
+  if (pointers.has(e.pointerId)) { releasePointer(e); return; }
+  if (!drag) return;
+  const box = drag;
   drag = null;
-  if (done.mode === 'box') selectInBox(done, e.shiftKey);
-  else if (!done.mode) handleClick(e);
+  if (Math.hypot(box.x - box.startX, box.y - box.startY) > DRAG_THRESHOLD) selectInBox(box, e.shiftKey);
+  else handleClick(e);
 });
-canvas.addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drag = null; });
+canvas.addEventListener('pointercancel', e => {
+  pointers.delete(e.pointerId);
+  drag = null;
+  gesture = pointers.size ? { kind: 'pan', t: performance.now() } : null;
+});
 
-// Two-finger scroll on a touchpad (or a mouse wheel) moves the map.
+// Mouse wheels step in whole notches (lines, multiples of 100 or 120, or 4.000244 on macOS);
+// trackpads scroll in small uneven steps, and a trackpad pinch arrives as a wheel with ctrlKey.
+const isWheelNotch = e => e.deltaMode === 1 || (e.deltaX === 0 && e.deltaY !== 0 && [100, 120, 4.000244140625].some(n => e.deltaY % n === 0));
 canvas.addEventListener('wheel', e => {
-  if (e.ctrlKey) return; // a pinch: leave zooming to the browser
-  e.preventDefault(); // or a sideways swipe would go back a page
-  const unit = e.deltaMode === 1 ? 16 : 1; // some mice report lines, not pixels
-  camera.x += e.deltaX * unit;
-  camera.y += e.deltaY * unit;
-  clampCamera();
+  e.preventDefault();
+  if (phase !== 'play') return;
+  if (e.ctrlKey || isWheelNotch(e)) {
+    const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, at = { x: e.clientX, y: e.clientY };
+    zoomAt(at, at, Math.exp(-delta * (e.ctrlKey ? PINCH_WHEEL_ZOOM : WHEEL_ZOOM)));
+  } else moveCamera(e.deltaX / camera.zoom, e.deltaY / camera.zoom);
 }, { passive: false });
 
 function moveCameraFromMinimap(e) {
   if (!(e.buttons & 1)) return;
-  const r = minimap.getBoundingClientRect();
-  camera.x = (e.clientX - r.left) / r.width * minimap.width / MINIMAP_SCALE + CAMERA_BOUNDS.left - viewW / 2;
-  camera.y = (e.clientY - r.top) / r.height * minimap.height / MINIMAP_SCALE - viewH / 2;
+  const r = minimap.getBoundingClientRect(), [w, h] = viewSpan();
+  follow = -1;
+  camera.x = (e.clientX - r.left) / r.width * minimap.width / MINIMAP_SCALE + CAMERA_BOUNDS.left - w / 2;
+  camera.y = (e.clientY - r.top) / r.height * minimap.height / MINIMAP_SCALE - h / 2;
   clampCamera();
 }
 minimap.addEventListener('pointerdown', e => {
@@ -181,31 +290,53 @@ minimap.addEventListener('pointerdown', e => {
 });
 minimap.addEventListener('pointermove', moveCameraFromMinimap);
 
-// Select these mechs, or find them on the map if they already are the selection.
-function selectOrFind(ids) {
-  if (ids.length === selected.size && ids.every(id => selected.has(id))) centerCameraOn(ids);
-  else selected = new Set(ids);
-}
-const allMechIds = () => playerUnits().map(u => u.id);
-
 cardBar.addEventListener('click', e => {
-  if (e.target.closest('#select-all')) { selectOrFind(allMechIds()); updateHud(); return; }
   const card = e.target.closest('.card');
   const u = card && unitInSlot(+card.dataset.slot);
   if (!u) return;
   if (e.shiftKey) selected.add(u.id);
-  else selectOrFind([u.id]);
+  else if (selected.size === 1 && selected.has(u.id)) { follow = u.id; fling = { x: 0, y: 0 }; } // clicked again: follow it
+  else selected = new Set([u.id]);
   updateHud();
 });
 
-document.getElementById('pause-button').addEventListener('click', () => togglePause()); // small screens only: no Esc key there
+const selectedMechs = () => [...selected].map(liveUnit).filter(u => u?.team === PLAYER && u.body);
+// A mode goes on for the selection unless every selected mech already has it.
+function toggleMode(flag) {
+  const mechs = selectedMechs(), on = !mechs.every(u => u[flag]);
+  for (const u of mechs) u[flag] = on;
+}
+function zoomBy(factor) {
+  const centre = { x: viewW / 2, y: viewH / 2 };
+  zoomAt(centre, centre, factor);
+}
 
-// On small screens the objectives are folded to one line; tap to unfold.
-objectivePanel.addEventListener('click', () => objectivePanel.classList.toggle('unfolded'));
+// Orders that don't need a point on the ground: by key, and by button (#cmds).
+const COMMANDS = {
+  all: () => { selected = new Set(playerUnits().map(u => u.id)); },
+  stop: () => { for (const u of selectedMechs()) { u.path = []; u.order = null; } },
+  override: () => toggleMode('heatOverride'),
+  silent: () => toggleMode('silent'),
+  cm: () => toggleMode('cmHold'),
+  centre: () => centerCameraOn([...selected]),
+  zoomIn: () => zoomBy(1.2),
+  zoomOut: () => zoomBy(1 / 1.2),
+  pause: () => togglePause(),
+};
+const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', ' ': 'centre' };
+
+document.getElementById('cmds').addEventListener('click', e => {
+  const button = e.target.closest('[data-cmd]');
+  if (!button || phase !== 'play') return;
+  button.blur(); // or the next Space would press it again
+  COMMANDS[button.dataset.cmd]();
+  updateHud();
+});
 
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
-  if (key === ' ' && e.target.closest?.('#options, #options-button')) return; // Space works the controls there
+  if (key === '`' || e.target.closest?.('#debug')) return; // the tuning menu's own (debug.js)
+  if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs')) return; // Space works the controls there
   if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
   if (key === 'escape') { // with the Options panel open, Esc only closes that
     if (!e.repeat && !optionsPanel.matches(':popover-open')) togglePause();
@@ -219,9 +350,7 @@ addEventListener('keydown', e => {
     const u = unitInSlot(+key - 1);
     if (u) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
   }
-  if (key === 'q') selected = new Set(allMechIds());
-  if (key === 'x') for (const id of selected) { const u = liveUnit(id); if (u) { u.path = []; u.order = null; } }
-  if (key === ' ') centerCameraOn([...selected]);
+  if (key in KEY_COMMANDS && !(e.repeat && ['h', 'e', 'c'].includes(key))) COMMANDS[KEY_COMMANDS[key]]();
 });
 addEventListener('keyup', e => keysDown.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keysDown.clear());

@@ -3,88 +3,15 @@
 // can be reached from the landing zone, checks input, and plays a scripted battle.
 // Also checks the mech lab and the mission payout.
 // Run: node test/smoke.js [frames per mission] [mission number, default all]
-const fs = require('fs'), path = require('path'), vm = require('vm');
+const { loadGame } = require('./harness');
 
-const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-
-// Any 2D-context call is a no-op, except bad geometry, which throws like a browser.
-const fakeContext = () => new Proxy({}, {
-  get(store, key) {
-    if (key === 'createImageData') return (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
-    if (key in store) return store[key];
-    return (...args) => {
-      if (key === 'arc' && args[2] < 0) throw new Error('arc: negative radius ' + args[2]);
-      if (key === 'ellipse' && (args[2] < 0 || args[3] < 0)) throw new Error('ellipse: negative radius');
-      if (args.some(v => typeof v === 'number' && !Number.isFinite(v))) throw new Error(`${String(key)}: non-finite argument`);
-    };
-  },
-  set(store, key, value) { store[key] = value; return true; },
-});
-const fakeElement = () => ({
-  on: {}, addEventListener(type, fn) { (this.on[type] ??= []).push(fn); }, getContext: fakeContext, querySelectorAll: () => [], querySelector: () => null,
-  focus() {}, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
-  classList: { toggle() {} }, style: {}, width: 200, height: 100, hidden: false, innerHTML: '', dataset: {},
-});
-
-let now = 0, frames = [];
-
-// A silent audio device that throws on values a real one rejects and ends sounds on time.
-const finite = (...values) => { if (!values.every(Number.isFinite)) throw new Error('audio: non-finite value'); };
-const audioParam = () => ({
-  value: 0,
-  setValueAtTime(v, t) { finite(v, t); },
-  linearRampToValueAtTime(v, t) { finite(v, t); },
-  exponentialRampToValueAtTime(v, t) { finite(v, t); if (v <= 0) throw new Error('audio: exponential ramp to ' + v); },
-});
-const audioNode = () => ({
-  connect() {}, disconnect() {}, gain: audioParam(), pan: audioParam(), frequency: audioParam(), Q: audioParam(), delayTime: audioParam(),
-  threshold: audioParam(), knee: audioParam(), ratio: audioParam(), attack: audioParam(),
-});
-class FakeAudioContext {
-  static sources = [];
-  static started = 0;
-  state = 'running'; sampleRate = 8000; destination = {};
-  get currentTime() { return now / 1000; }
-  resume() {}
-  createBuffer(channels, length) { const data = new Float32Array(length); return { getChannelData: () => data }; }
-  createSource() {
-    const source = { ...audioNode(), start: t => { finite(t); FakeAudioContext.started++; }, stop: t => { finite(t); FakeAudioContext.sources.push({ source, end: t }); } };
-    return source;
-  }
-  createOscillator() { return this.createSource(); }
-  createBufferSource() { return this.createSource(); }
-  static endFinished() {
-    const done = this.sources.filter(s => s.end <= now / 1000);
-    this.sources = this.sources.filter(s => s.end > now / 1000);
-    done.forEach(s => s.source.onended());
-  }
-}
-for (const kind of ['Gain', 'StereoPanner', 'BiquadFilter', 'Delay', 'DynamicsCompressor']) FakeAudioContext.prototype['create' + kind] = audioNode;
-const elements = {}, storage = {}, listeners = {};
-const sandbox = {
-  document: { getElementById: id => (elements[id] ??= fakeElement()), createElement: fakeElement },
-  localStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
-  innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
-  addEventListener: (type, fn) => (listeners[type] ??= []).push(fn), requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
-  AudioContext: FakeAudioContext,
-  console, Math, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
-};
-sandbox.window = sandbox;
-vm.createContext(sandbox);
-for (const src of scripts) vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), sandbox, { filename: src });
-const run = code => vm.runInContext(code, sandbox);
+const game = loadGame();
+const { run, elements, listeners, audio: FakeAudioContext } = game;
 const fail = (...msg) => { console.error('FAIL', ...msg); process.exit(1); };
 
 function step(label) {
-  now += 1000 / 60;
-  FakeAudioContext.endFinished();
-  const pending = frames;
-  frames = [];
-  try { pending.forEach(fn => fn(now)); }
+  try { game.step(); }
   catch (e) { fail(label, e.stack.split('\n').slice(0, 4).join('\n')); }
-  if (!frames.length) fail(label, 'game loop stopped');
 }
 
 // ---- Mech lab -------------------------------------------------------------------
@@ -122,7 +49,10 @@ run(`{
 run(`{
   showBriefing();
   const mech = playerUnits()[0], foe = units.find(u => u.type === 'bunker');
-  const lost = (u, level) => { setOption('difficulty', level); u.hp = 100; damage(u, 10, null); return 100 - u.hp; };
+  // Mech hp is derived from its body, so measure what the damage event reports.
+  let taken = 0;
+  on('damage', p => { taken = p.amount; });
+  const lost = (u, level) => { setOption('difficulty', level); u.hp = 100; damage(u, 10, null); return u.body ? taken : 100 - u.hp; };
   if (option('difficulty') !== 'normal' || lost(mech, 'normal') !== 10 || lost(foe, 'normal') !== 10) throw new Error('normal changes damage');
   if (!(lost(mech, 'easy') < 10 && lost(foe, 'easy') > 10 && lost(mech, 'hard') > 10)) throw new Error('difficulty not applied');
   setOption('difficulty', 'normal');
@@ -152,7 +82,7 @@ run(`{
   units = [raider, a, b];
   const place = (u, dx) => { u.x = raider.x + dx; u.y = raider.y; u.hp = statsOf(u).maxHp; };
   // Runs the real AI long enough for one re-check; returns who it is after.
-  const recheck = () => { raider.path = []; for (let i = 0; i < 150; i++) thinkEnemy(raider, statsOf(raider), 1 / 60); return raider.targetId; };
+  const recheck = () => { raider.path = []; updateSenses(ENEMY, true); for (let i = 0; i < 150; i++) thinkEnemy(raider, statsOf(raider), 1 / 60); return raider.targetId; };
 
   raider.targetId = a.id; place(a, 300); place(b, 60);
   if (recheck() !== b.id) throw new Error('enemy ignored a much closer mech');
@@ -207,8 +137,7 @@ run(`{
 console.log('ok buildings');
 
 // ---- Footsteps: one sound per step, at any screen refresh rate ------------------------
-now += 10000;
-FakeAudioContext.endFinished(); // free the slots used by the sound checks above
+game.advance(10000); // free the slots used by the sound checks above
 run(`{
   const original = SOUNDS.footstep;
   for (const ground of [TERRAIN.GROUND, TERRAIN.SCRUB]) for (const hz of [60, 120]) for (const slot of [0, 1, 2, 3]) {
@@ -259,33 +188,32 @@ console.log('ok footsteps');
 console.log('ok pause');
 
 // ---- Touch ----------------------------------------------------------------------
+// CI runs only this file, so it keeps one pass over the touch controls; test/camera.test.js has the detail.
 {
-  let time = 0;
-  const send = (type, x, y, wait = 16, id = 1) => elements.view.on[type].forEach(fn => fn({
-    pointerType: 'touch', pointerId: id, button: 0, clientX: x, clientY: y, timeStamp: time += wait, preventDefault() {},
-  }));
-  const tapAll = () => elements.cards.on.click.forEach(fn => fn({ target: { closest: s => s === '#select-all' } }));
+  const send = (type, x, y) => game.dispatch('view', type, {
+    pointerType: 'touch', pointerId: 1, button: 0, clientX: x, clientY: y, preventDefault() {},
+  });
+  const press = cmd => game.dispatch('cmds', 'click', { target: { closest: () => ({ dataset: { cmd }, blur() {} }) } });
   run(`showBriefing(); phase = 'play'; overlay.hidden = true; selected.clear();`);
-  tapAll();
+  press('all');
   if (run('selected.size') !== run('ROSTER.length')) fail('touch: All selected', run('selected.size'));
 
   run('camera.x = 0; camera.y = 300; clampCamera();');
   const from = run('({ ...camera })');
-  send('pointerdown', 600, 400); send('pointermove', 550, 380); send('pointerdown', 100, 100, 16, 2);
-  send('pointermove', 90, 90, 16, 2); send('pointerup', 90, 90, 16, 2); send('pointermove', 500, 360); send('pointerup', 500, 360);
+  send('pointerdown', 600, 400); send('pointermove', 550, 380); send('pointermove', 500, 360); send('pointerup', 500, 360);
   if (run('camera.x') - from.x !== 100 || run('camera.y') - from.y !== 40) fail('touch: drag did not pan the map', run('camera'), from);
   if (run('playerUnits().some(u => u.order)')) fail('touch: panning gave an order');
   if (run('selected.size') !== run('ROSTER.length')) fail('touch: panning changed the selection');
 
-  tapAll(); // already all selected: finds them
+  press('centre');
   send('pointerdown', 660, 380); send('pointermove', 664, 383); send('pointerup', 664, 383);
   if (!run(`playerUnits().some(u => u.order === 'move')`)) fail('touch: a wobbly tap gave no order');
 
   run('selected.clear();');
   const still = run('camera.x');
-  send('pointerdown', 0, 0); send('pointermove', 1280, 800, 500); send('pointerup', 1280, 800);
+  send('pointerdown', 0, 0); game.advance(500); send('pointermove', 1280, 800); send('pointerup', 1280, 800);
   if (run('selected.size') !== run('ROSTER.length') || run('camera.x') !== still) fail('touch: hold and drag did not box select');
-  elements['pause-button'].on.click.forEach(fn => fn({}));
+  press('pause');
   if (run('phase') !== 'paused') fail('touch: the pause button did not pause');
   run('campaign = newCampaign();');
 }
@@ -343,8 +271,7 @@ for (let m = 0; m < missionCount; m++) {
 }
 
 // Every sound must have ended, or the limit would slowly silence the game.
-now += 10000;
-FakeAudioContext.endFinished();
+game.advance(10000);
 if (run('soundsPlaying') !== 0) fail('sounds never ended:', run('soundsPlaying'));
 if (FakeAudioContext.started < 200) fail('battle was nearly silent:', FakeAudioContext.started);
 console.log('ok battle sound,', FakeAudioContext.started, 'played');
@@ -354,7 +281,7 @@ run(`{
   campaign = newCampaign();
   showBriefing();
   phase = 'play';
-  salvage = 250;
+  bounty = 250;
   for (const o of objectives) if (o.primary) o.status = 'done';
   const before = campaign.credits;
   endMission(true);

@@ -1,6 +1,7 @@
 // Campaign missions. All positions are tile coordinates (the map is 64 × 48).
 //
 //   map.seed       fixes the terrain noise, so a mission always looks the same
+//   conditions     { hour, air } (grade.js): colour grade, wind and dust; no effect on the battle
 //   map.roads      [x1, y1, x2, y2] walkable roads; they guarantee key places connect
 //   map.clearings  [x, y, radius] flat open ground
 //   start          the four landing tiles, in roster order
@@ -16,6 +17,7 @@
 const MISSIONS = [
   {
     name: 'Landfall',
+    conditions: { hour: 'dawn', air: 'mist' },
     briefing: 'Your lance has dropped into the south-west badlands. Raiders patrol the canyons, and the enemy command bunker sits in the north-east behind a turret line. Fuel barrels near the turrets will go up with one good hit.',
     reward: 1500,
     map: {
@@ -26,9 +28,9 @@ const MISSIONS = [
     start: [[5, 42], [7, 43], [4, 40], [8, 41]],
     spawns: [
       ['bunker', 57, 6, 'bunker'],
-      ['turret', 51, 6], ['turret', 57, 12], ['turret', 51, 12], ['turret', 31, 25], ['turret', 47, 32],
+      ['turret', 51, 6], ['turret', 57, 12], ['turret', 51, 12], ['turret', 31, 25], ['turret', 47, 32], ['hawk', 55, 9], ['nest', 49, 10],
       ['raider', 22, 30], ['raider', 23, 31],
-      ['raider', 38, 18], ['tank', 39, 19], ['raider', 40, 18],
+      ['raider', 38, 18], ['viper', 39, 19], ['raider', 40, 18],
       ['tank', 46, 38], ['raider', 47, 39],
       ['raider', 52, 16], ['tank', 53, 17], ['raider', 54, 16],
       ['raider', 16, 14], ['raider', 17, 15],
@@ -43,6 +45,7 @@ const MISSIONS = [
   },
   {
     name: 'Dry Crossing',
+    conditions: { hour: 'noon', air: 'dust' },
     briefing: 'Three relay towers coordinate the enemy patrols across this dry riverbed. Knock all three out. A supply cache was dropped in the middle of the valley, and the convoy tanks are worth a bounty if none get away.',
     reward: 2200,
     map: {
@@ -54,9 +57,10 @@ const MISSIONS = [
     spawns: [
       ['relay', 40, 12, 'relay'], ['relay', 56, 32, 'relay'], ['relay', 24, 40, 'relay'],
       ['turret', 42, 10], ['raider', 37, 14], ['raider', 38, 15],
-      ['turret', 54, 30], ['tank', 52, 33], ['brute', 57, 29],
+      ['turret', 54, 30], ['tank', 52, 33], ['brute', 57, 29, null, { reactor: 'reactorHeavy', sensor: 'sensorSuite' }],
       ['turret', 27, 40], ['tank', 22, 37], ['raider', 25, 43],
       ['tank', 46, 22], ['raider', 16, 24], ['raider', 17, 25],
+      ['jammer', 40, 14], ['hawk', 55, 30], ['nest', 25, 42], ['brute', 33, 27, null, { sink: 'sinkDeep', actL: 'actuatorFast', actR: 'actuatorFast' }], ['viper', 39, 16],
       ['barrel', 55, 34], ['barrel', 56, 35], ['barrel', 38, 10], ['barrel', 26, 38],
     ],
     objectives: [
@@ -67,6 +71,7 @@ const MISSIONS = [
   },
   {
     name: 'Iron Gate',
+    conditions: { hour: 'dusk', air: 'smoke' },
     briefing: 'The enemy has pulled back to a fortress at the head of the valley. Two heavy brutes guard the gate, and turrets cover both approaches. Break through and destroy the command bunker. Speed pays: command wants this done fast.',
     reward: 3000,
     map: {
@@ -79,7 +84,7 @@ const MISSIONS = [
       ['bunker', 32, 5, 'bunker'],
       ['turret', 27, 9], ['turret', 37, 9], ['turret', 28, 13], ['turret', 36, 13], ['turret', 18, 24], ['turret', 46, 24],
       ['brute', 30, 11], ['brute', 34, 11],
-      ['tank', 20, 20], ['tank', 44, 20],
+      ['viper', 20, 20], ['hawk', 44, 20], ['jammer', 32, 14], ['nest', 36, 6],
       ['raider', 25, 30], ['raider', 26, 31], ['raider', 39, 30], ['raider', 40, 31], ['raider', 32, 18], ['raider', 33, 19],
       ['depot', 40, 6, 'depot'],
       ['barrel', 29, 9], ['barrel', 35, 9], ['barrel', 31, 14], ['barrel', 33, 14], ['barrel', 19, 26], ['barrel', 45, 26],

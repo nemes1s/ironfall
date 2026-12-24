@@ -1,8 +1,6 @@
-// Terrain: generation, the painted ground texture, walkability and pathfinding.
+// Terrain: generation, walkability and pathfinding. The painted ground is ground.js.
 
 let terrain;          // Uint8Array of TERRAIN values, MAP_W × MAP_H
-let groundCanvas;     // top-down painted ground, drawn through the isometric transform
-let trees = [];       // {x, y, radius}, drawn upright on top of the ground
 
 const tileIndex = (tx, ty) => ty * MAP_W + tx;
 const inBounds = (tx, ty) => tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H;
@@ -17,9 +15,9 @@ const tileIndexOf = o => tileIndex(
 );
 
 // Smooth value noise on a grid of `cell`-tile squares; returns f(tx, ty) in 0..1.
-function valueNoise(cell) {
+function valueNoise(cell, rand = random) {
   const gw = Math.ceil(MAP_W / cell) + 2, gh = Math.ceil(MAP_H / cell) + 2;
-  const grid = Array.from({ length: gw * gh }, random);
+  const grid = Array.from({ length: gw * gh }, () => rand());
   const smooth = t => t * t * (3 - 2 * t);
   return (x, y) => {
     const gx = x / cell, gy = y / cell, ix = gx | 0, iy = gy | 0;
@@ -62,54 +60,6 @@ function generateMap({ seed, roads, clearings }) {
   for (const [x, y, r] of clearings) fillCircle(x, y, r, TERRAIN.GROUND);
 }
 
-// Paints the ground once. Scorch marks are added to it later as units die.
-function paintGround() {
-  groundCanvas = document.createElement('canvas');
-  groundCanvas.width = WORLD_W;
-  groundCanvas.height = WORLD_H;
-  const g = groundCanvas.getContext('2d'), tint = valueNoise(4);
-
-  for (let y = 0; y < MAP_H; y++) {
-    for (let x = 0; x < MAP_W; x++) {
-      const v = tint(x, y);
-      g.fillStyle = `hsl(${30 + v * 8},${34 + v * 10}%,${40 + v * 12}%)`;
-      g.fillRect(x * TILE, y * TILE, TILE, TILE);
-      for (let i = 0; i < 4; i++) { // pebbles and grit
-        g.fillStyle = random() < 0.5 ? '#0000001c' : '#ffffff14';
-        g.fillRect(x * TILE + random() * TILE, y * TILE + random() * TILE, 2 + random() * 3, 2);
-      }
-    }
-  }
-
-  const eachTile = (type, paint) => {
-    for (let y = 0; y < MAP_H; y++)
-      for (let x = 0; x < MAP_W; x++)
-        if (terrain[tileIndex(x, y)] === type) paint(x * TILE, y * TILE);
-  };
-  eachTile(TERRAIN.ROAD, (x, y) => {
-    g.fillStyle = '#c4a77a'; g.fillRect(x, y, TILE, TILE);
-    g.fillStyle = '#00000014'; g.fillRect(x + 8, y, 3, TILE); g.fillRect(x + 21, y, 3, TILE); // wheel ruts
-  });
-  eachTile(TERRAIN.WATER, (x, y) => { g.fillStyle = '#2b5a6a'; g.fillRect(x - 1, y - 1, TILE + 2, TILE + 2); });
-  eachTile(TERRAIN.WATER, (x, y) => {
-    g.fillStyle = '#4f8a9a66';
-    for (let i = 0; i < 2; i++) g.fillRect(x + random() * 24, y + random() * 28, 8, 2);
-  });
-  // Rocks are drawn as raised blocks later; here only their cast shadow and base.
-  eachTile(TERRAIN.ROCK, (x, y) => { g.fillStyle = '#00000055'; g.fillRect(x + 6, y + 8, TILE, TILE); });
-  eachTile(TERRAIN.ROCK, (x, y) => { g.fillStyle = '#6e5a48'; g.fillRect(x, y, TILE, TILE); });
-
-  trees = [];
-  eachTile(TERRAIN.SCRUB, (x, y) => {
-    for (let i = 0; i < 3; i++) {
-      const tree = { x: x + 6 + random() * 20, y: y + 6 + random() * 20, radius: 5 + random() * 5 };
-      trees.push(tree);
-      g.fillStyle = '#00000040';
-      g.beginPath(); g.ellipse(tree.x + 8, tree.y + 8, tree.radius, tree.radius * 0.8, 0, 0, 7); g.fill();
-    }
-  });
-}
-
 // Closest walkable tile to (tx, ty), searching outward in square rings.
 function nearestWalkable(tx, ty) {
   for (let r = 0; r < 10; r++)
@@ -125,11 +75,65 @@ function spawnPoint(tx, ty) {
   return [(x + 0.5) * TILE, (y + 0.5) * TILE];
 }
 
-// True if a unit can walk straight from a to b (samples every 8 px).
-function hasClearPath(a, b) {
-  const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8);
-  for (let i = 1; i <= steps; i++)
-    if (!isWalkableAt(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)) return false;
+// Points a mover's centre cannot reach because a standing structure's body is in the way.
+// Structures never move, so a unit sent through a gap narrower than itself would push
+// against them forever: routes pay a detour cost to pass these points. A cost, not a
+// wall, so a unit can still close in on a structure it attacks. Sampled on a half-tile
+// lattice so diagonal steps between two structures are judged where they really pass.
+const MOVER_CLEARANCE = Math.max(...Object.values(UNIT_TYPES).filter(t => t.kind !== 'structure').map(t => t.size));
+const STRUCTURE_DETOUR = 6; // extra tiles of walking a route accepts to avoid one
+const LATTICE_W = MAP_W * 2 + 1;
+const structureLattice = new Uint8Array(LATTICE_W * (MAP_H * 2 + 1));
+let standingStructures = [], structureKey = '';
+const structureReach = s => statsOf(s).size + MOVER_CLEARANCE;
+function updateStructureTiles() {
+  standingStructures = units.filter(u => u.hp > 0 && statsOf(u).kind === 'structure');
+  const key = standingStructures.map(u => `${u.x},${u.y}`).join(';');
+  if (key === structureKey) return;
+  structureKey = key;
+  structureLattice.fill(0);
+  const half = TILE / 2;
+  for (const s of standingStructures) {
+    const reach = structureReach(s);
+    for (let ly = Math.max(0, Math.ceil((s.y - reach) / half)); ly <= Math.min(MAP_H * 2, Math.floor((s.y + reach) / half)); ly++)
+      for (let lx = Math.max(0, Math.ceil((s.x - reach) / half)); lx <= Math.min(MAP_W * 2, Math.floor((s.x + reach) / half)); lx++)
+        if (Math.hypot(lx * half - s.x, ly * half - s.y) < reach) structureLattice[ly * LATTICE_W + lx] = 1;
+  }
+}
+// The step from tile (ax, ay) to neighbour (bx, by) passes a structure: at its midpoint or where it lands.
+const stepNearStructure = (ax, ay, bx, by) =>
+  structureLattice[(ay + by + 1) * LATTICE_W + ax + bx + 1] || structureLattice[(2 * by + 1) * LATTICE_W + 2 * bx + 1];
+// Segment a→b keeps a mover clear of every standing structure except those whose reach covers an end.
+function clearOfStructures(a, b) {
+  updateStructureTiles();
+  const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy || 1;
+  return standingStructures.every(s => {
+    const reach = structureReach(s);
+    if (Math.hypot(a[0] - s.x, a[1] - s.y) < reach || Math.hypot(b[0] - s.x, b[1] - s.y) < reach) return true;
+    const t = clamp(((s.x - a[0]) * dx + (s.y - a[1]) * dy) / len2, 0, 1);
+    return Math.hypot(a[0] + t * dx - s.x, a[1] + t * dy - s.y) >= reach;
+  });
+}
+
+// True if a unit can walk straight from a to b: every tile the line touches is walkable.
+// Exact grid traversal; sampling points along the line misses clipped corners, and a
+// player mech that meets one drops its route.
+function hasClearPath(a, b, open = isWalkable) {
+  let tx = Math.floor(a[0] / TILE), ty = Math.floor(a[1] / TILE);
+  const endX = Math.floor(b[0] / TILE), endY = Math.floor(b[1] / TILE);
+  const dx = b[0] - a[0], dy = b[1] - a[1], stepX = Math.sign(dx), stepY = Math.sign(dy);
+  const deltaX = stepX ? TILE / Math.abs(dx) : Infinity, deltaY = stepY ? TILE / Math.abs(dy) : Infinity;
+  let nextX = stepX > 0 ? ((tx + 1) * TILE - a[0]) / dx : stepX < 0 ? (tx * TILE - a[0]) / dx : Infinity;
+  let nextY = stepY > 0 ? ((ty + 1) * TILE - a[1]) / dy : stepY < 0 ? (ty * TILE - a[1]) / dy : Infinity;
+  if (!open(tx, ty)) return false;
+  for (let n = Math.abs(endX - tx) + Math.abs(endY - ty); n > 0 && (tx !== endX || ty !== endY); n--) {
+    if (Math.abs(nextX - nextY) < 1e-9) { // exactly through a corner: both side tiles must be open
+      if (!open(tx + stepX, ty) || !open(tx, ty + stepY)) return false;
+      tx += stepX; ty += stepY; nextX += deltaX; nextY += deltaY; n--;
+    } else if (nextX < nextY) { tx += stepX; nextX += deltaX; }
+    else { ty += stepY; nextY += deltaY; }
+    if (!open(tx, ty)) return false;
+  }
   return true;
 }
 
@@ -141,6 +145,7 @@ function findPath(fromX, fromY, toX, toY) {
   const N = MAP_W * MAP_H;
   const start = tileIndex(Math.floor(fromX / TILE), Math.floor(fromY / TILE));
   const end = tileIndex(goal[0], goal[1]);
+  updateStructureTiles();
   const cost = new Float32Array(N).fill(1e9);
   const score = new Float32Array(N).fill(1e9);
   const cameFrom = new Int32Array(N).fill(-1);
@@ -173,7 +178,8 @@ function findPath(fromX, fromY, toX, toY) {
         if (dx && dy && (!isWalkable(cx + dx, cy) || !isWalkable(cx, cy + dy))) continue;
         const next = tileIndex(nx, ny);
         if (closed[next]) continue;
-        const step = (dx && dy ? 1.414 : 1) * (terrain[next] === TERRAIN.SCRUB ? SCRUB_PATH_COST : 1);
+        const step = (dx && dy ? 1.414 : 1) * (terrain[next] === TERRAIN.SCRUB ? SCRUB_PATH_COST : 1) +
+          (next !== end && stepNearStructure(cx, cy, nx, ny) ? STRUCTURE_DETOUR : 0);
         const newCost = cost[current] + step;
         if (newCost < cost[next]) {
           cost[next] = newCost;
@@ -200,7 +206,7 @@ function findPath(fromX, fromY, toX, toY) {
   let from = [fromX, fromY];
   for (let i = 0; i < tiles.length;) {
     let j = tiles.length - 1;
-    while (j > i && !hasClearPath(from, tiles[j])) j--;
+    while (j > i && !(hasClearPath(from, tiles[j]) && clearOfStructures(from, tiles[j]))) j--;
     waypoints.push(tiles[j]);
     from = tiles[j];
     i = j + 1;

@@ -1,0 +1,251 @@
+// Bot players. Each persona plays through a Driver (see driver.js), so it sees and
+// does only what a person at the screen could.
+//   thinkEvery  seconds between decisions (reaction time / APM)
+//   screen(d, v)  act on a dialog (briefing, lab, debrief)
+//   think(d, v)   act in battle
+// Add a persona: add an entry; run.js picks it up by name.
+
+const { ENEMY } = require('./driver');
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const centroid = units => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, y: units.reduce((s, u) => s + u.y, 0) / units.length });
+const nearest = (list, from) => list.reduce((best, o) => (!best || dist(o, from) < dist(best, from) ? o : best), null);
+const button = (v, action) => v.buttons.find(b => b.action === action && !b.disabled);
+
+// Upgrade wish list for a careful player: armour the tank, then sharpen the damage dealers.
+const LAB_PLAN = [
+  ['bulwark', 'armor'], ['lancer', 'weapons'], ['mortar', 'weapons'], ['hare', 'armor'],
+  ['lancer', 'cooling'], ['bulwark', 'weapons'], ['mortar', 'targeting'], ['hare', 'weapons'],
+  ['bulwark', 'armor'], ['lancer', 'targeting'], ['mortar', 'cooling'], ['bulwark', 'cooling'],
+];
+
+// Goes for the nearest unexplored area it hasn't given up on; gives up on one after
+// `patience` seconds without getting closer (it may be unreachable).
+class Explorer {
+  constructor(patience = 25) { this.patience = patience; this.skip = new Set(); this.goal = null; }
+  next(v, from) {
+    if (this.goal && v.unexplored.some(w => w.tile === this.goal.tile)) {
+      const d = dist(from, this.goal);
+      if (d < this.bestDist - 40) { this.bestDist = d; this.since = v.time; }
+      else if (v.time - this.since > this.patience) { this.skip.add(this.goal.tile); this.goal = null; }
+      if (this.goal) return this.goal;
+    }
+    this.goal = nearest(v.unexplored.filter(w => !this.skip.has(w.tile)), from);
+    this.bestDist = this.goal ? dist(from, this.goal) : 0;
+    this.since = v.time;
+    return this.goal;
+  }
+}
+
+const tactician = () => ({
+  name: 'tactician',
+  thinkEvery: 0.5,
+  explorer: new Explorer(),
+  intent: null,
+  healing: new Map(), // mech id -> crate it is walking to
+  crates: [],         // every crate seen and not yet walked over
+
+  screen(d, v) {
+    if (button(v, 'lab') && !this.shopped) { this.shopped = true; d.press(button(v, 'lab')); return; }
+    if (v.buttons.some(b => b.action === 'buy')) {
+      for (const [mech, upgrade] of LAB_PLAN) {
+        const b = v.buttons.find(b => b.action === 'buy' && b.mech === mech && b.upgrade === upgrade && !b.disabled);
+        if (b) { d.press(b); return; }
+      }
+      d.press(button(v, 'brief'));
+      return;
+    }
+    this.shopped = false;
+    d.press(button(v, 'deploy') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume'));
+    this.intent = null; this.healing.clear(); this.crates = []; this.explorer = new Explorer();
+  },
+
+  think(d, v) {
+    if (!v.mine.length) return;
+    const order = (ids, key, act) => {
+      if (this.intent === key + ids.join()) return;
+      d.select(ids, v);
+      if (act()) this.intent = key + ids.join();
+    };
+
+    // Badly hurt mechs walk to a repair crate nearby; mechs without a gun, to any they know of.
+    const same = a => b => a.x === b.x && a.y === b.y;
+    for (const c of v.crates) if (!this.crates.some(same(c))) this.crates.push(c);
+    this.crates = this.crates.filter(c => !v.mine.some(m => dist(m, c) < 20)); // picked up
+    for (const [id, crate] of this.healing)
+      if (!v.mine.some(m => m.id === id) || !this.crates.some(same(crate))) this.healing.delete(id);
+    for (const m of v.mine) {
+      if (this.healing.has(m.id) || (m.hp > m.maxHp * 0.35 && !m.disarmed)) continue;
+      const crate = nearest(this.crates, m);
+      if (crate && (m.disarmed || dist(crate, m) < 700)) {
+        this.healing.set(m.id, crate);
+        d.select([m.id], v);
+        d.move(crate.x, crate.y);
+        this.intent = null;
+      }
+    }
+    const lance = v.mine.filter(m => !this.healing.has(m.id)), ids = lance.map(m => m.id);
+    if (!lance.length) return;
+    const center = centroid(lance);
+    const enemies = v.seen.filter(e => e.team === ENEMY);
+    const shooters = enemies.filter(e => e.weapon && e.kind !== 'structure' && dist(e, center) < 480);
+
+    // Fire through the heat limit while fighting; back to holding once any mech shows a hot module.
+    const fighting = shooters.length > 0 || enemies.some(e => e.weapon && e.kind === 'structure' && dist(e, center) < 520);
+    const surge = fighting && !v.mine.some(m => m.hot);
+    if (surge !== v.mine.every(m => m.override)) {
+      d.select(v.mine.map(m => m.id), v);
+      d.heatOverride();
+      this.intent = null;
+    }
+
+    // Scout with the radars off; fight with them on.
+    if (v.mine.some(m => m.silent === fighting)) {
+      d.select(v.mine.map(m => m.id), v);
+      d.silent();
+      this.intent = null;
+    }
+
+    // A barrel with two or more enemies next to it is the best shot on the field.
+    const barrel = v.seen.find(b => b.blast && b.team !== ENEMY && dist(b, center) < 420 &&
+      enemies.filter(e => dist(e, b) < b.blast.radius * 0.8).length >= 2 && v.mine.every(m => dist(m, b) > b.blast.radius));
+    if (barrel) return order(ids, 'barrel' + barrel.id, () => d.attack(barrel));
+
+    // Focus fire: the weakest nearby shooter, nudged toward the closest.
+    if (shooters.length) {
+      const target = shooters.reduce((best, e) => (e.hp + dist(e, center) * 0.4 < best.hp + dist(best, center) * 0.4 ? e : best));
+      return order(ids, 'attack' + target.id, () => d.attack(target));
+    }
+    // Then turrets in the way, then objective targets in sight.
+    const turret = nearest(enemies.filter(e => e.weapon && e.kind === 'structure' && dist(e, center) < 520), center);
+    const goalTarget = nearest(enemies.filter(e => e.primary), center) ?? nearest(enemies.filter(e => e.objective), center);
+    const target = turret ?? goalTarget;
+    if (target) return order(ids, 'attack' + target.id, () => d.attack(target));
+
+    // Otherwise go to an open objective spot, or explore.
+    const spot = v.objectives.find(o => o.type === 'reach' && o.status === 'open')?.at;
+    const goal = spot ?? this.explorer.next(v, center) ?? nearest(enemies, center);
+    if (goal) order(ids, `move${Math.round(goal.x)},${Math.round(goal.y)}`, () => d.move(goal.x, goal.y));
+  },
+});
+
+// A new player: whole lance in one blob, shoots the nearest thing, never visits the lab,
+// and leaves heat override on from the start.
+const rusher = () => ({
+  name: 'rusher',
+  thinkEvery: 1.5,
+  explorer: new Explorer(40),
+  intent: null,
+
+  screen(d, v) {
+    d.press(button(v, 'deploy') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume'));
+    this.intent = null; this.explorer = new Explorer(40);
+  },
+
+  think(d, v) {
+    if (!v.mine.length) return;
+    if (!v.mine.every(m => m.override)) { d.key('q'); d.heatOverride(); }
+    const center = centroid(v.mine);
+    const armed = v.mine.some(m => !m.disarmed); // with no gun left, go and find a repair
+    const target = armed ? nearest(v.seen.filter(e => e.team === ENEMY && dist(e, center) < 420), center) : null;
+    const goal = target ? null : (armed ? null : nearest(v.crates, center)) ?? this.explorer.next(v, center) ?? nearest(v.seen.filter(e => e.team === ENEMY), center);
+    const key = target ? 'attack' + target.id : goal && `move${Math.round(goal.x)},${Math.round(goal.y)}`;
+    if (!key || key === this.intent) return;
+    d.key('q');
+    if (target ? d.attack(target) : d.move(goal.x, goal.y)) this.intent = key;
+  },
+});
+
+// Fuzzer: random input of every kind, fast. Finds crashes and broken states, not wins.
+const monkey = () => ({
+  name: 'monkey',
+  thinkEvery: 0.15,
+  randomFrames: true,
+
+  screen(d, v) {
+    const enabled = v.buttons.filter(b => !b.disabled);
+    const forward = button(v, 'deploy') ?? button(v, 'resume') ?? button(v, 'brief');
+    const pick = d.rng() < 0.55 && forward ? forward : enabled[Math.floor(d.rng() * enabled.length)];
+    if (pick) d.press(pick);
+    if (d.rng() < 0.05) d.key('Escape');
+  },
+
+  think(d, v) {
+    const r = d.rng, w = v.viewW, h = v.viewH;
+    const point = () => ({ x: r() * w, y: r() * h });
+    const anyone = () => { const all = [...v.mine, ...v.seen]; return all[Math.floor(r() * all.length)]; };
+    const actions = [
+      [6, () => d.leftClick(point(), r() < 0.2)],
+      [6, () => d.rightClick(point(), r() < 0.2)],
+      [3, () => d.dragBox(point(), point(), r() < 0.3)],
+      [4, () => { const u = anyone(); if (u) d.attack(u); }],
+      [3, () => { const u = anyone(); if (u) d.move(u.x + (r() - 0.5) * 300, u.y + (r() - 0.5) * 300); }],
+      [4, () => d.key(String(1 + Math.floor(r() * 4)), { shift: r() < 0.3 })],
+      [2, () => d.key('q')],
+      [2, () => d.stop()],
+      [1, () => d.silent()],
+      [1, () => d.countermeasures()],
+      [1, () => d.key(' ')],
+      [2, () => d.key('wasd'[Math.floor(r() * 4)])],
+      [2, () => d.lookAt(r() * 2048, r() * 1536)],
+      [2, () => d.clickCard(Math.floor(r() * 4), r() < 0.3)],
+      [1, () => { d.pause(); if (r() < 0.8) d.pause(); }],
+      [0.5, () => d.setOption('difficulty', ['easy', 'normal', 'hard'][Math.floor(r() * 3)])],
+      [0.5, () => d.setOption('sound', r() < 0.7)],
+      [0.5, () => d.setOption('showRange', r() < 0.5)],
+    ];
+    let roll = r() * actions.reduce((s, [wt]) => s + wt, 0);
+    for (const [wt, act] of actions) if ((roll -= wt) <= 0) { act(); return; }
+  },
+});
+
+// Fits random legal modules from the shop and stores, then fights like the tactician.
+const refitter = () => {
+  const fight = tactician();
+  const bot = {
+    name: 'refitter',
+    thinkEvery: fight.thinkEvery,
+    explorer: fight.explorer,
+    intent: null,
+    shopped: false,
+    tried: new Set(),
+    mech: 0,
+    screen(d, v) {
+      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'shop');
+      if (button(v, 'brief') && !onBrief && !onLab && !onRefit) { this.shopped = false; this.mech = 0; this.tried.clear(); }
+      if (!this.shopped && onBrief) { d.press(button(v, 'lab')); return; }
+      if (!this.shopped && onLab) {
+        const type = ['hare', 'bulwark', 'lancer', 'mortar'][this.mech];
+        const open = type && v.buttons.find(b => b.action === 'refit' && b.mech === type);
+        if (open) { d.press(open); return; }
+        this.shopped = true;
+      }
+      if (!this.shopped && onRefit) {
+        const shops = v.buttons.filter(b => b.action === 'shop' && !b.disabled && !this.tried.has('shop' + b.item));
+        if (shops.length && d.rng() < 0.45) {
+          const pick = shops[Math.floor(d.rng() * shops.length)];
+          this.tried.add('shop' + pick.item); d.press(pick); return;
+        }
+        const fits = v.buttons.filter(b => b.action === 'fit' && !this.tried.has('fit' + b.mech + b.mount + b.uid));
+        if (fits.length && d.rng() < 0.8) {
+          const pick = fits[Math.floor(d.rng() * fits.length)];
+          this.tried.add('fit' + pick.mech + pick.mount + pick.uid); d.press(pick); return;
+        }
+        const mounts = v.buttons.filter(b => b.action === 'pick-mount' && !this.tried.has('mount' + b.mech + b.mount));
+        if (mounts.length) {
+          const pick = mounts[Math.floor(d.rng() * mounts.length)];
+          this.tried.add('mount' + pick.mech + pick.mount); d.press(pick); return;
+        }
+        d.press(button(v, 'lab'));
+        this.mech++;
+        return;
+      }
+      fight.screen(d, v);
+    },
+    think(d, v) { fight.think(d, v); },
+  };
+  return bot;
+};
+
+const PERSONAS = { tactician, rusher, monkey, refitter };
+module.exports = { PERSONAS, LAB_PLAN, Explorer, dist, centroid };

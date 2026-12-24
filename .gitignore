@@ -1,1 +1,4 @@
 .DS_Store
+node_modules/
+playtest/out/
+.cursor/hooks/state/
