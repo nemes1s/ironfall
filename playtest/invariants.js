@@ -19,6 +19,10 @@ const SNAPSHOT = `JSON.stringify((() => {
     if (u.hp > s.maxHp + 1e-6) bad.push(['hp-overflow', name(u) + ' hp ' + u.hp.toFixed(1) + ' > max ' + s.maxHp]);
     for (const [id, a] of [['', u.armor], ...Object.entries(u.body?.parts ?? {}).map(([id, p]) => [' ' + id, p.armor])])
       if (a && Object.values(a).some(v => !(v >= 0))) bad.push(['armor', name(u) + id + ' armor ' + Object.values(a).map(v => v.toFixed(1))]);
+    if (u.body && u.team === 0) {
+      const fit = Object.fromEntries(Object.entries(u.body.defs || {}).map(([id, d]) => [id, d.item]));
+      if (!legalFit(u.type, fit)) bad.push(['illegal-fit', name(u) + ' ' + JSON.stringify(fit)]);
+    }
     if (u.body) {
       for (const [kind, nodes] of [['part', u.body.parts], ['module', u.body.modules]])
         for (const [id, n] of Object.entries(nodes)) {
@@ -70,6 +74,8 @@ const SNAPSHOT = `JSON.stringify((() => {
     }
   }
   for (const what of globalThis.__badFire?.splice(0) ?? []) bad.push(['fired-module', what]);
+  for (const what of globalThis.__badSalvage?.splice(0) ?? []) bad.push(['salvage', what]);
+  for (const s of campaign.stores || []) if (!(s.condition > 0) || !ITEMS[s.item]) bad.push(['salvage', 'store ' + s.item + ' at ' + s.condition]);
   for (const what of globalThis.__badArmor?.splice(0) ?? []) bad.push(['armor', what]);
   for (const what of globalThis.__badSteer?.splice(0) ?? []) bad.push(['missile', what]);
   for (const what of globalThis.__badIntercept?.splice(0) ?? []) bad.push(['point-defense', what]);
@@ -89,7 +95,7 @@ const SNAPSHOT = `JSON.stringify((() => {
   if (missiles.length > 200) bad.push(['leak', 'missiles ' + missiles.length]);
   if (!(campaign.credits >= 0)) bad.push(['economy', 'credits ' + campaign.credits]);
   for (const t of ROSTER) {
-    if (powerUsed(t) > POWER_SUPPLY[t]) bad.push(['economy', t + ' power ' + powerUsed(t) + ' > ' + POWER_SUPPLY[t]]);
+    if (powerUsed(t) > powerSupply(t)) bad.push(['economy', t + ' power ' + powerUsed(t) + ' > ' + powerSupply(t)]);
     for (const k in UPGRADES) { const l = levelOf(t, k); if (!(Number.isInteger(l) && l >= 0 && l <= MAX_UPGRADE_LEVEL)) bad.push(['economy', t + ' ' + k + ' level ' + l]); }
   }
   if (!(soundsPlaying >= 0 && soundsPlaying <= MAX_SOUNDS)) bad.push(['sound', 'soundsPlaying ' + soundsPlaying]);
@@ -160,9 +166,42 @@ class Watcher {
     });`);
     // Only a weapon module that is alive, on an intact part, not overheated, with a working
     // reactor may fire. Checked from raw state, not the game's own isWorking().
+    // Salvage only on a win, and never a module shot to zero. Counted from wrecks, not recoverWreck.
+    game.run(`globalThis.__badSalvage = []; {
+      const tally = u => {
+        const rec = [], lost = [];
+        if (u.body) {
+          for (const [id, m] of Object.entries(u.body.modules)) {
+            const item = moduleOf(u, id)?.item; if (!item) continue;
+            (m.hp <= 0 ? lost : rec).push(item);
+          }
+        } else for (const item of statsOf(u).salvage ?? []) rec.push(item);
+        return { rec, lost };
+      };
+      globalThis.__salvageWatch = { start: (campaign.stores || []).length, rec: [], lost: [] };
+      on('missionStart', () => { __salvageWatch = { start: (campaign.stores || []).length, rec: [], lost: [] }; });
+      on('destroy', ({ unit }) => {
+        if (unit.team !== ENEMY) return;
+        const got = tally(unit);
+        __salvageWatch.rec.push(...got.rec); __salvageWatch.lost.push(...got.lost);
+      });
+      on('missionEnd', ({ won }) => {
+        const stores = campaign.stores || [], rec = (lastSalvage.recovered || []).map(s => s.item).sort(), exp = __salvageWatch.rec.slice().sort();
+        if (!won) {
+          if (stores.length !== __salvageWatch.start) __badSalvage.push('lost mission changed stores');
+          if ((lastSalvage.recovered || []).length) __badSalvage.push('lost mission recovered modules');
+          return;
+        }
+        if (JSON.stringify(rec) !== JSON.stringify(exp)) __badSalvage.push('recovered [' + rec + '] expected [' + exp + ']');
+        for (const s of lastSalvage.recovered || []) if (!(s.condition > 0)) __badSalvage.push(s.item + ' recovered at ' + s.condition);
+        if (stores.length < __salvageWatch.start + (lastSalvage.recovered || []).length)
+          __badSalvage.push('stores ' + stores.length + ' after recovering ' + (lastSalvage.recovered || []).length);
+        for (const s of stores) if (!(s.condition > 0)) __badSalvage.push('store ' + s.item + ' at ' + s.condition);
+      });
+    }`);
     game.run(`globalThis.__badFire = []; for (const name of ['fire', 'launch']) on(name, ({ unit, module }) => {
       if (!unit.body) return;
-      const m = unit.body.modules[module], r = unit.body.modules.reactor, def = BODIES[unit.type].modules[module];
+      const m = unit.body.modules[module], r = unit.body.modules.reactor, def = moduleOf(unit, module);
       const why = !m ? 'no weapon module' : m.hp <= 0 ? 'destroyed' : unit.body.parts[def.part].state !== 'ok' ? 'on a ' + unit.body.parts[def.part].state + ' ' + def.part
         : m.hot ? 'overheated' : m.jammed > 0 ? 'jammed' : r.hp <= 0 || r.hot ? 'reactor down' : '';
       if (why) __badFire.push(unit.type + '#' + unit.id + ' fired ' + module + ': ' + why);
@@ -224,7 +263,7 @@ class Watcher {
 // Bugs fail the run. UX findings (clicks that didn't do what a player meant) and
 // balance findings are warnings unless --strict.
 const BUG_KINDS = new Set(['crash', 'nan', 'hp-overflow', 'body', 'debris', 'fired-module', 'shot-accounting', 'armor', 'damage-conservation', 'perception', 'missile', 'drone', 'point-defense', 'bounds', 'unwalkable', 'selection', 'economy', 'sound', 'leak',
-  'objective', 'phase', 'overlay', 'pause', 'stuck', 'stuck-enemy', 'order-dropped', 'softlock', 'listener-error', 'nondeterminism']);
+  'objective', 'phase', 'overlay', 'pause', 'stuck', 'stuck-enemy', 'order-dropped', 'softlock', 'listener-error', 'nondeterminism', 'illegal-fit', 'salvage']);
 const UX_KINDS = new Set(['misclick', 'hud-blocked']);
 const severityOf = kind => BUG_KINDS.has(kind) ? 'bug' : UX_KINDS.has(kind) ? 'ux' : 'balance';
 

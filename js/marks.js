@@ -36,7 +36,7 @@ function drawGrid(c, step, color, width) {
 
 // A ring with four ticks under a selected unit. Expects the ground transform.
 function drawSelectionRing(x, y, r) {
-  ctx.strokeStyle = SELECT_COLOR;
+  ctx.strokeStyle = PALETTE.key;
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * PI); ctx.stroke();
   ctx.lineWidth = 3.5;
@@ -75,14 +75,14 @@ function drawUnitMarks(visibleUnits) {
   for (const u of visibleUnits) {
     const stats = statsOf(u), share = u.hp / stats.maxHp, [sx, sy] = toScreen(u.x, u.y), top = sy - unitTop(u);
     if (u.team === PLAYER) {
-      const color = share < DOLL.criticalAt ? PALETTE.alert : share < DOLL.wornAt ? PALETTE.signal : PALETTE.teal;
+      const color = share < DOLL.criticalAt ? PALETTE.alert : share < DOLL.wornAt ? PALETTE.signal : PALETTE.key;
       if (selected.has(u.id)) {
         const x = sx + 24 * px, y = top - 14 * px;
-        lines(SELECT_COLOR, [[sx + 6 * px, top + 4 * px], [x, y], [x + 58 * px, y]]);
+        lines(PALETTE.key, [[sx + 6 * px, top + 4 * px], [x, y], [x + 58 * px, y]]);
         text(`${u.slot + 1}  ${UNIT_TYPES[u.type].name.toUpperCase()}`, x + 2 * px, y - 4 * px, PALETTE.bone);
         bar(x + 2 * px, y + 4 * px, 54 * px, share, color);
       } else {
-        text(String(u.slot + 1), sx - 3 * px, top - 10 * px, PALETTE.teal);
+        text(String(u.slot + 1), sx - 3 * px, top - 10 * px, PALETTE.key);
         if (share < 1) bar(sx - 14 * px, top - 6 * px, 28 * px, share, color);
       }
       continue;

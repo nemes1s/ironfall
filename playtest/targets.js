@@ -7,6 +7,10 @@ module.exports = {
     tactician: { easy: [0.9, 1], normal: [0.6, 0.95], hard: [0.3, 0.85] },
     rusher: { easy: [0.6, 1], normal: [0.1, 0.7], hard: [0, 0.5] },
   },
+  // Whole campaign from a fresh save, damage and salvage carried. Harder than isolated missions.
+  campaignWin: {
+    tactician: { easy: [0.9, 1], normal: [0.5, 1], hard: [0, 0.85] },
+  },
   skillGap: 0.2,           // on normal, tactician win rate − rusher win rate ≥ this
   difficultyStep: 0.05,    // tactician: easy ≥ normal + step ≥ hard + 2·step
   // Per mission, tactician on normal, won runs:

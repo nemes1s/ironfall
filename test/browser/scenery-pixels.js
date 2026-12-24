@@ -2,9 +2,11 @@
 // (paste into the console, or CDP Runtime.evaluate). Renders the real view with the fog
 // lifted and checks, on the canvas itself:
 // - rock: the inside of a massif is textured and shaded, not flat tile tops;
-// - trees: wasteland plants, not bright green crowns.
+// - trees: wasteland plants, not bright green crowns;
+// - felling: a walker knocks a pine over, and it falls over about a second.
 // Everything happens in one task, so the game loop cannot redraw in between.
 (() => {
+  const facts = {};
   const saved = { explored: explored.slice(), visible: visible.slice(), camera: { ...camera }, fog: fogCtx.getImageData(0, 0, MAP_W, MAP_H) };
   explored.fill(1); visible.fill(1); fogCtx.clearRect(0, 0, MAP_W, MAP_H);
 
@@ -55,6 +57,26 @@
   }
   const greenShare = pixels ? green / pixels : 1;
 
+  // A walker knocks a tree down: over the next second the crown swings from above the trunk to beside it.
+  setTune('post.enabled', false);
+  const pine = trees.find(t => TREE_SPRITES[t.sprite].kind === 'pine' && count(Math.floor(t.x / TILE), Math.floor(t.y / TILE), 1, TERRAIN.SCRUB) === 9) ?? trees.find(t => TREE_SPRITES[t.sprite].kind === 'pine');
+  const crown = () => { // share of dark plant pixels in the band above the trunk vs the band to its right
+    const [sx, sy] = toScreen(pine.x, pine.y), k = camera.zoom * pixelRatio, h = TREE_SPRITES[pine.sprite].h * pine.size * k;
+    const at = (dx, dy) => ctx.getImageData(Math.round((sx - camera.x) * k + dx * h), Math.round((sy - camera.y) * k + dy * h), Math.round(h * 0.6), Math.round(h * 0.6)).data;
+    const dark = d => { let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 150) n++; return n; };
+    return { up: dark(at(-0.3, -1.0)), side: dark(at(pine.dir > 0 ? 0.55 : -1.15, -0.45)) };
+  };
+  camera.zoom = 2;
+  const [px, py] = toScreen(pine.x, pine.y), [vw, vh] = viewSpan();
+  camera.x = px - vw / 2; camera.y = py - vh / 2 + 20;
+  particles = [];
+  render();
+  const stood = crown();
+  const walker = spawnUnit('bulwark', PLAYER, [pine.x - 6, pine.y + 6]);
+  const falls = [];
+  for (let f = 0; f < 60; f++) { update(1 / 60); if (f % 15 === 14) { walker.x = -500; walker.y = -500; render(); walker.x = pine.x - 6; walker.y = pine.y + 6; falls.push(crown()); } }
+  facts.tree = { stood, falls, fall: pine.fall };
+
   explored.set(saved.explored); visible.set(saved.visible); Object.assign(camera, saved.camera); fogCtx.putImageData(saved.fog, 0, 0);
   render();
 
@@ -63,6 +85,10 @@
   if (!(rockDetail >= 4)) fails.push(`rock tops are flat: luminance spread ${rockDetail.toFixed(1)} < 4`);
   if (!pixels) fails.push('no scrub stand in view');
   else if (!(greenShare <= 0.08)) fails.push(`trees read bright green: ${(greenShare * 100).toFixed(0)}% of stand pixels > 8%`);
+  if (!(stood.up > stood.side)) fails.push('the test pine had no crown above its trunk to start');
+  if (!(pine.fall === 1)) fails.push('the walker did not knock the pine down');
+  else if (!(falls.at(-1).side > stood.side + 100 && falls.at(-1).up < stood.up * 0.6)) fails.push(`knocked pine did not fall over: ${JSON.stringify(facts.tree)}`);
+  else if (!(falls[0].up > falls.at(-1).up)) fails.push('the pine was down within a quarter second');
   const stats = `rockDetail=${rockDetail.toFixed(1)} patches=${stds.length} green=${(greenShare * 100).toFixed(1)}%`;
   return fails.length ? `SCENERY_PIXELS_FAIL ${stats}: ${fails.join('; ')}` : `SCENERY_PIXELS_OK ${stats}`;
 })()

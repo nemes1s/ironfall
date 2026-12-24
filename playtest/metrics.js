@@ -9,7 +9,7 @@ const INSTALL = `{
   on('missionStart', ({ mission }) => __metrics.at(-1)?.won === null && __metrics.pop());
   on('missionStart', ({ mission }) => __metrics.push({
     mission: mission.name, difficulty: option('difficulty'), dealt: {}, taken: {}, enemyDealt: {}, kills: {}, losses: [],
-    shots: {}, blastToPlayer: 0, objectives: {}, won: null, time: 0, mechsLeft: 0, credits: 0, salvage: 0, hits: {}, friendly: 0, missiles: {} }));
+    shots: {}, blastToPlayer: 0, objectives: {}, won: null, time: 0, mechsLeft: 0, credits: 0, bounty: 0, hits: {}, friendly: 0, missiles: {} }));
   on('fire', ({ unit }) => { if (unit.team === PLAYER) add(cur().shots, unit.type, 1); });
   // Player rounds aimed at near (< half range) or far (> 3/4 range) targets: [hit the target, fired].
   on('impact', ({ shot, unit }) => {
@@ -27,7 +27,7 @@ const INSTALL = `{
     for (const m of missiles) {
       if (m.sourceId !== unit.id || m.born !== missionTime || !SEEKERS[m.guidance] || fired.has(m)) continue;
       const ready = modulesWith(target, 'cm').some(id => isWorking(target, id) && target.body.modules[id].ammo > 0
-        && COUNTERS[m.guidance].includes(BODIES[target.type].modules[id].kind));
+        && COUNTERS[m.guidance].includes(moduleOf(target, id).kind));
       const key = ready ? 'countered' : 'bare', tallies = [key, m.guidance + ' ' + key].map(k => cur().missiles[k] ??= [0, 0]);
       for (const t of tallies) t[1]++;
       fired.set(m, tallies);
@@ -50,7 +50,7 @@ const INSTALL = `{
   on('objective', ({ objective }) => { cur().objectives[objective.text] = objective.status; });
   on('missionEnd', ({ won }) => {
     const m = cur();
-    Object.assign(m, { won, time: missionTime, mechsLeft: playerUnits().length, salvage });
+    Object.assign(m, { won, time: missionTime, mechsLeft: playerUnits().length, bounty });
     for (const o of objectives) m.objectives[o.text] = o.status;
   });
 }`;

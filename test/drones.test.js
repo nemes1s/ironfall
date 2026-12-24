@@ -18,7 +18,7 @@ const setup = () => {
       updateDrones(1 / 30); updateDefenses(1 / 30); updateMissiles(1 / 30); each?.(); } };
     globalThis.wall = tx => { for (let ty = 0; ty < MAP_H; ty++) terrain[tileIndex(tx, ty)] = TERRAIN.ROCK; };
     globalThis.hpLost = u => Object.values(u.body.parts).concat(Object.values(u.body.modules)).reduce((s, n) => s + n.max - n.hp, 0);
-    delete BODIES.hare.modules.bay; delete BODIES.bulwark.modules.pd;`);
+    delete BODIES.hare.modules.bay; delete BODIES.bulwark.modules.pd; delete BODIES.brute.modules.pd;`);
   return g;
 };
 const json = (g, code) => JSON.parse(g.run(`JSON.stringify((() => { ${code} })())`));

@@ -2,6 +2,7 @@
 // A job id is its own repro:  <mode>-<persona>-<difficulty>[-m<mission>]-s<seed>
 //   mission-tactician-normal-m2-s1   one mission, as a returning player with expected credits
 //   campaign-tactician-hard-s3       the whole campaign from a fresh save, lab included
+//   campaign-refitter-normal-s1      the same chain, fitting random legal loadouts between missions
 //   fuzz-monkey-normal-m1-s2         random input for FUZZ_SECONDS
 const { loadGame } = require('../test/harness');
 const { Driver } = require('./driver');

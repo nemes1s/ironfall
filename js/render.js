@@ -9,9 +9,7 @@ const objectivePanel = document.getElementById('objective');
 const overlay = document.getElementById('overlay');
 const dialog = document.getElementById('dialog');
 
-const SELECT_COLOR = PALETTE.teal;
-const TEAM_DOT = [PALETTE.teal, PALETTE.alert, PALETTE.signal]; // minimap and unit mark colour per team
-const MARKER_COLOR = PALETTE.signal;
+const TEAM_DOT = [PALETTE.key, PALETTE.alert, PALETTE.signal]; // minimap and unit mark colour per team
 const reachSpots = () => objectives.filter(o => o.type === 'reach' && o.status === 'open')
   .map(o => ({ x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE }));
 const ROCK_HEIGHT = 26;
@@ -35,10 +33,10 @@ function drawGroundLayer() {
   applyGroundTransform(ctx);
   ctx.drawImage(groundCanvas, 0, 0);
   drawWaterGlints();
-  drawGrid(ctx, 5, 'rgba(200, 235, 235, 0.13)', 1);
+  drawGrid(ctx, 5, 'rgba(196, 212, 255, 0.13)', 1);
   for (const u of units) if (selected.has(u.id)) drawSelectionRing(u.x, u.y, statsOf(u).size * 1.3);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = MARKER_COLOR; // objective markers pulse on the ground
+  ctx.strokeStyle = PALETTE.signal; // objective markers pulse on the ground
   for (const spot of reachSpots()) {
     ctx.globalAlpha = 0.5 + Math.sin(missionTime * 4) * 0.3;
     ctx.beginPath(); ctx.arc(spot.x, spot.y, TILE * 1.5, 0, 7); ctx.stroke();
@@ -58,13 +56,13 @@ function drawGroundLayer() {
 // Dashed circle at each selected mech's weapon range. Expects the ground transform.
 function drawRangeRings() {
   ctx.save();
-  ctx.setLineDash([12, 10]);
+  ctx.setLineDash([3, 9]); // dotted and quiet, so it isn't read as a targeting line
   ctx.lineWidth = 1.6;
-  ctx.globalAlpha = 0.75;
-  ctx.strokeStyle = PALETTE.teal;
+  ctx.globalAlpha = 0.6;
+  ctx.strokeStyle = PALETTE.key;
   for (const u of playerUnits()) {
     if (!selected.has(u.id)) continue;
-    ctx.beginPath(); ctx.arc(u.x, u.y, statsOf(u).range, 0, 2 * PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(u.x, u.y, mixedGuns(u) ? maxGunRange(u) : statsOf(u).range, 0, 2 * PI); ctx.stroke();
   }
   ctx.restore();
 }
@@ -107,18 +105,31 @@ function drawShots() {
       ctx.fillStyle = '#0005';
       ctx.beginPath(); ctx.ellipse(x, y, 3, 1.5, 0, 0, 7); ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = '#ffb35c88'; ctx.beginPath(); ctx.arc(x, y - z, 6, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff1b0'; ctx.beginPath(); ctx.arc(x, y - z, 3, 0, 7); ctx.fill();
-    } else { // tracer streak with a hot tip
+      stamp(sprite('glow', '#ff9a3c'), x, y - z, 9 * tune('fx.glow'));
+      stamp(sprite('glow', '#fff4c0'), x, y - z, 3.5);
+    } else { // tracer: a streak that thins and dims toward its tail
       const big = s.weapon === 'cannon';
-      const dx = s.targetX - s.x, dy = s.targetY - s.y, d = Math.hypot(dx, dy) || 1, len = big ? 18 : 12;
-      const [tx, ty] = toScreen(s.x - dx / d * len, s.y - dy / d * len);
+      const dx = s.targetX - s.x, dy = s.targetY - s.y, d = Math.hypot(dx, dy) || 1, len = big ? 22 : 16;
+      const along = k => toScreen(s.x - dx / d * len * k, s.y - dy / d * len * k, z);
+      const color = s.team === PLAYER ? '#ffc65a' : '#ff7a4a', width = big ? 2.8 : 1.6;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = s.team === PLAYER ? '#ffd36a' : '#ff8a5c';
-      ctx.lineWidth = big ? 3.2 : 1.8;
-      ctx.beginPath(); ctx.moveTo(tx, ty - z); ctx.lineTo(x, y - z); ctx.stroke();
-      ctx.fillStyle = '#fff8dc';
-      ctx.beginPath(); ctx.arc(x, y - z, big ? 2 : 1.2, 0, 7); ctx.fill();
+      ctx.strokeStyle = color;
+      const flown = Math.hypot(s.x - s.muzzle[0], s.y - s.muzzle[1]);
+      for (let round = 0; round < (big ? 1 : 3); round++) { // a machine gun's burst follows its first tracer
+        const back = round * 26;
+        if (back > flown) break;
+        const at = k => (back ? along(k + back / len) : along(k));
+        for (const [from, to, share, alpha] of [[1, 0.55, 0.5, 0.3], [0.55, 0.2, 0.8, 0.65], [0.25, 0, 1, 1]]) {
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = width * share;
+          ctx.beginPath(); ctx.moveTo(...at(from)); ctx.lineTo(...at(to)); ctx.stroke();
+        }
+        const [hx, hy] = at(0);
+        ctx.globalAlpha = Math.min(1, 0.7 * tune('fx.glow'));
+        stamp(sprite('glow', color), hx, hy, big ? 7 : 4.5);
+        ctx.globalAlpha = 1;
+        stamp(sprite('glow', '#fffaf0'), hx, hy, big ? 2.6 : 1.7);
+      }
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -148,21 +159,50 @@ function drawClouds() {
     const def = COUNTERMEASURES[c.kind], fade = clamp((def.life - c.age) / (def.life * 0.3), 0, 1);
     const [x, y] = toScreen(c.x, c.y, c.z), seed = i => Math.abs(Math.sin(c.id * 12.9898 + i * 78.233) * 43758.5453) % 1;
     ctx.globalAlpha = fade;
-    if (c.kind === 'flare') {
-      ctx.fillStyle = '#ffb02e66'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 2 * PI); ctx.fill();
-      ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 2 * PI); ctx.fill();
-    } else if (c.kind === 'chaff') {
-      ctx.fillStyle = '#e8f4ff';
-      for (let i = 0; i < 16; i++) ctx.fillRect(x + (seed(i) - 0.5) * def.radius * 2, y + (seed(i + 16) - 0.5) * def.radius, 2, 1);
+    if (c.kind === 'flare') { // magnesium: a hard white point in a flickering orange bloom, lofted then falling
+      const flicker = 0.75 + 0.25 * Math.sin(c.age * 47 + c.id) * Math.sin(c.age * 19);
+      const [fx, fy] = toScreen(c.x, c.y, flareHeight(c));
+      const [gx, gy] = toScreen(c.x, c.y);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fade * 0.3 * flicker * tune('fx.glow');
+      stamp(sprite('glow', '#ff8a2a'), gx, gy, 46, 23); // light on the ground under it
+      ctx.globalAlpha = fade;
+      stamp(sprite('glow', '#ff9a22'), fx, fy, 14 * flicker * tune('fx.glow'));
+      stamp(sprite('glow', '#ffe9a0'), fx, fy, 6 * flicker);
+      ctx.fillStyle = '#fffbe8';
+      for (let i = 0; i < 4; i++) { // the ragged core
+        const a = c.age * 23 + i * 1.7;
+        ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 1.4, fy + Math.sin(a * 1.3) * 1.4, 1.3 * flicker, 0, 2 * PI); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (c.kind === 'chaff') { // foil strips burst outward, then spin and sink, glinting in turn
+      const spread = 0.2 + 0.8 * (1 - (1 - Math.min(1, c.age / 0.9)) ** 3), lift = Math.max(0, 34 * Math.min(1, c.age * 3) - 11 * c.age);
+      const thinning = 1 - c.age / def.life;
+      for (let i = 0; i < 80; i++) {
+        const a = seed(i) * 2 * PI, d = Math.sqrt(seed(i + 90)) * def.radius * 1.15 * (0.1 + 0.9 * spread);
+        const glint = Math.abs(Math.sin(c.age * (5 + seed(i + 180) * 9) + i * 2.1));
+        const px = x + Math.cos(a) * d + Math.sin(c.age * 3 + i) * 3, py = y + Math.sin(a) * d / 2 - lift * seed(i + 270) + c.age * 3 * seed(i + 8);
+        const turn = seed(i + 360) * PI + c.age * (seed(i + 450) - 0.5) * 9, long = (0.25 + 1.4 * seed(i + 540)) * (0.5 + 0.5 * glint);
+        ctx.globalAlpha = fade * thinning * Math.max(0.1 + 0.9 * glint ** 5, 1 - c.age * 2.5); // a bright bloom first
+        ctx.strokeStyle = ['#ffffff', '#d5e6f5', '#b4c2cf'][i % 3];
+        ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(px - Math.cos(turn) * long, py - Math.sin(turn) * long); ctx.lineTo(px + Math.cos(turn) * long, py + Math.sin(turn) * long); ctx.stroke();
+      }
     } else {
-      ctx.globalAlpha = fade * 0.85;
-      for (let i = 0; i < 16; i++) {
-        const a = seed(i) * 2 * PI, r = Math.sqrt(seed(i + 16)) * def.radius * 0.8;
-        const [px, py] = toScreen(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 8 + seed(i + 32) * 24);
-        const size = 17 + seed(i + 48) * 12, puff = ctx.createRadialGradient(px, py, size * 0.2, px, py, size);
-        puff.addColorStop(0, '#b4b9b5e6'); puff.addColorStop(1, '#9aa09c00');
-        ctx.fillStyle = puff;
-        ctx.beginPath(); ctx.arc(px, py, size, 0, 2 * PI); ctx.fill();
+      const born = 0.45 + 0.55 * (1 - (1 - Math.min(1, c.age / 1.4)) ** 2); // there at once, as the rules say, then billows
+      const thin = fade * Math.min(1, tune('fx.smoke'));
+      ctx.globalAlpha = 0.4 * thin * born;
+      stamp(sprite('glow', '#171512'), x, y + 4, def.radius * 1.5 * born, def.radius * 0.7 * born); // its shadow
+      for (let i = 0; i < 40; i++) {
+        const source = i % 5, out = def.radius * 0.62 * born, spot = source * 1.2566 + c.id; // five canisters around the middle
+        const turn = (seed(i + 64) - 0.5) * 0.7, a = seed(i) * 2 * PI + c.age * turn;
+        const r = Math.sqrt(seed(i + 16)) * def.radius * 0.45 * born * (1 + Math.min(4, c.age) * 0.08);
+        const breathe = 1 + 0.14 * Math.sin(c.age * (0.9 + seed(i + 80)) + i);
+        const [px, py] = toScreen(c.x + Math.cos(spot) * out + Math.cos(a) * r, c.y + Math.sin(spot) * out + Math.sin(a) * r,
+          3 + seed(i + 32) * 17 * born + c.age * 1.5 * seed(i + 96));
+        ctx.globalAlpha = thin * (0.3 + 0.24 * seed(i + 112));
+        const puff = (12 + seed(i + 48) * 13) * 1.2 * born * breathe;
+        stamp(sprite(i % PUFF_SHAPES, ['#a2a6a2', '#b8bbb4', '#8d918e'][i % 3]), px, py, puff * 1.2, puff * 0.82);
       }
     }
   }
@@ -176,7 +216,7 @@ function drawDrones() {
     const [x, y] = toScreen(d.x, d.y, d.z), [sx, sy] = toScreen(d.x, d.y);
     ctx.fillStyle = '#00000050';
     ctx.beginPath(); ctx.ellipse(sx, sy, 6, 3, 0, 0, 2 * PI); ctx.fill();
-    ctx.strokeStyle = d.team === PLAYER ? '#74e0c0' : '#ff8a5c';
+    ctx.strokeStyle = d.team === PLAYER ? PALETTE.key : '#ff8a5c';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x - 6, y - 3); ctx.lineTo(x + 6, y + 3); ctx.moveTo(x - 6, y + 3); ctx.lineTo(x + 6, y - 3); ctx.stroke();
     for (const [dx, dy] of [[-6, -3], [6, 3], [-6, 3], [6, -3]]) { ctx.beginPath(); ctx.ellipse(x + dx, y + dy, 3.5, 1.6, 0, 0, 2 * PI); ctx.stroke(); }
@@ -189,16 +229,24 @@ function drawDrones() {
 function drawMissiles() {
   for (const m of missiles) {
     if (m.wait > 0) continue;
-    const [x, y] = toScreen(m.x, m.y, m.z), [gx, gy] = toScreen(m.x, m.y);
-    const behind = k => toScreen(m.x - m.vx * k, m.y - m.vy * k, m.z - m.vz * k);
+    const [lx, ly] = laneOf(m, missionTime), mx = m.x + lx, my = m.y + ly;
+    const [x, y] = toScreen(mx, my, m.z), [gx, gy] = toScreen(mx, my);
+    const behind = k => toScreen(mx - m.vx * k, my - m.vy * k, m.z - m.vz * k);
     const [bx, by] = behind(0.035), [fx, fy] = behind(0.045); // tail; motor glow just aft of it
     ctx.fillStyle = '#0005';
     ctx.beginPath(); ctx.ellipse(gx, gy, 3, 1.5, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = m.team === PLAYER ? '#e9e4d2' : '#ff8a5c';
     ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(x, y); ctx.stroke();
-    ctx.fillStyle = '#ff8c2b'; // solid: added light would wash out to white on pale ground
-    ctx.beginPath(); ctx.arc(fx, fy, 2.6, 0, 7); ctx.fill();
+    const flicker = 0.8 + 0.2 * Math.sin(missionTime * 80 + m.x);
+    // the flame: flush with the tail, white-hot at the nozzle, cooling and narrowing aft
+    for (const [color, back, size] of [['#e0521a', 0.07, 2], ['#e0521a', 0.058, 2.8], ['#ff8c2b', 0.047, 4.2]]) {
+      const [px, py] = behind(0.035 + (back - 0.035) * flicker);
+      stamp(sprite('glow', color), px, py, size * flicker * Math.min(1.4, tune('fx.glow')));
+    }
+    ctx.fillStyle = '#ff8c2b';
+    ctx.beginPath(); ctx.arc(fx, fy, 1.8 * flicker, 0, 7); ctx.fill();
+    stamp(sprite('glow', '#fff1b0'), ...behind(0.037), 2.4);
   }
 }
 
@@ -208,7 +256,7 @@ function drawObjectiveBeacons() {
   for (const spot of reachSpots()) {
     const [x, y] = toScreen(spot.x, spot.y);
     ctx.globalAlpha = 0.35 + Math.sin(missionTime * 4) * 0.15;
-    ctx.fillStyle = MARKER_COLOR;
+    ctx.fillStyle = PALETTE.signal;
     ctx.fillRect(x - 3, y - 90, 6, 90);
     ctx.beginPath(); ctx.arc(x, y - 90, 6, 0, 7); ctx.fill();
   }
@@ -218,40 +266,21 @@ function drawObjectiveBeacons() {
 
 function drawBeams() {
   ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
   for (const b of beams) {
     const from = toScreen(...b.from), to = toScreen(...b.to), fade = b.life / 0.25;
-    ctx.globalAlpha = fade;
-    for (const [width, color] of [[9, b.color + '40'], [4, b.color], [1.5, '#ffffff']]) { // glow, beam, white core
+    const flicker = 0.88 + 0.12 * Math.sin(b.life * 190), glow = tune('fx.glow');
+    // halo, sheath, beam, white-hot core
+    for (const [width, color, alpha] of [[5.5, b.color, 0.12 * glow], [2.4, b.color, 0.45], [1.1, b.color, 1], [0.45, '#ffffff', 1]]) {
+      ctx.globalAlpha = Math.min(1, alpha * fade);
       ctx.strokeStyle = color;
-      ctx.lineWidth = width * (0.6 + fade * 0.4);
+      ctx.lineWidth = width * (0.45 + fade * 0.55) * flicker;
       ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke();
     }
-    ctx.fillStyle = b.color;
-    ctx.beginPath(); ctx.arc(to[0], to[1], 6 * fade, 0, 7); ctx.fill();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
-}
-
-function drawParticles() {
-  for (const p of particles) {
-    const [x, y] = toScreen(p.x, p.y, p.z), fade = Math.max(0, p.life / p.maxLife), r = Math.max(0.1, p.radius);
-    ctx.globalCompositeOperation = p.additive ? 'lighter' : 'source-over';
-    ctx.globalAlpha = p.smoke ? fade * 0.5 : fade;
-    ctx.fillStyle = p.color;
-    if (p.flash === 'forward') { // cone pointing along the barrel, in screen space
-      let dx = (Math.cos(p.angle) - Math.sin(p.angle)) * ISO, dy = (Math.cos(p.angle) + Math.sin(p.angle)) * ISO / 2;
-      const n = Math.hypot(dx, dy) || 1;
-      dx /= n; dy /= n;
-      ctx.beginPath();
-      ctx.moveTo(x - dy * r * 0.55, y + dx * r * 0.55);
-      ctx.lineTo(x + dx * r * 2.8, y + dy * r * 2.8);
-      ctx.lineTo(x + dy * r * 0.55, y - dx * r * 0.55);
-      ctx.fill();
-    } else if (p.flash === 'up') {
-      ctx.beginPath(); ctx.moveTo(x - r * 0.5, y); ctx.lineTo(x, y - r * 3.2); ctx.lineTo(x + r * 0.5, y); ctx.fill();
-    }
-    ctx.beginPath(); ctx.arc(x, y, p.flash ? r * 0.7 : r, 0, 7); ctx.fill();
+    ctx.globalAlpha = Math.min(1, fade * glow);
+    stamp(sprite('glow', b.color), ...from, 7 * fade);
+    stamp(sprite('glow', b.color), ...to, 13 * fade * flicker);
+    stamp(sprite('glow', '#ffffff'), ...to, 2.8 * fade);
   }
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
@@ -276,13 +305,13 @@ function drawContacts() {
 function drawSelectionBox() {
   const armed = longPressArmed();
   if (armed) { // the finger has held long enough: dragging now draws a box
-    ctx.strokeStyle = SELECT_COLOR;
+    ctx.strokeStyle = PALETTE.key;
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(armed.x, armed.y, 34, 0, 7); ctx.stroke();
   }
   if (!drag || Math.hypot(drag.x - drag.startX, drag.y - drag.startY) <= DRAG_THRESHOLD) return;
   const rect = [drag.startX, drag.startY, drag.x - drag.startX, drag.y - drag.startY];
-  ctx.strokeStyle = SELECT_COLOR;
+  ctx.strokeStyle = PALETTE.key;
   ctx.fillStyle = PALETTE.bone + '18';
   ctx.lineWidth = 1;
   ctx.fillRect(...rect);
@@ -301,10 +330,10 @@ function drawMinimap() {
   m.imageSmoothingEnabled = true;
   m.drawImage(groundCanvas, 0, 0);
   m.drawImage(fogCanvas, 0, 0, MAP_W, MAP_H, 0, 0, WORLD_W, WORLD_H);
-  drawGrid(m, 8, 'rgba(188, 218, 220, 0.22)', 1 / MINIMAP_SCALE); // unexplored ground still reads as map
+  drawGrid(m, 8, 'rgba(130, 164, 255, 0.3)', 1 / MINIMAP_SCALE); // unexplored ground still reads as map
   for (const c of contacts()) { // blips: hollow, where last heard of
     m.strokeStyle = TEAM_DOT[ENEMY];
-    m.lineWidth = 12;
+    m.lineWidth = 1.5 / MINIMAP_SCALE; // a thinner line washes into the fog
     m.strokeRect(c.x - 26, c.y - 26, 52, 52);
   }
   for (const u of units) {
@@ -313,7 +342,7 @@ function drawMinimap() {
     m.fillStyle = TEAM_DOT[u.team];
     m.fillRect(u.x - r, u.y - r, r * 2, r * 2);
   }
-  m.fillStyle = MARKER_COLOR;
+  m.fillStyle = PALETTE.signal;
   for (const spot of reachSpots()) m.fillRect(spot.x - 40, spot.y - 40, 80, 80);
   m.restore();
   m.strokeStyle = '#fff';
@@ -330,6 +359,7 @@ function render() {
 
   const visibleUnits = units.filter(u => canSee(PLAYER, u));
   drawGroundLayer();
+  drawScorch();
   drawUprightObjects(visibleUnits);
   drawShots();
   drawBeams();
@@ -338,7 +368,9 @@ function render() {
   drawDrones();
   drawMissiles(); // above their own smoke
   drawObjectiveBeacons();
+  applyPost(); // the picture so far is the world; everything after is marks on top of it
   drawContacts();
+  drawTelegraphs();
   drawUnitMarks(visibleUnits);
   drawLocks(visibleUnits);
 

@@ -64,7 +64,7 @@ function hasShot(u, target) {
   if (statsOf(u).splash) return true;
   const aimed = { ...u, torso: Math.atan2(target.y - u.y, target.x - u.x) }, at = [target.x, target.y, chestHeight(target)];
   const muzzles = u.body
-    ? modulesWith(u, 'weapon').filter(id => isWorking(u, id)).map(id => BODIES[u.type].modules[id].muzzle)
+    ? modulesWith(u, 'weapon').filter(id => isWorking(u, id)).map(id => moduleOf(u, id).muzzle)
     : RIGS[u.type].muzzles.map((_, i) => i);
   return !muzzles.length || muzzles.some(i => rockEntry(gunPoint(aimed, i), at) < 0);
 }
@@ -86,12 +86,14 @@ function spreadOf(u, module, offAxis = 0) {
     if (sightScale(u) < 1) k *= SPREAD.blind;
     if (module) k *= 1 + SPREAD.hot * u.body.modules[module].heat / HEAT.limit;
   }
-  return WEAPONS[statsOf(u).weapon].spread * k;
+  const kind = module && mixedGuns(u) ? gunSpec(u, module).weapon : statsOf(u).weapon;
+  return WEAPONS[kind].spread * k;
 }
 
 // Where to aim at `target` from `muzzle`: ahead of it by its travel during the flight.
-function leadPoint(u, target, muzzle, z) {
-  const speed = statsOf(u).projectileSpeed, lead = WEAPONS[statsOf(u).weapon].lead;
+function leadPoint(u, target, muzzle, z, module = null) {
+  const spec = module && mixedGuns(u) ? gunSpec(u, module) : statsOf(u);
+  const speed = spec.projectileSpeed, lead = WEAPONS[spec.weapon].lead;
   const t = speed ? Math.hypot(target.x - muzzle[0], target.y - muzzle[1]) / speed * lead : 0;
   return [target.x + (target.vx || 0) * t, target.y + (target.vy || 0) * t, z];
 }

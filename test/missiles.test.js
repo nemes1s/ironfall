@@ -101,7 +101,7 @@ test('rockets in flight survive a page update', () => {
   const g = setup();
   const got = json(g, `const m = put('mortar', PLAYER, 600, 600), r = put('raider', ENEMY, 850, 600);
     tryLaunch(m, r); const saved = JSON.parse(JSON.stringify({ version: SAVE_VERSION, phase: 'play', campaign, units, missiles, clouds, drones,
-      crates, debris, nextId, kills, salvage, missionTime, camera, objectives, explored: Array.from(explored), selected: [...selected] }));
+      crates, debris, nextId, kills, bounty, missionTime, camera, objectives, explored: Array.from(explored), selected: [...selected] }));
     missiles = []; start(saved);
     return { flying: missiles.length, ammo: units.find(u => u.type === 'mortar').body.modules.pod.ammo };`);
   assert.deepEqual(got, { flying: 4, ammo: 8 });
@@ -155,7 +155,7 @@ test('losing the designation mid-flight drops the guidance once, and the rocket 
 });
 
 test('a wire-guided shot needs its shooter to track the target and keep sight of it', () => {
-  const got = json(lockRig(), `BODIES.mortar.modules.pod.munition = 'wireMissile';
+  const got = json(lockRig(), `    m.body.defs.pod.munition = 'wireMissile';
     h.hp = 0; units = [m, r]; r.x = 940; tracks[PLAYER].get(r.id).level = 2; const identified = aim(3);
     r.x = 750; updateSenses(PLAYER, true); const at = aim(3);
     for (let ty = 0; ty < MAP_H; ty++) terrain[tileIndex(21, ty)] = TERRAIN.ROCK;
@@ -251,7 +251,7 @@ test('a saved battle keeps its clouds', () => {
   const g = setup();
   g.run(`const h = put('hare', PLAYER, 600, 600); clouds.push(makeCloud('smoke', [h.x, h.y, 0]));`);
   assert.equal(g.run(`const saved = JSON.parse(JSON.stringify({ version: SAVE_VERSION, phase: 'play', campaign, units, missiles, clouds, drones,
-    crates, debris, nextId, kills, salvage, missionTime, camera, objectives, explored: Array.from(explored), selected: [] }));
+    crates, debris, nextId, kills, bounty, missionTime, camera, objectives, explored: Array.from(explored), selected: [] }));
     clouds = []; start(saved); clouds.length`), 1);
 });
 

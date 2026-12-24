@@ -34,7 +34,8 @@ const heatUnits = u => !u.body ? 0 : ['part', 'module'].reduce((sum, kind) =>
 // Sensors that work: a mech with its sensor module gone or out has plain optics only, and
 // one running silent keeps its radar off.
 const sensorsOf = u => {
-  const fitted = statsOf(u).sensors ?? [], broken = u.body && sightScale(u) < 1;
+  const sensor = u.body && modulesWith(u, 'sensor')[0];
+  const fitted = (sensor && moduleOf(u, sensor).sensors) || statsOf(u).sensors || [], broken = u.body && sightScale(u) < 1;
   return fitted.filter(k => (!broken || k === 'optics') && !(u.silent && SENSORS[k].emits));
 };
 const emits = u => sensorsOf(u).some(k => SENSORS[k].emits) || jammerOn(u);

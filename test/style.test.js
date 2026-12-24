@@ -1,5 +1,5 @@
-// The HUD look: thin chamfered frames, flat colour, teal for ours, amber for caution or the
-// ordered target, red for enemy or critical. Computed styles and real pixels are covered by
+// The HUD look: thin chamfered frames, flat colour, yellow over deep blue for ours, orange for
+// caution or the ordered target, red for enemy or critical. Computed styles and real pixels are covered by
 // test/browser/style-pixels.js.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,14 +23,47 @@ test('flat: no shadows, no rounded corners, chamfers cut with clip-path', () => 
   assert.match(css, /--cut:\s*polygon\(/);
 });
 
-test('canvas and stylesheet share the three status colours', () => {
+// Hue in degrees and saturation 0..1 of '#rrggbb'.
+function hsl(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s: d ? d / (1 - Math.abs(max + min - 1)) : 0 };
+}
+const apart = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+const teal = hex => { const { h, s } = hsl(hex); return s > 0.25 && h > 140 && h < 200; };
+
+test('the key colours are yellow and deep blue, and no teal is left', () => {
   const g = setup();
-  const got = JSON.parse(g.run(`JSON.stringify({ PALETTE, DOLL, SELECT_COLOR, TEAM_DOT, MARKER_COLOR })`));
-  for (const name of ['teal', 'signal', 'alert']) assert.equal(token(name), got.PALETTE[name], name);
-  assert.equal(got.SELECT_COLOR, got.PALETTE.teal);
-  assert.deepEqual(got.TEAM_DOT, [got.PALETTE.teal, got.PALETTE.alert, got.PALETTE.signal]);
-  assert.equal(got.MARKER_COLOR, got.PALETTE.signal);
-  assert.deepEqual([got.DOLL.ok, got.DOLL.worn, got.DOLL.critical], [got.PALETTE.teal, got.PALETTE.signal, got.PALETTE.alert]);
+  const { PALETTE, TEAM_COLORS, DOLL } = JSON.parse(g.run('JSON.stringify({ PALETTE, TEAM_COLORS, DOLL })'));
+  assert.ok(hsl(PALETTE.key).h > 40 && hsl(PALETTE.key).h < 60, 'key is not yellow: ' + PALETTE.key);
+  assert.ok(hsl(PALETTE.deep).h > 210 && hsl(PALETTE.deep).h < 240, 'deep is not blue: ' + PALETTE.deep);
+  assert.ok(apart(hsl(TEAM_COLORS[0].armor).h, hsl(PALETTE.deep).h) < 20, 'our armour is not the deep blue');
+  for (const other of ['signal', 'alert']) assert.ok(apart(hsl(PALETTE.key).h, hsl(PALETTE[other]).h) >= 20, other + ' reads like the key yellow');
+  assert.ok(apart(hsl(PALETTE.signal).h, hsl(PALETTE.alert).h) >= 30, 'caution reads like danger');
+  const inStyle = css.match(/#[0-9a-f]{6}\b/g) ?? [];
+  assert.deepEqual([...Object.values(PALETTE), ...Object.values(TEAM_COLORS[0]), ...Object.values(DOLL).filter(v => String(v).startsWith('#')), ...inStyle].filter(teal), []);
+});
+
+test('a key colour changed in the debug menu reaches the canvas, the models and the diagram', () => {
+  const g = setup();
+  g.run("setTune('color.key', '#ff00ff'); setTune('color.deep', '#004400')");
+  assert.equal(g.run('PALETTE.key'), '#ff00ff');
+  assert.equal(g.run('DOLL.ok'), '#ff00ff');
+  assert.equal(g.run('TEAM_DOT[PLAYER]'), '#ff00ff');
+  assert.equal(g.run('TEAM_COLORS[PLAYER].stripe'), '#ff00ff');
+  assert.notEqual(g.run('TEAM_COLORS[PLAYER].armor'), '#2a57cb');
+  g.run("resetTune('color.')");
+  assert.equal(g.run('DOLL.ok'), g.run('PALETTE.key'));
+  assert.notEqual(g.run('PALETTE.key'), '#ff00ff');
+});
+
+test('canvas and stylesheet share the four palette colours', () => {
+  const g = setup();
+  const got = JSON.parse(g.run(`JSON.stringify({ PALETTE, DOLL, TEAM_DOT })`));
+  for (const name of ['key', 'deep', 'signal', 'alert']) assert.equal(token(name), got.PALETTE[name], name);
+  assert.deepEqual(got.TEAM_DOT, [got.PALETTE.key, got.PALETTE.alert, got.PALETTE.signal]);
+  assert.deepEqual([got.DOLL.ok, got.DOLL.worn, got.DOLL.critical], [got.PALETTE.key, got.PALETTE.signal, got.PALETTE.alert]);
 });
 
 test('weapon range ring is ours, never the enemy colour', () => {
@@ -41,18 +74,18 @@ test('weapon range ring is ours, never the enemy colour', () => {
     ctx.stroke = () => strokes.push(ctx.strokeStyle);
     drawRangeRings();
     ctx.stroke = real;
-    JSON.stringify({ last: strokes.at(-1), teal: PALETTE.teal, alert: PALETTE.alert, strokes });
+    JSON.stringify({ last: strokes.at(-1), key: PALETTE.key, alert: PALETTE.alert, strokes });
   }`));
-  assert.equal(got.last, got.teal);
+  assert.equal(got.last, got.key);
   assert.ok(!got.strokes.includes(got.alert));
 });
 
 test('counters are labelled cells; objectives are marked by state', () => {
   const g = setup();
-  g.run("kills = 3; salvage = 450; missionTime = 134; objectives[1].status = 'done'; objectives[2].status = 'failed'; updateHud();");
+  g.run("kills = 3; bounty = 450; missionTime = 134; objectives[1].status = 'done'; objectives[2].status = 'failed'; updateHud();");
   const status = g.elements.status.innerHTML, tasks = g.elements.objective.innerHTML;
-  for (const label of ['Time', 'Kills', 'Salvage', 'Lance']) assert.match(status, new RegExp(`<small>${label}</small>`));
-  assert.match(status, /<small>Kills<\/small>03</);
+  for (const label of ['Time', 'Kills', 'Bounty', 'Lance']) assert.match(status, new RegExp(`${label}</small>`));
+  assert.match(status, /Kills<\/small>03</);
   for (const state of ['open', 'done', 'failed']) assert.match(tasks, new RegExp(`<li class="${state}"><i></i>`), state);
   assert.match(tasks, /<em>1 \/ 3<\/em>/);
 });

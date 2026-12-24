@@ -23,7 +23,7 @@ const VIEW = `JSON.stringify({
     sight: s.sight, weapon: s.weapon, size: s.size, top: unitTop(u), selected: selected.has(u.id),
     override: !!u.heatOverride, hot: Object.values(u.body.modules).some(m => m.hot), // OVR, hot pips on its card
     disarmed: disarmed(u), silent: !!u.silent, cmHold: !!u.cmHold, locked: warnedOf(u),
-    cm: Object.fromEntries(modulesWith(u, 'cm').map(id => [BODIES[u.type].modules[id].kind, u.body.modules[id].ammo])) }; }), // no lit gun pip; SIL on the doll
+    cm: Object.fromEntries(modulesWith(u, 'cm').map(id => [moduleOf(u, id).kind, u.body.modules[id].ammo])) }; }), // no lit gun pip; SIL on the doll
   seen: units.filter(u => u.team !== PLAYER && u.hp > 0 && canSee(PLAYER, u)).map(u => { const s = statsOf(u); return {
     id: u.id, type: u.type, team: u.team, kind: s.kind, x: u.x, y: u.y, hp: u.hp, maxHp: s.maxHp,
     range: s.range || 0, weapon: s.weapon || null, blast: s.explodes || null, size: s.size, top: unitTop(u),
@@ -189,7 +189,7 @@ class Driver {
   press(button) {
     if (this.g.run('overlay.hidden') || button.disabled) return false;
     this.stats.actions++;
-    const el = { disabled: false, textContent: button.label, dataset: { action: button.action, mech: button.mech, upgrade: button.upgrade } };
+    const el = { disabled: false, textContent: button.label, dataset: { action: button.action, mech: button.mech, upgrade: button.upgrade, mount: button.mount, uid: button.uid, item: button.item } };
     this.g.dispatch('dialog', 'click', { target: { closest: () => el } });
     this.log(`press ${button.action}${button.mech ? ' ' + button.mech + '/' + button.upgrade : ''}`);
     return true;
@@ -206,7 +206,7 @@ class Driver {
 function parseButtons(html) {
   return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, label]) => {
     const attr = name => attrs.match(new RegExp(`data-${name}="([^"]*)"`))?.[1];
-    return { action: attr('action'), mech: attr('mech'), upgrade: attr('upgrade'),
+    return { action: attr('action'), mech: attr('mech'), upgrade: attr('upgrade'), mount: attr('mount'), uid: attr('uid'), item: attr('item'),
       disabled: /(^|\s)disabled(\s|=|$)/.test(attrs), label: label.replace(/<[^>]+>/g, '').trim() };
   }).filter(b => b.action);
 }

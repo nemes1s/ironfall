@@ -42,7 +42,7 @@ test('a penetrating core hit goes straight to a module; a bounce never crits', (
 test('destroying an ammo-fed gun cooks it off inside its part; a laser does not', () => {
   const got = json(setup(), `const out = {};
     for (const [type, gun] of [['hare', 'gunL'], ['lancer', 'rifle']]) {
-      const u = put(type, ENEMY, 600, 600), part = BODIES[type].modules[gun].part, before = u.body.parts[part].hp;
+      const u = put(type, ENEMY, 600, 600), part = moduleOf(u, gun).part, before = u.body.parts[part].hp;
       crits.length = 0;
       damage(u, u.body.modules[gun].max * 2, null, { types: { kinetic: 1 }, at: { part, module: gun } });
       out[type] = { gun: u.body.modules[gun].hp, lost: before - u.body.parts[part].hp, spill: u.body.modules[gun].max, crits: [...crits] };

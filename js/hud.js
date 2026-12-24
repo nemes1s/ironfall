@@ -55,9 +55,10 @@ function unitData(u) {
     return `<tr><th>${PART_NAMES[id]}</th><td class="${gone ? 'crit' : wear(share)}">${gone ? 'OUT' : Math.round(share * 100) + '%'}</td>`
       + `<td>${gone ? '–' : Math.round(p.armor.front)}</td><td>${gone ? '–' : Math.round(p.armor.rear)}</td></tr>`;
   }).join('');
-  const guns = Object.entries(u.body.modules).filter(([id]) => ['weapon', 'launcher', 'cm', 'pd', 'droneBay'].includes(BODIES[u.type].modules[id].role)).map(([id, m]) => {
+  const guns = Object.entries(u.body.modules).filter(([id]) => ['weapon', 'launcher', 'cm', 'pd', 'droneBay'].includes(moduleOf(u, id).role)).map(([id, m]) => {
     const [label, style] = moduleState(m);
-    return `<tr><th>${moduleName(id)}</th><td class="${style}">${label}</td><td>${Math.round(m.heat || 0)}°</td><td>${m.ammo ?? ''}</td></tr>`;
+    const name = ITEMS[moduleOf(u, id).item]?.name || moduleName(id);
+    return `<tr><th title="${name}">${name}</th><td class="${style}">${label}</td><td>${Math.round(m.heat || 0)}°</td><td>${m.ammo ?? ''}</td></tr>`;
   }).join('');
   // The name heads the table rather than taking a line of its own: a mech with a full kit has 11 rows.
   return `<table><tr class="who"><th>${u.slot + 1} ${UNIT_TYPES[u.type].name}</th><th>HP</th><th>Frt</th><th>Rear</th></tr>${parts}`
@@ -75,9 +76,9 @@ function updateHud() {
   statusPanel.innerHTML = [
     ['Time', formatTime(missionTime)],
     ['Kills', String(kills).padStart(2, '0')],
-    ['Salvage', Math.round(salvage)],
+    ['Bounty', Math.round(bounty)],
     ['Lance', `${playerUnits().length}/${ROSTER.length}`],
-  ].map(([label, value]) => `<span><small>${label}</small>${value}</span>`).join('');
+  ].map(([label, value]) => `<span><small>${icon(label.toLowerCase())}${label}</small>${value}</span>`).join('');
 
   const done = objectives.filter(o => o.status === 'done').length;
   const html = `<div class="title"><span>${currentMission().name}</span><em>${done} / ${objectives.length}</em></div><ul>${objectives.map(o => {

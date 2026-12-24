@@ -2,7 +2,7 @@
 // Runtime.evaluate with awaitPromise, or paste into the console) at any window size. Checks
 // computed styles, real boxes and canvas pixels: fonts, flat frames, screens that leave the
 // lance in view, panels that fit without overlapping, ground that stays clickable around
-// them, muted terrain, and teal selection ring and range ring.
+// them, muted terrain, and key-yellow selection ring and range ring.
 (async () => {
   await document.fonts.ready;
   const checks = [];
@@ -50,6 +50,15 @@
   showLab(); // the tallest screen: its plate must reach as far as it scrolls
   check(`lab plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
   check('lab plate fills the screen height', dialog.offsetHeight >= innerHeight - 1);
+  check('lab offers a refit button per mech', dialog.querySelectorAll('[data-action="refit"]').length === ROSTER.length);
+  showRefit('hare');
+  check(`refit plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
+  for (const b of dialog.querySelectorAll('button')) {
+    const r = b.getBoundingClientRect();
+    if (r.width && r.height) check('refit button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
+  }
+  check('refit names the fitted gun', dialog.textContent.includes('Light machine gun'));
+  clearOfOptions('refit');
   for (const c of dialog.querySelectorAll('canvas.doll')) {
     const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     let inked = 0;
@@ -145,20 +154,20 @@
   camera.zoom = 1;
   centreOn(u.x, u.y);
   await frame();
-  // Canvas pixels: is there teal within a pixel of this ground point? (null: off screen)
+  // Canvas pixels: is there key yellow within a pixel of this ground point? (null: off screen)
   const view = canvas.getContext('2d');
-  const tealAt = (wx, wy) => {
+  const keyAt = (wx, wy) => {
     const [sx, sy] = toScreen(wx, wy), k = camera.zoom * pixelRatio;
     const x = Math.round((sx - camera.x) * k), y = Math.round((sy - camera.y) * k);
     if (x < 1 || y < 1 || x >= view.canvas.width - 1 || y >= view.canvas.height - 1) return null;
     const { data } = view.getImageData(x - 1, y - 1, 3, 3);
-    return Array.from({ length: 9 }, (_, p) => data[p * 4 + 1] - data[p * 4] > 50 && data[p * 4 + 2] - data[p * 4] > 30).some(Boolean);
+    return Array.from({ length: 9 }, (_, p) => data[p * 4] - data[p * 4 + 2] > 60 && data[p * 4 + 1] - data[p * 4 + 2] > 50).some(Boolean);
   };
-  const around = radius => Array.from({ length: 360 }, (_, i) => tealAt(u.x + radius * Math.cos(i * PI / 180), u.y + radius * Math.sin(i * PI / 180))).filter(d => d !== null);
+  const around = radius => Array.from({ length: 360 }, (_, i) => keyAt(u.x + radius * Math.cos(i * PI / 180), u.y + radius * Math.sin(i * PI / 180))).filter(d => d !== null);
   const ring = around(statsOf(u).size * 1.3), lit = ring.filter(Boolean).length; // the sprite hides part of it
-  check(`selection ring teal ${lit}/${ring.length}`, ring.length > 300 && lit >= ring.length * 0.5);
+  check(`selection ring yellow ${lit}/${ring.length}`, ring.length > 300 && lit >= ring.length * 0.5);
   const range = around(statsOf(u).range), dashed = range.filter(Boolean).length; // dashes [12, 10]
-  check(`range ring dashed teal ${dashed}/${range.length}`, range.length > 100 && dashed >= range.length * 0.35 && dashed <= range.length * 0.9);
+  check(`range ring dashed yellow ${dashed}/${range.length}`, range.length > 100 && dashed >= range.length * 0.35 && dashed <= range.length * 0.9);
 
   const failed = checks.filter(([, ok]) => !ok).map(([what]) => what);
   return failed.length ? 'STYLE_PIXELS_FAIL ' + failed.join('; ') : `STYLE_PIXELS_OK ${checks.length} checks`;

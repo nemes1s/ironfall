@@ -24,6 +24,12 @@ function balance(results) {
     const runs = pick(persona, difficulty), w = winRate(persona, difficulty);
     if (runs.length >= 3 && outside(w, band)) flag('win-rate', `${persona} ${difficulty}: wins ${pct(w)}, target ${pct(band[0])}–${pct(band[1])}`, runs.map(r => r.id));
   }
+  const campaignRuns = results.filter(r => r.job.mode === 'campaign' && r.job.persona === 'tactician');
+  for (const [difficulty, band] of Object.entries(TARGETS.campaignWin.tactician)) {
+    const runs = campaignRuns.filter(r => r.job.difficulty === difficulty);
+    const w = rate(runs.map(r => r.outcome === 'won'));
+    if (runs.length >= 2 && outside(w, band)) flag('campaign-win', `tactician ${difficulty} campaign: wins ${pct(w)}, target ${pct(band[0])}–${pct(band[1])}`, runs.map(r => r.id));
+  }
   const tn = winRate('tactician', 'normal'), rn = winRate('rusher', 'normal');
   if (Number.isFinite(tn) && Number.isFinite(rn) && tn - rn < TARGETS.skillGap) flag('skill-gap', `tactician ${pct(tn)} vs rusher ${pct(rn)} on normal: skill matters too little`, []);
   const [te, th] = [winRate('tactician', 'easy'), winRate('tactician', 'hard')];

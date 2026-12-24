@@ -1,15 +1,22 @@
-// Mech bodies in battle: where hits land, what they break. Data lives in bodies.js.
-// A unit's body holds only live numbers; everything static is read from BODIES[u.type].
+// Mech bodies in battle: where hits land, what they break. Chassis data lives in bodies.js;
+// fitted module definitions are built from ITEMS and stored on `u.body.defs`.
 //   parts:   id -> { hp, max, heat, state: 'ok' | 'destroyed' | 'severed' }
 //   modules: id -> { hp, max, heat, hot }
+//   defs:    id -> fitted item + mount (part, muzzle, role, …)
 
 const mapValues = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v, k)]));
 
-function buildBody(type, stats) {
-  const def = BODIES[type], node = d => ({ hp: d.hp * stats.maxHp, max: d.hp * stats.maxHp, heat: 0 });
+// Stock spawn clones the chassis table so a test that patches BODIES.modules still
+// lands on the new unit. A named fit is built from ITEMS instead.
+const cloneModules = type => Object.fromEntries(Object.entries(BODIES[type].modules).map(([id, m]) => [id, { ...m }]));
+
+function buildBody(type, stats, fit) {
+  const def = BODIES[type], mods = fit ? modulesFromFit(type, fit) : cloneModules(type);
+  const node = d => ({ hp: d.hp * stats.maxHp, max: d.hp * stats.maxHp, heat: 0 });
   return {
     parts: mapValues(def.parts, d => ({ ...node(d), state: 'ok', armor: { ...d.armor } })),
-    modules: mapValues(def.modules, d => ({ ...node(d), hot: false, ...(d.ammo && { ammo: d.ammo }) })),
+    defs: mods,
+    modules: mapValues(mods, d => ({ ...node(d), hot: false, ...(d.ammo && { ammo: d.ammo }) })),
   };
 }
 
@@ -30,7 +37,7 @@ function pickPart(u, side) {
   return choices.at(-1);
 }
 
-const liveModules = (u, partId) => Object.keys(BODIES[u.type].modules).filter(id => BODIES[u.type].modules[id].part === partId && u.body.modules[id].hp > 0);
+const liveModules = (u, partId) => Object.keys(modulesOf(u)).filter(id => moduleOf(u, id).part === partId && u.body.modules[id].hp > 0);
 
 // Sometimes the hit reaches a live module inside the part. EM finds electronics more easily;
 // `factor` scales the rest of the chance.
@@ -49,19 +56,19 @@ const resisted = (amount, types, resist = {}) =>
 // through heats the node struck first, unless `heats` is off (burning from its own heat).
 // Returns what was hit.
 function applyHit(u, partId, moduleId, amount, types, heats = true) {
-  const def = BODIES[u.type], body = u.body;
+  const def = BODIES[u.type], body = u.body, mods = modulesOf(u);
   while (body.parts[partId].state !== 'ok' && def.parts[partId].parent) partId = def.parts[partId].parent;
   const hit = { part: partId, module: moduleId };
   // Measured before this hit's own heat. `heats` off is the reactor burning itself: no breach.
-  const core = moduleId && def.modules[moduleId].role === 'reactor' ? body.modules[moduleId] : null;
+  const core = moduleId && mods[moduleId].role === 'reactor' ? body.modules[moduleId] : null;
   const breach = heats && !!core && core.hp > 0 && (core.hot || core.heat >= HEAT.restart);
   if (heats && types.thermal) {
-    const resist = moduleId ? def.modules[moduleId].resist ?? MODULE_RESIST : def.parts[partId].resist;
+    const resist = moduleId ? mods[moduleId].resist ?? MODULE_RESIST : def.parts[partId].resist;
     addHeat(u, moduleId ? 'module' : 'part', moduleId || partId, amount * types.thermal * (1 - (resist.thermal || 0)) * HEAT.fromThermal);
   }
   let left = 1, lost = false; // share of `amount` still to absorb
   if (moduleId) {
-    const m = body.modules[moduleId], dealt = resisted(amount, types, def.modules[moduleId].resist ?? MODULE_RESIST);
+    const m = body.modules[moduleId], dealt = resisted(amount, types, mods[moduleId].resist ?? MODULE_RESIST);
     if (dealt > 0) {
       left = Math.max(0, dealt - m.hp) / dealt;
       m.hp = Math.max(0, m.hp - dealt);
@@ -91,8 +98,8 @@ function flagCrit(u, kind, part, module) {
 
 // A destroyed ammo-fed gun explodes in its part, unless the part (and the ammo) flew off.
 function cookOff(u, moduleId) {
-  const def = BODIES[u.type].modules[moduleId], m = u.body.modules[moduleId], { part } = def;
-  const k = def.role === 'weapon' ? WEAPONS[statsOf(u).weapon].cookoff : def.role === 'launcher' && m.ammo ? def.cookoff : 0;
+  const def = moduleOf(u, moduleId), m = u.body.modules[moduleId], { part } = def;
+  const k = def.role === 'weapon' ? WEAPONS[def.kind ?? statsOf(u).weapon].cookoff : def.role === 'launcher' && m.ammo ? def.cookoff : 0;
   if (!k || u.body.parts[part].state === 'severed') return;
   if (m.ammo) m.ammo = 0;
   flagCrit(u, 'cookoff', part, moduleId);
@@ -100,7 +107,7 @@ function cookOff(u, moduleId) {
 }
 
 function reactorBreach(u, moduleId) {
-  const { part } = BODIES[u.type].modules[moduleId], reactor = u.body.modules[moduleId];
+  const { part } = moduleOf(u, moduleId), reactor = u.body.modules[moduleId];
   flagCrit(u, 'breach', part, moduleId);
   u.body.parts[part].heat += reactor.heat * CRIT.breach.heat;
   applyHit(u, part, null, reactor.max * CRIT.breach.damage, { thermal: 1 });
@@ -224,21 +231,21 @@ function strike(u, amount, types, { ray, from, face, pen, sure }) {
 
 function isWorking(u, moduleId) {
   const m = u.body.modules[moduleId];
-  return m.hp > 0 && !m.hot && !(m.jammed > 0) && u.body.parts[BODIES[u.type].modules[moduleId].part].state === 'ok';
+  return m.hp > 0 && !m.hot && !(m.jammed > 0) && u.body.parts[moduleOf(u, moduleId).part].state === 'ok';
 }
-const modulesWith = (u, role) => Object.keys(BODIES[u.type].modules).filter(id => BODIES[u.type].modules[id].role === role);
+const modulesWith = (u, role) => Object.keys(modulesOf(u)).filter(id => moduleOf(u, id).role === role);
 const powered = u => !u.body || isWorking(u, 'reactor');
 
 // Weapon modules that can fire now, in muzzle order. One that would pass `HEAT.hold` with its
 // next shot waits, unless the mech's heat override is on.
 const readyWeapons = u => powered(u) ? modulesWith(u, 'weapon').filter(id => isWorking(u, id) && (u.heatOverride || belowHold(u, id))) : [];
-const belowHold = (u, id) => u.body.modules[id].heat + BODIES[u.type].modules[id].heat / HEAT.capacity.module <= HEAT.hold * HEAT.limit;
+const belowHold = (u, id) => u.body.modules[id].heat + moduleOf(u, id).heat / HEAT.capacity.module <= HEAT.hold * HEAT.limit;
 
 // For good: no actuator left alive on an intact leg (an overheated reactor passes).
-const stranded = u => !!u.body && !modulesWith(u, 'actuator').some(id => u.body.modules[id].hp > 0 && u.body.parts[BODIES[u.type].modules[id].part].state === 'ok');
+const stranded = u => !!u.body && !modulesWith(u, 'actuator').some(id => u.body.modules[id].hp > 0 && u.body.parts[moduleOf(u, id).part].state === 'ok');
 
 // Every gun and loaded pod destroyed or gone. A crate repairs destroyed ones; severed stay gone.
-const gunParts = u => [...modulesWith(u, 'weapon'), ...modulesWith(u, 'launcher').filter(id => u.body.modules[id].ammo)].map(id => ({ id, part: u.body.parts[BODIES[u.type].modules[id].part] }));
+const gunParts = u => [...modulesWith(u, 'weapon'), ...modulesWith(u, 'launcher').filter(id => u.body.modules[id].ammo)].map(id => ({ id, part: u.body.parts[moduleOf(u, id).part] }));
 const disarmed = u => !!u.body && !gunParts(u).some(({ id, part }) => u.body.modules[id].hp > 0 && part.state === 'ok');
 const rearmable = u => gunParts(u).some(({ part }) => part.state !== 'severed');
 
@@ -257,14 +264,14 @@ function sightScale(u) {
 
 // A repair crate: every attached part and module gets back `share` of its max, broken ones too.
 function repairBody(u, share) {
-  const def = BODIES[u.type], b = u.body;
+  const b = u.body;
   for (const [id, part] of Object.entries(b.parts)) {
     if (part.state === 'severed') continue;
     part.hp = Math.min(part.max, part.hp + part.max * share);
     part.state = 'ok';
   }
   for (const [id, m] of Object.entries(b.modules))
-    if (b.parts[def.modules[id].part].state !== 'severed') m.hp = Math.min(m.max, m.hp + m.max * share);
+    if (b.parts[moduleOf(u, id).part].state !== 'severed') m.hp = Math.min(m.max, m.hp + m.max * share);
   syncHp(u);
 }
 

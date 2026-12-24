@@ -14,13 +14,14 @@ Needs Node 20+; nothing to install.
 npm test                  # unit tests + smoke test
 npm run playtest          # bots play every mission; bugs, edge cases and balance → playtest/out/report.md
 npm run check             # tests, quick playtest, and the mutation check of the playtest itself
+node test/browser/run.js  # pixel gates in headless Chrome (CHROME=<path> if not the macOS default)
 ```
 
 `test/smoke.js` loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, options, sound rules and enemy targeting, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves. `node test/smoke.js 9000 1` runs only mission 1 for 9000 frames.
 
 GitHub runs the smoke test on every pull request and every push to `main`, one job per mission. The unit tests and the playtest run only locally.
 
-The playtest (`playtest/`) plays like a person: bots see only what is on screen and act through mouse and keyboard events. Three personas (a careful tactician, a rusher, a random-input monkey) play every mission on every difficulty with several seeds, while oracles watch for crashes, NaNs, stuck units, dropped orders, softlocks and non-determinism, and balance is checked against target bands in `playtest/targets.js`. `npm run mutants` plants known bugs to prove each oracle still catches its bug. `npm run autoloop -- --agent claude` hands each finding to a coding agent and keeps the fix only if a new test fails without it and every gate passes. Agents start at [AGENTS.md](AGENTS.md).
+The playtest (`playtest/`) plays like a person: bots see only what is on screen and act through mouse and keyboard events. Four personas (a careful tactician, a rusher, a random-input monkey, a random-loadout refitter) play missions and campaign chains with several seeds, while oracles watch for crashes, NaNs, stuck units, dropped orders, softlocks, illegal fits, salvage accounting and non-determinism, and balance is checked against target bands in `playtest/targets.js`. `npm run mutants` plants known bugs to prove each oracle still catches its bug. `npm run autoloop -- --agent claude` hands each finding to a coding agent and keeps the fix only if a new test fails without it and every gate passes. Agents start at [AGENTS.md](AGENTS.md).
 
 ## Layout
 
@@ -31,20 +32,27 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/config.js` | Every tunable number: unit stats, model proportions, upgrade costs and power |
 | `js/util.js` | Seeded random, angles, 3D vector helpers |
 | `js/events.js` | Event bus (`on`, `off`, `emit`): mission start/end, fire, damage, destroy, objective |
+| `js/tuning.js` | Registry of every look-and-feel parameter, edited in the debug menu |
 | `js/options.js` | The Options panel and its saved settings, including difficulty (tuned in `DIFFICULTY` in `js/config.js`) |
 | `js/missions.js` | The campaign: maps, spawns, objectives and rewards per mission |
 | `js/objectives.js` | Objective types (destroy, reach, no losses, time…) and how they are checked |
 | `js/map.js` | Map generation, ground painting, walkability, A* pathfinding |
 | `js/iso.js` | Isometric projection, camera, the lit box renderer used by models |
 | `js/models.js` | Mech, vehicle and building models; leg IK and walk cycle |
+| `js/icons.js` | Stat icons |
+| `js/grade.js` | Mission conditions (hour, air) → colour grade, wind, dust |
 | `js/audio.js` | Sound effects, synthesised with Web Audio; no audio files |
 | `js/effects.js` | Particles: muzzle flashes, smoke, sparks, explosions, dust; plays their sounds |
 | `js/game.js` | Game state, fog of war, combat, explosives, AI, movement, the update tick |
+| `js/post.js` | WebGL post pass: two unsharp masks and the colour grade |
 | `js/render.js` | Drawing the world and the minimap |
 | `js/marks.js` | What the HUD draws on the field (callouts, brackets, target) and the muted terrain |
+| `js/palette.js` | Key colours, pushed to canvas, models and CSS |
+| `js/telegraph.js` | Targeting and movement lines |
 | `js/hud.js` | The HUD panels: counters, objectives, map/DATA tab, lance cells |
 | `js/input.js` | Camera control, mouse and touch selection and orders, keyboard |
 | `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / debrief screens |
+| `js/debug.js` | Debug menu (backquote key, `?debug`, or Options) |
 | `js/main.js` | Game loop and start-up |
 
 Because the scripts share one scope, two files can't declare the same top-level name; the smoke test fails if they do.

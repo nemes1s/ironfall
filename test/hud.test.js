@@ -85,7 +85,7 @@ test('the data tab lists every part with its armor and every weapon with its sta
   assert.match(html, /<td class="warn">HOT<\/td>/);
 });
 
-test('on the field: our picked mech is named, the ordered target marked, hostiles never teal', () => {
+test('on the field: our picked mech is named, the ordered target marked, hostiles never our colour', () => {
   const g = setup();
   const got = JSON.parse(g.run(`{
     const u = playerUnits()[0], foe = spawnUnit('raider', ENEMY, [u.x + 120, u.y]);
@@ -100,8 +100,8 @@ test('on the field: our picked mech is named, the ordered target marked, hostile
   const said = got.texts.map(t => t[0]).join('|');
   assert.ok(said.includes(got.name), said);
   assert.ok(said.includes('TARGET'), said);
-  assert.ok(got.ours.includes(got.PALETTE.teal) && !got.ours.includes(got.PALETTE.alert), 'ours ' + got.ours);
-  assert.ok(got.theirs.includes(got.PALETTE.alert) && got.theirs.includes(got.PALETTE.signal) && !got.theirs.includes(got.PALETTE.teal), 'theirs ' + got.theirs);
+  assert.ok(got.ours.includes(got.PALETTE.key) && !got.ours.includes(got.PALETTE.alert), 'ours ' + got.ours);
+  assert.ok(got.theirs.includes(got.PALETTE.alert) && got.theirs.includes(got.PALETTE.signal) && !got.theirs.includes(got.PALETTE.key), 'theirs ' + got.theirs);
 });
 
 test('a tap on the objectives unfolds the list', () => {

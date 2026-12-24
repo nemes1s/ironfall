@@ -14,9 +14,10 @@ const WALKABLE = [TERRAIN.GROUND, TERRAIN.SCRUB, TERRAIN.ROAD];
 const SCRUB_SLOWDOWN = 0.6; // speed multiplier in scrub
 const SCRUB_PATH_COST = 1.6; // pathfinding prefers to go around scrub
 
-// Marks on the battlefield and the damage diagrams: teal is ours, signal means caution or the
-// ordered target, alert means enemy or critical. style.css carries the same three.
-const PALETTE = { bone: '#dde9e9', teal: '#3fe0b8', signal: '#ffb02e', alert: '#ff4b3e' };
+// Marks on the battlefield and the damage diagrams: the key yellow is ours, over deep blue;
+// signal means caution or the ordered target, alert means enemy or critical. style.css carries
+// the same four; palette.js changes them together.
+const PALETTE = { bone: '#e6ebf5', key: '#ffd62e', deep: '#1c3fa8', signal: '#ff8121', alert: '#ff2f55' };
 
 // Unit stats.
 //   kind:   mech (walks), vehicle (tracks) or structure (never moves)
@@ -34,15 +35,15 @@ const UNIT_TYPES = {
 
   raider:  { kind: 'mech',      maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60, sensors: ['optics'] },
   brute:   { kind: 'mech',      maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200, sensors: ['optics', 'radar'] },
-  tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100, armor: { front: 50, side: 30, rear: 20, top: 15 }, depth: 40, sensors: ['optics', 'ir'] },
-  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 260, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80, armor: { front: 30, side: 30, rear: 30, top: 20 }, depth: 30, sensors: ['optics', 'radar'] },
+  tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100, salvage: ['tankCannon'], armor: { front: 50, side: 30, rear: 20, top: 15 }, depth: 40, sensors: ['optics', 'ir'] },
+  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 260, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80, salvage: ['turretMg'], armor: { front: 30, side: 30, rear: 30, top: 20 }, depth: 30, sensors: ['optics', 'radar'] },
   // Missile-era enemies. `gear` is a vehicle's or building's fixed missile kit (missiles.js kit()).
   viper:   { name: 'Heat launcher',  kind: 'vehicle',   maxHp: 140, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'ir'],    gear: { launcher: { munition: 'irMissile', ammo: 8, salvo: 2, reload: 8 } } },
-  hawk:    { name: 'Radar launcher', kind: 'vehicle',   maxHp: 130, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'radar'], gear: { launcher: { munition: 'radarMissile', ammo: 6, salvo: 2, reload: 9 } } },
+  hawk:    { name: 'Radar launcher', kind: 'vehicle',   maxHp: 130, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, salvage: ['strikeBay'], armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'radar'], gear: { launcher: { munition: 'radarMissile', ammo: 6, salvo: 2, reload: 9 } } },
   jammer:  { name: 'Jammer truck',   kind: 'vehicle',   maxHp: 150, speed: 45, range: 260, damage: 3,  reload: 0.8,  size: 14, aggro: 260, weapon: 'mg',     projectileSpeed: 600, bounty: 150, armor: { front: 25, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'esm'],   gear: { jammer: {}, launcher: { munition: 'empRocket', ammo: 6, salvo: 3, reload: 10 } } },
-  nest:    { name: 'Drone nest',     kind: 'structure', maxHp: 240, speed: 0,  size: 18, aggro: 300, bounty: 200, armor: { front: 25, side: 25, rear: 25, top: 15 }, depth: 50, sensors: ['optics', 'radar', 'esm'], gear: { droneBay: { kind: 'loiter', ammo: 4 } } },
+  nest:    { name: 'Drone nest',     kind: 'structure', maxHp: 240, speed: 0,  size: 18, aggro: 300, bounty: 200, salvage: ['loiterBay'], armor: { front: 25, side: 25, rear: 25, top: 15 }, depth: 50, sensors: ['optics', 'radar', 'esm'], gear: { droneBay: { kind: 'loiter', ammo: 4 } } },
 
-  bunker:  { kind: 'structure', maxHp: 1000, speed: 0, range: 350, damage: 20, reload: 1.5,  size: 30, weapon: 'cannon', projectileSpeed: 420, bounty: 300, armor: { front: 45, side: 45, rear: 45, top: 40 }, depth: 80, sensors: ['optics', 'radar', 'ir', 'esm'] },
+  bunker:  { kind: 'structure', maxHp: 1000, speed: 0, range: 350, damage: 20, reload: 1.5,  size: 30, weapon: 'cannon', projectileSpeed: 420, bounty: 300, salvage: ['bunkerCannon'], armor: { front: 45, side: 45, rear: 45, top: 40 }, depth: 80, sensors: ['optics', 'radar', 'ir', 'esm'] },
   relay:   { kind: 'structure', maxHp: 220, size: 14, bounty: 100, armor: { front: 0, side: 0, rear: 0, top: 0 }, depth: 70, sensors: ['radar'] },
   depot:   { kind: 'structure', maxHp: 260, size: 22, bounty: 0, explodes: { radius: 110, damage: 60 }, armor: { front: 0, side: 0, rear: 0, top: 0 }, depth: 80, sensors: [] },
 
@@ -59,9 +60,9 @@ const NEUTRAL = 2;
 
 // Model colours per team.
 const TEAM_COLORS = [
-  { armor: '#3aa7b8', panel: '#e4dfd0', frame: '#3b4145', gun: '#2b2f33', glass: '#b4faff', stripe: '#ff7a2f' },
-  { armor: '#b9452f', panel: '#5a5753', frame: '#2f2e2d', gun: '#27272a', glass: '#ffd36b', stripe: '#f2d64a' },
-  { armor: '#c2402e', panel: '#d8cfb8', frame: '#3a3634', gun: '#2b2a29', glass: '#ffe08a', stripe: '#f2c230' },
+  { armor: '#2a57cb', panel: '#dfe3ee', frame: '#343a52', gun: '#262b3a', glass: '#fff1a8', stripe: '#ffd62e' },
+  { armor: '#b9452f', panel: '#5a5753', frame: '#2f2e2d', gun: '#27272a', glass: '#ff9a5c', stripe: '#efe7d6' },
+  { armor: '#c2402e', panel: '#d8cfb8', frame: '#3a3634', gun: '#2b2a29', glass: '#ff9a5c', stripe: '#efe7d6' },
 ];
 
 // Model proportions, all in multiples of the unit's size.
@@ -73,7 +74,7 @@ const TEAM_COLORS = [
 const RIGS = {
   hare:    { hipHeight: 1.25, stance: 0.34, thigh: 0.72, shin: 0.78, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.25, topHeight: 2.05, muzzles: [[0.78, 0.5, 0.3], [0.78, -0.5, 0.3]] },
   bulwark: { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
-  lancer:  { hipHeight: 1.32, stance: 0.34, thigh: 0.74, shin: 0.76, reverseKnee: false, limbWidth: 0.12, torsoHeight: 1.32, topHeight: 2.3,  muzzles: [[1.75, 0.5, 0.55]] },
+  lancer:  { hipHeight: 1.32, stance: 0.34, thigh: 0.74, shin: 0.76, reverseKnee: false, limbWidth: 0.12, torsoHeight: 1.32, topHeight: 2.3,  muzzles: [[1.75, 0.5, 0.55], [0.85, -0.5, 0.3]] },
   mortar:  { hipHeight: 1.08, stance: 0.46, thigh: 0.62, shin: 0.66, reverseKnee: true,  limbWidth: 0.15, torsoHeight: 1.08, topHeight: 2.15, muzzles: [[-0.05, 0.56, 1.05], [-0.05, -0.56, 1.05]] },
   brute:   { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
   raider:  { hipHeight: 1.2,  stance: 0.32, thigh: 0.7,  shin: 0.76, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.2,  topHeight: 1.95, muzzles: [[0.92, 0, 0.12]] },

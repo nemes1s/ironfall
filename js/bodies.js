@@ -63,7 +63,7 @@ const HEAT = {
 // Modules: { part, role (MODULE_ROLES), hp, resist? }; weapons name their RIGS muzzle.
 // Left (L) is the mech's +y side, as in models.js.
 const plates = (front, side, rear, top) => ({ front, side, rear, top });
-function biped({ resist, armor: [front, side, rear, top], parts = {}, modules = {} }) {
+function biped({ resist, armor: [front, side, rear, top], parts = {}, mounts = {} }) {
   const torsoArmor = plates(front, side, rear, top), limbArmor = plates(...[front, side, rear, top].map(a => Math.round(a * 0.7)));
   const limb = (hp, side, at, box, doll, faces) => ({ hp, resist, armor: limbArmor, depth: 20, parent: 'torso', severable: true, at: [at[0], side * at[1], at[2]], box, doll, faces });
   const arm = side => limb(0.25, side, [0, 0.62, 1.55], [0.3, 0.14, 0.22], [side > 0 ? 4 : 22, 7, 6, 19],
@@ -80,13 +80,13 @@ function biped({ resist, armor: [front, side, rear, top], parts = {}, modules = 
   }
   return {
     parts: all,
-    modules: {
-      reactor: { part: 'torso', role: 'reactor', hp: 0.2 },
-      sensor:  { part: 'torso', role: 'sensor', hp: 0.12 },
-      sink:    { part: 'torso', role: 'sink', hp: 0.12 },
-      actL:    { part: 'legL', role: 'actuator', hp: 0.12 },
-      actR:    { part: 'legR', role: 'actuator', hp: 0.12 },
-      ...modules,
+    mounts: {
+      reactor: { part: 'torso', accepts: 'reactor', size: 'core', stock: 'reactor' },
+      sensor:  { part: 'torso', accepts: 'sensor', size: 'core', stock: 'sensor' },
+      sink:    { part: 'torso', accepts: 'sink', size: 'core', stock: 'sink' },
+      actL:    { part: 'legL', accepts: 'actuator', size: 'core', stock: 'actuator' },
+      actR:    { part: 'legR', accepts: 'actuator', size: 'core', stock: 'actuator' },
+      ...mounts,
     },
   };
 }
@@ -98,16 +98,14 @@ const SEVER = { base: 0.25, overkill: 1.5 };
 //   launch, lift: px/s ranges outward and up; bounce: speed kept per bounce; spin: rad/s
 const DEBRIS = { grace: 1.6, gravity: 700, bounce: 0.35, launch: [50, 130], lift: [140, 240], spin: 8, max: 80 };
 
-// `heat`: units each shot adds to the module.
-const weapon = (part, muzzle, heat) => ({ part, role: 'weapon', muzzle, heat, hp: 0.12 });
-// A rocket pod; `cookoff` as in WEAPONS, while it still holds rockets.
-const countermeasure = (part, kind, ammo) => ({ part, role: 'cm', kind, ammo, hp: 0.06, capacity: 0.2 }); // a light dispenser holds little heat
-const droneBay = (part, kind, ammo) => ({ part, role: 'droneBay', kind, ammo, hp: 0.08, capacity: 0.2 });
-const pointDefense = (part, ammo) => ({ part, role: 'pd', ammo, hp: 0.08, capacity: 0.4 });
-const launcher = (part, munition, ammo, salvo) => ({ part, role: 'launcher', munition, ammo, salvo, reload: 9, heat: 30, cookoff: 2, hp: 0.12 });
+const gunMount = (part, muzzle, size, stock) => ({ part, accepts: 'weapon', size, muzzle, stock });
+const gearMount = (part, accepts, stock) => ({ part, accepts, size: 'M', stock });
 
 const BODIES = {
-  hare: biped({ armor: [20, 12, 8, 8], resist: { kinetic: 0, thermal: 0.1, em: 0.2 }, modules: { gunL: weapon('armL', 0, 24), gunR: weapon('armR', 1, 24), designator: { part: 'torso', role: 'designator', hp: 0.08 }, flares: countermeasure('torso', 'flare', 6), bay: droneBay('torso', 'recon', 2) } }),
+  hare: biped({ armor: [20, 12, 8, 8], resist: { kinetic: 0, thermal: 0.1, em: 0.2 }, mounts: {
+    gunL: gunMount('armL', 0, 'S', 'hareMg'), gunR: gunMount('armR', 1, 'S', 'hareMg'),
+    designator: gearMount('torso', 'designator', 'designator'), flares: gearMount('torso', 'cm', 'flare'), bay: gearMount('torso', 'droneBay', 'reconBay'),
+  } }),
   bulwark: biped({
     armor: [55, 35, 25, 25],
     resist: { kinetic: 0.3, thermal: 0.1, em: 0 },
@@ -115,20 +113,23 @@ const BODIES = {
       torso: { at: [0, 0, 1.62], box: [0.45, 0.5, 0.38] },
       armL: { hp: 0.3, at: [0, 0.72, 1.62], box: [0.35, 0.18, 0.28] }, armR: { hp: 0.3, at: [0, -0.72, 1.62], box: [0.35, 0.18, 0.28] },
     },
-    modules: { cannonL: weapon('armL', 0, 46), cannonR: weapon('armR', 1, 46), smoke: countermeasure('torso', 'smoke', 2), pd: pointDefense('torso', 30) },
+    mounts: { cannonL: gunMount('armL', 0, 'M', 'bulwarkCannon'), cannonR: gunMount('armR', 1, 'M', 'bulwarkCannon'), smoke: gearMount('torso', 'cm', 'smoke'), pd: gearMount('torso', 'pd', 'pd') },
   }),
   lancer: biped({
     armor: [28, 18, 12, 10],
     resist: { kinetic: 0.1, thermal: 0.3, em: 0.3 },
     parts: { armL: { at: [0.3, 0.5, 1.85], box: [0.55, 0.1, 0.18] }, armR: { at: [0.1, -0.5, 1.62], box: [0.18, 0.12, 0.22] } },
-    modules: { rifle: weapon('armL', 0, 55), chaff: countermeasure('torso', 'chaff', 4) },
+    mounts: { rifle: gunMount('armL', 0, 'M', 'lancerLaser'), gunR: gunMount('armR', 1, 'M'), chaff: gearMount('torso', 'cm', 'chaff') },
   }),
   mortar: biped({
     armor: [28, 20, 15, 10],
     resist: { kinetic: 0.2, thermal: 0.2, em: 0 },
     parts: { armL: { at: [0, 0.6, 1.9], box: [0.32, 0.22, 0.22] }, armR: { at: [0, -0.6, 1.9], box: [0.32, 0.22, 0.22] } },
-    modules: { tubesL: weapon('armL', 0, 65), tubesR: weapon('armR', 1, 65), pod: launcher('torso', 'laserRocket', 12, 4) },
+    mounts: { tubesL: gunMount('armL', 0, 'M', 'mortarTube'), tubesR: gunMount('armR', 1, 'M', 'mortarTube'), pod: gearMount('torso', 'launcher', 'laserPod') },
   }),
-  raider: biped({ armor: [18, 12, 8, 8], resist: { kinetic: 0.1, thermal: 0, em: 0.1 }, parts: { armL: null, armR: null }, modules: { gun: weapon('torso', 0, 22) } }),
+  raider: biped({ armor: [18, 12, 8, 8], resist: { kinetic: 0.1, thermal: 0, em: 0.1 }, parts: { armL: null, armR: null }, mounts: { gun: gunMount('torso', 0, 'S', 'raiderMg') } }),
 };
-BODIES.brute = BODIES.bulwark;
+BODIES.brute = {
+  parts: BODIES.bulwark.parts,
+  mounts: { ...BODIES.bulwark.mounts, cannonL: gunMount('armL', 0, 'M', 'bruteCannon'), cannonR: gunMount('armR', 1, 'M', 'bruteCannon') },
+};

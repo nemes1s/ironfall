@@ -11,7 +11,7 @@ const MESH_W = MAP_W * 2 + 1, MESH_H = MAP_H * 2 + 1;
 
 let massifSeed = 0;
 let massif = [];              // per mesh point: [x, y, z], or null away from rock
-let trees = [];               // {x, y, sprite, size, flip}
+let trees = [];               // {x, y, sprite, size, flip, fall 0..1, dir: screen lean when down, brush: crushed}
 const rockSprites = new Map(); // tile -> {canvas, left, top, w, h, dim}; one per tile, to bound memory
 
 const massifVertex = (i, j) => massif[j * MESH_W + i] ?? null;
@@ -291,7 +291,41 @@ function treeCanvas(n, flip, dim) {
 
 function drawTree(tree, dim) {
   const [x, y] = toScreen(tree.x, tree.y), { w, h } = TREE_SPRITES[tree.sprite];
-  ctx.drawImage(treeCanvas(tree.sprite, tree.flip, dim), x - w * tree.size / 2, y - (h - 1) * tree.size, w * tree.size, h * tree.size);
+  const image = treeCanvas(tree.sprite, tree.flip, dim), left = -w * tree.size / 2, top = -(h - 1) * tree.size;
+  if (!tree.fall) { ctx.drawImage(image, x + left, y + top, w * tree.size, h * tree.size); return; }
+  ctx.save();
+  ctx.translate(x, y);
+  if (TREE_SPRITES[tree.sprite].kind === 'brush') { // trampled: splays out and flattens
+    ctx.scale(1 + 0.35 * tree.fall, 1 - 0.6 * tree.fall);
+  } else { // tips over away from whatever hit it, speeding up as it goes
+    ctx.rotate(tree.dir * tree.fall * tree.fall * 1.45);
+  }
+  ctx.drawImage(image, left, top, w * tree.size, h * tree.size);
+  ctx.restore();
+}
+
+const FALL_SECONDS = 0.9;
+
+// Walkers knock down the plants they touch, away from themselves. Cosmetic: the ground under
+// scrub stays slow, and nothing here draws from the battle's random().
+function knockTrees() {
+  for (const u of units) {
+    const stats = statsOf(u);
+    if (u.hp <= 0 || !stats.speed) continue;
+    const reach = stats.size + 3;
+    for (const tree of trees) {
+      if (tree.hit || Math.abs(tree.x - u.x) > reach || Math.abs(tree.y - u.y) > reach) continue;
+      const dx = tree.x - u.x, dy = tree.y - u.y;
+      if (Math.hypot(dx, dy) > reach) continue;
+      const lean = dx - dy || (u.vx ?? 0) - (u.vy ?? 0) || 1; // screen x of the push, iso.js
+      tree.hit = true;
+      tree.dir = Math.sign(lean);
+    }
+  }
+}
+
+function updateTrees(dt) {
+  for (const tree of trees) if (tree.hit && tree.fall < 1) tree.fall = Math.min(1, tree.fall + dt / FALL_SECONDS);
 }
 
 // Chance of each kind by stand: burnt out, mixed, or still needled.
@@ -321,6 +355,7 @@ function placeTrees(seed) {
       trees.push({
         x: tx * TILE + 3 + rand() * 26, y: ty * TILE + 3 + rand() * 26,
         sprite: pick(variants, rand())[1], size: (edge ? 0.75 : 0.9) + rand() * 0.2, flip: rand() < 0.5,
+        fall: 0, hit: false, dir: 1,
       });
     }
   }

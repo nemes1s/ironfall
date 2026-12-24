@@ -14,7 +14,7 @@ const launchersOf = u => u.body ? modulesWith(u, 'launcher') : [];
 
 // Working kit of a role: a mech's modules, or a vehicle's fixed `gear` (UNIT_TYPES).
 function kit(u, role) {
-  if (u.body) return modulesWith(u, role).filter(id => isWorking(u, id)).map(id => ({ id, def: BODIES[u.type].modules[id], state: u.body.modules[id] }));
+  if (u.body) return modulesWith(u, role).filter(id => isWorking(u, id)).map(id => ({ id, def: moduleOf(u, id), state: u.body.modules[id] }));
   const def = statsOf(u).gear?.[role];
   if (!def || u.hp <= 0) return [];
   u.gear ??= {};
@@ -91,6 +91,8 @@ function tryLaunch(u, target, dt = 0) {
     for (let i = 0; i < n; i++) missiles.push({ ...lob(u, target, pod.munition, from), guidance, wait: i * SALVO_GAP, delay: i * SALVO_GAP });
     u.firedAt = missionTime;
     SOUNDS.rocket(u);
+    const ahead = vNormalize([target.x - u.x, target.y - u.y, 0]);
+    backblast(from, ahead);
     emit('launch', { unit: u, target, module: id });
     launched = true;
   }
@@ -160,7 +162,7 @@ const makeCloud = (kind, [x, y, z], [vx, vy] = [0, 0]) => ({ id: -nextId++, kind
 function deploy(u, kind, threat) {
   const id = modulesWith(u, 'cm').find(id => {
     const m = u.body.modules[id];
-    return BODIES[u.type].modules[id].kind === kind && m.ammo > 0 && missionTime >= (m.readyAt ?? 0) && isWorking(u, id);
+    return moduleOf(u, id).kind === kind && m.ammo > 0 && missionTime >= (m.readyAt ?? 0) && isWorking(u, id);
   });
   if (!id) return;
   const def = COUNTERMEASURES[kind], m = u.body.modules[id];
@@ -189,6 +191,7 @@ function updateCountermeasures(dt) {
   clouds = clouds.filter(c => {
     c.x += c.vx * dt;
     c.y += c.vy * dt;
+    if (c.kind === 'flare') flareTrail(c);
     return (c.age += dt) < COUNTERMEASURES[c.kind].life;
   });
   for (const u of units) if (u.body && u.hp > 0 && !u.cmHold && powered(u)) defend(u);
@@ -214,7 +217,7 @@ function lob(u, target, weapon, from) {
 
 function updateMissiles(dt) {
   missiles = missiles.filter(m => {
-    if (m.wait > 0) { m.wait -= dt; return true; }
+    if (m.wait > 0) { if ((m.wait -= dt) <= 0) launchPuff([m.x, m.y, m.z]); return true; }
     if (m.guidance) steer(m, Math.min(dt, m.fuel));
     const step = Math.min(dt, m.fuel), from = [m.x, m.y, m.z];
     const to = [m.x + m.vx * step, m.y + m.vy * step, m.z + m.vz * step - m.drop * step * step / 2];
@@ -227,9 +230,20 @@ function updateMissiles(dt) {
     const decoy = m.guidance && m.seekId < 0 && clouds.find(c => c.id === m.seekId);
     if (decoy && Math.hypot(decoy.x - m.x, decoy.y - m.y, decoy.z - m.z) < SEEKER.fuse) return detonate(m, to, null);
     if (m.fuel <= 1e-9) return detonate(m, to, null);
-    addParticle({ x: m.x - m.vx * 0.07, y: m.y - m.vy * 0.07, z: m.z - m.vz * 0.07, life: 0.22, color: '#cfc8ba66', radius: 1.2, grow: 5 });
+    const [lx, ly] = laneOf(m, missionTime);
+    exhaust(m.x + lx - m.vx * 0.04, m.y + ly - m.vy * 0.04, m.z - m.vz * 0.04);
     return true;
   });
+}
+
+// Where a rocket is drawn beside its true path, so that a salvo reads as separate rounds: each
+// gets its own lane, leaving from the tube and closing on the target. Looks only.
+function laneOf(m, now) {
+  const i = Math.round(m.delay / SALVO_GAP), target = liveUnit(m.targetId);
+  const open = clamp((now - m.born - m.delay) * 3, 0, 1) * (target ? clamp(Math.hypot(target.x - m.x, target.y - m.y) / 110, 0, 1) : 1);
+  const off = (i % 2 ? 1 : -1) * (5 + 8 * (Math.floor(i / 2) % 2) + Math.sin(now * 11 + i * 2.3) * 1.2) * open;
+  const n = Math.hypot(m.vx, m.vy) || 1;
+  return [-m.vy / n * off || 0, m.vx / n * off || 0];
 }
 
 // The warhead goes off at `at`: into `unit` along the flight path, and on whoever stands
@@ -237,7 +251,9 @@ function updateMissiles(dt) {
 function detonate(m, at, unit) {
   const def = MUNITIONS[m.weapon], source = liveUnit(m.sourceId), { types, pen, sure } = def;
   const impact = { x: at[0], y: at[1] };
-  explosion(at[0], at[1], 6, at[2]);
+  const seen = surfaceOf(unit, at);
+  explosion(seen[0], seen[1], 6, seen[2], 'burst');
+  if (unit && statsOf(unit).kind === 'structure') addSoot(...seen, 8);
   if (unit) {
     const dir = vNormalize([m.vx, m.vy, m.vz]);
     damage(unit, def.damage, source, { types, pen, sure, from: m.origin, ray: { origin: vSub(at, vScale(dir, 40)), dir } });
@@ -364,7 +380,7 @@ function updateDefenses(dt) {
       emit('intercept', { unit: u, target, hit });
       if (!hit) continue;
       if (target.drone) target.hp -= 20;
-      else { missiles = missiles.filter(m => m !== target); explosion(target.x, target.y, 3, target.z); }
+      else { missiles = missiles.filter(m => m !== target); explosion(target.x, target.y, 3, target.z, 'air'); }
     }
   }
 }

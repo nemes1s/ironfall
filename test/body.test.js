@@ -126,7 +126,7 @@ test('damage to a destroyed part carries on to its parent', () => {
 // Kills one node with exactly enough damage, so nothing spills over.
 const KILL = `globalThis.kill = (u, part, module) => {
   const n = module ? u.body.modules[module] : u.body.parts[part];
-  const r = module ? (BODIES[u.type].modules[module].resist ?? MODULE_RESIST) : BODIES[u.type].parts[part].resist;
+  const r = module ? (moduleOf(u, module).resist ?? MODULE_RESIST) : BODIES[u.type].parts[part].resist;
   applyHit(u, part, module || null, n.hp / (1 - r.kinetic), { kinetic: 1 }); syncHp(u);
 };`;
 

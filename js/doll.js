@@ -2,17 +2,17 @@
 // a pip inside its part, heat as a glow. Drawn in doll units; the caller scales.
 const DOLL = {
   w: 32, h: 44,
-  track: '#0c1a1d',           // behind a part's hp fill
-  ok: PALETTE.teal, worn: PALETTE.signal, critical: PALETTE.alert, wornAt: 0.6, criticalAt: 0.3,
+  track: '#0a1233',           // behind a part's hp fill
+  ok: PALETTE.key, worn: PALETTE.signal, critical: PALETTE.alert, wornAt: 0.6, criticalAt: 0.3,
   fill: 0.2, wornFill: 0.55,  // strength of the hp fill: intact stays quiet
   dead: '#2a1512', mark: PALETTE.alert, // destroyed part, and its cross
-  gone: '#5b7478',            // dashed outline left by a severed part
-  pip: '#eef6f6', lost: '#33474a', hot: '#ff7a2f', pipSize: 2, // module states (worn below half hp)
+  gone: '#5f6c9a',            // dashed outline left by a severed part
+  pip: '#eef1fa', lost: '#38405f', hot: '#ff7a2f', pipSize: 2, // module states (worn below half hp)
   glow: 'rgba(255, 96, 32, ', glowFrom: 0.4, // part heat glows above this share of HEAT.limit
-  crit: '#fff27a', critTime: 0.6, // part flash after a crit
+  crit: '#ffffff', critTime: 0.6, // part flash after a crit
   jammed: '#d46bff',          // pip of a jammed gun
   lock: PALETTE.alert,         // frame: a passive receiver hears a lock or a guided missile on this mech
-  plate: '#cfeee6', plateFull: 60, plateMax: 1, // inner rim: width = front armor / plateFull, up to plateMax
+  plate: '#d3dcf7', plateFull: 60, plateMax: 1, // inner rim: width = front armor / plateFull, up to plateMax
 };
 
 // Outlines inside a part's frame (BODIES `doll`), 0..1 across and down. The first is the part
@@ -142,7 +142,7 @@ function drawPaperdoll(ctx, u) {
 
 // Module pips in rows inside the part, as many columns as fit.
 function drawPips(ctx, u, partId, [x, y, w, h]) {
-  const ids = Object.keys(BODIES[u.type].modules).filter(id => BODIES[u.type].modules[id].part === partId);
+  const ids = Object.keys(modulesOf(u)).filter(id => moduleOf(u, id).part === partId);
   const size = DOLL.pipSize, step = size + 1, cols = Math.max(1, Math.floor((w - 1) / step));
   const left = x + (w - Math.min(cols, ids.length) * step + 1) / 2;
   ids.forEach((id, i) => {

@@ -26,6 +26,7 @@ const VALIDATE = `{
     if (u.kind !== 'structure') positive(where, u, 'speed');
     if (u.kind !== 'mech' && !(plated(u.armor) && u.depth >= 0)) bad(where + ': needs armor faces and depth');
     if (u.weapon && !(WEAPONS[u.weapon]?.pen > 0)) bad(where + ': weapon ' + u.weapon + ' needs pen');
+    for (const item of u.salvage ?? []) if (!ITEMS[item]) bad(where + ': unknown salvage ' + item);
     // Vehicles and structures carry missile kit as fixed gear (mechs: BODIES modules).
     for (const [role, g] of Object.entries(u.gear ?? {})) {
       const label = where + ' gear ' + role;
@@ -71,6 +72,13 @@ const VALIDATE = `{
       if (!(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 32 && y + h <= 44)) bad(where + ' part ' + id + ': doll rect off the 32×44 doll');
       resistOk(where + ' part ' + id, p.resist);
     }
+    if (!body.mounts) bad(where + ': needs mounts');
+    for (const [id, mount] of Object.entries(body.mounts || {})) {
+      if (!parts[mount.part]) bad(where + ' mount ' + id + ': unknown part ' + mount.part);
+      if (!MODULE_ROLES[mount.accepts] && mount.accepts !== 'weapon') bad(where + ' mount ' + id + ': unknown accepts ' + mount.accepts);
+      if (mount.stock && !ITEMS[mount.stock]) bad(where + ' mount ' + id + ': unknown stock ' + mount.stock);
+      if (mount.stock && ITEMS[mount.stock].role !== mount.accepts) bad(where + ' mount ' + id + ': stock role');
+    }
     const mods = Object.entries(body.modules);
     if (body.modules.reactor?.role !== 'reactor' || body.modules.reactor.part !== 'torso') bad(where + ': needs a reactor in the torso');
     if (!mods.some(([, m]) => m.role === 'weapon') && u.weapon) bad(where + ': armed but no weapon module');
@@ -91,6 +99,15 @@ const VALIDATE = `{
     }
     const drawn = typeof MODELS[type] === 'object' ? [...Object.keys(MODELS[type]), ...(RIGS[type]?.hipHeight ? ['legL', 'legR'] : [])] : [];
     if (drawn.sort().join() !== Object.keys(parts).sort().join()) bad(where + ': MODELS parts [' + drawn + '] differ from BODIES parts [' + Object.keys(parts).sort() + ']');
+  }
+
+  for (const [id, item] of Object.entries(ITEMS)) {
+    const where = 'item ' + id;
+    if (!item.name) bad(where + ': needs a name');
+    if (!MODULE_ROLES[item.role]) bad(where + ': unknown role ' + item.role);
+    if (!(item.hp > 0)) bad(where + ': hp must be > 0');
+    if (item.role === 'weapon' && !(WEAPON_KINDS.includes(item.kind) && item.damage > 0 && item.reload > 0 && item.range > 0 && item.heat > 0))
+      bad(where + ': weapon needs kind, damage, reload, range and heat');
   }
 
   for (const [key, up] of Object.entries(UPGRADES)) {
@@ -121,6 +138,8 @@ const VALIDATE = `{
     for (const [type, x, y] of m.spawns) {
       if (!UNIT_TYPES[type]) bad(where + ': unknown spawn type ' + type);
       if (!tileOk([x, y])) bad(where + ': spawn off map ' + type + ' ' + x + ',' + y);
+      const fit = m.spawns.find(s => s[0] === type && s[1] === x && s[2] === y)?.[4];
+      if (fit) for (const item of Object.values(fit)) if (!ITEMS[item]) bad(where + ': unknown fit item ' + item);
     }
     if (!m.objectives.some(o => o.primary)) bad(where + ': no primary objective');
     for (const o of m.objectives) {
@@ -156,9 +175,12 @@ test('the validator catches broken content', () => {
           ] });`,
       'js/config.js': src => src.replace("barrel:  { kind: 'structure', maxHp: 30,", "barrel:  { kind: 'structure', maxHp: 0,")
         .replace("relay:   { kind: 'structure',", "relay:   { gear: { droneBay: { kind: 'kite', ammo: 1 } }, kind: 'structure',"),
-      'js/bodies.js': src => src.replace("gunL: weapon('armL', 0, 24)", "gunL: weapon('armQ', 0, 24)")
-        .replace("rifle: weapon('armL', 0, 55)", "rifle: weapon('armL', 7, 55)").replace("gun: weapon('torso', 0, 22)", "gun: weapon('torso', 0, 90)")
+      'js/bodies.js': src => src.replace("gunL: gunMount('armL', 0, 'S', 'hareMg')", "gunL: gunMount('armQ', 0, 'S', 'hareMg')")
+        .replace("rifle: gunMount('armL', 0, 'M', 'lancerLaser')", "rifle: gunMount('armL', 7, 'M', 'lancerLaser')")
+        .replace("gun: gunMount('torso', 0, 'S', 'raiderMg')", "gun: gunMount('torso', 0, 'S', 'raiderMg')")
         .replace("box: [0.32, 0.22, 0.22] }, armR", "box: [0.32, 0.9, 0.22] }, armR"),
+      'js/items.js': src => src.replace("raiderMg:      { name: 'Raider machine gun', role: 'weapon', kind: 'mg', size: 'S', hp: 0.12, heat: 22,",
+        "raiderMg:      { name: 'Raider machine gun', role: 'weapon', kind: 'mg', size: 'S', hp: 0.12, heat: 90,"),
       'js/ground.js': src => src.replace("{ id: 'gravel', tile: 'gravel'", "{ id: 'gravel', tile: 'pebbles'"),
     },
   });

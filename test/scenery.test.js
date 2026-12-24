@@ -77,6 +77,54 @@ test('plants: every scrub tile has some, nowhere else, in uneven clumps of sever
   for (const kind of ['snag', 'dead', 'pine', 'brush']) assert.ok(got.kinds.includes(kind), 'missing ' + kind);
 });
 
+// A lance mech with every other unit gone, and a tree of `kind` to walk through.
+const alone = kind => {
+  const g = loadGame();
+  g.run(`showBriefing(); phase = 'play'; overlay.hidden = true;
+    var me = playerUnits()[0]; units = [me]; me.path = [];
+    var tree = trees.find(t => TREE_SPRITES[t.sprite].kind === '${kind}');
+    var far = trees.filter(t => Math.hypot(t.x - tree.x, t.y - tree.y) > 80)[0];`);
+  return g;
+};
+const ticks = (g, n) => g.run(`for (let i = 0; i < ${n}; i++) update(1 / 60)`);
+const fallOf = (g, name = 'tree') => g.run(`${name}.fall ?? 0`);
+
+test('a mech knocks down a tree it walks into; the tree falls over, stays down, and others stand', () => {
+  const g = alone('pine');
+  g.run('seedRandom(77); var streamBefore = random(); seedRandom(77); me.x = tree.x; me.y = tree.y + 2');
+  ticks(g, 1);
+  const justHit = fallOf(g);
+  ticks(g, 9);
+  const midFall = fallOf(g);
+  ticks(g, 60);
+  assert.equal(g.run('random()'), g.run('streamBefore'), 'knocking a tree drew from the battle stream');
+  assert.ok(justHit < 0.5, `tree was flat at once: ${justHit}`);
+  assert.ok(midFall > justHit && midFall < 1, `no fall in progress: ${midFall}`);
+  assert.equal(fallOf(g), 1, 'tree never reached the ground');
+  g.run('me.x = tree.x + 300; me.y = tree.y + 300');
+  ticks(g, 30);
+  assert.equal(fallOf(g), 1, 'tree stood back up');
+  assert.equal(fallOf(g, 'far'), 0, 'a tree nobody touched fell');
+});
+
+test('brush is trampled flat, and a vehicle crushes plants too', () => {
+  const g = alone('brush');
+  g.run('me.x = tree.x; me.y = tree.y');
+  ticks(g, 60);
+  assert.equal(fallOf(g), 1, 'brush under the mech still stands');
+  const h = alone('dead');
+  h.run("units = [spawnUnit('tank', ENEMY, [tree.x, tree.y])]");
+  ticks(h, 60);
+  assert.equal(fallOf(h), 1, 'a tank drove over the tree and it stands');
+});
+
+test('a mech walking past a tree, clear of it, leaves it standing', () => {
+  const g = alone('pine');
+  g.run('me.x = tree.x + statsOf(me).size + 14; me.y = tree.y');
+  ticks(g, 30);
+  assert.equal(fallOf(g), 0);
+});
+
 test('plant sprites: distinct, rooted, dull, and the same on every load', () => {
   const read = () => JSON.parse(loadGame().run(`JSON.stringify(TREE_SPRITES.map((s, n) => {
     const { w, h, data } = treePixels(n);

@@ -11,6 +11,7 @@ No build step, no dependencies. Browser loads plain scripts in `index.html` orde
 ## Content is data
 Add content by editing tables, not engine code:
 - units → `UNIT_TYPES` + `RIGS` (config.js) + `MODELS` (models.js)
+- mech modules → `ITEMS` (items.js) fitted onto `BODIES.mounts`
 - missions → `MISSIONS` (missions.js)
 - objective kinds → `OBJECTIVE_TYPES` (objectives.js)
 - upgrades → `UPGRADES`, `POWER_SUPPLY`; options → `OPTIONS`; difficulty → `DIFFICULTY`
@@ -22,8 +23,10 @@ Add content by editing tables, not engine code:
 - Simulation (`game.js`, `map.js`, `objectives.js`) must not read input or draw. Render/input/audio read state; they never change the battle outcome (audio uses `Math.random`, sim uses seeded `random()`).
 
 ## Layers (load order = dependency order)
-`config → util → events → options → missions → objectives → map → iso → models → audio → effects → game → render → input → campaign → main`
+The full order is in `docs/DESIGN.md` → Seams (`config → util → events → tuning → … → campaign → debug → main`).
 A file may only use names from files above it at load time.
+
+New look-and-feel numbers go through `tunables()` / `tune()` (tuning.js), which puts them in the debug menu.
 
 ## Testability
 - Everything runs headless via `test/harness.js` `loadGame()` (fresh VM per call).

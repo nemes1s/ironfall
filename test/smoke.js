@@ -281,7 +281,7 @@ run(`{
   campaign = newCampaign();
   showBriefing();
   phase = 'play';
-  salvage = 250;
+  bounty = 250;
   for (const o of objectives) if (o.primary) o.status = 'done';
   const before = campaign.credits;
   endMission(true);

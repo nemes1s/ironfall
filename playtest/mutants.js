@@ -9,10 +9,10 @@ const { balance } = require('./balance');
 const T1 = 'mission-tactician-normal-m1-s1', T2 = 'mission-tactician-easy-m2-s1', T3 = 'mission-tactician-normal-m3-s1';
 const MUTANTS = [
   { name: 'cooldown goes NaN', expect: 'nan', jobs: [T1],
-    patch: { 'js/game.js': [['u.cooldown = stats.reload * slow * (0.9 + random() * 0.2);', 'u.cooldown = stats.reload * slow * (0.9 + random() * 0.2) * NaN;']] } },
+    patch: { 'js/game.js': [['const wait = stats.reload * slow * (0.9 + random() * 0.2);', 'const wait = stats.reload * slow * (0.9 + random() * 0.2) * NaN;']] } },
   { name: 'player mechs never step', expect: 'stuck', jobs: [T1],
     patch: { 'js/game.js': [['const step = Math.min(', 'const step = u.team === PLAYER ? 0 : Math.min(']] } },
-  { name: 'walls do not block movement', expect: 'unwalkable', jobs: ['mission-tactician-normal-m3-s1', 'mission-tactician-normal-m1-s1', 'mission-rusher-hard-m2-s1'],
+  { name: 'walls do not block movement', expect: 'unwalkable', jobs: ['mission-tactician-easy-m1-s1', 'mission-rusher-easy-m2-s1', 'mission-tactician-hard-m3-s1'],
     patch: { 'js/game.js': [['if (isWalkableAt(nx, ny)) { u.x = nx; u.y = ny; }', 'if (true) { u.x = nx; u.y = ny; }']] } },
   { name: 'crate heal not clamped', expect: 'hp-overflow', jobs: [T2, 'mission-rusher-easy-m1-s1', 'mission-rusher-easy-m2-s1'],
     patch: { 'js/body.js': [['part.hp = Math.min(part.max, part.hp + part.max * share);', 'part.hp = part.hp + part.max * share;'],
@@ -20,8 +20,8 @@ const MUTANTS = [
   { name: 'part hp goes below zero', expect: 'body', jobs: [T1, T3],
     patch: { 'js/body.js': [['part.hp = Math.max(0, part.hp - dealt);\n    if (!part.hp)', 'part.hp = part.hp - dealt;\n    if (part.hp <= 0)']] } },
   { name: 'lost arm still fires', expect: 'fired-module', jobs: [T1, 'mission-tactician-hard-m2-s2', 'mission-rusher-normal-m2-s1'],
-    patch: { 'js/body.js': [[" && u.body.parts[BODIES[u.type].modules[moduleId].part].state === 'ok'", '']] } },
-  { name: 'overheated module still works', expect: 'fired-module', jobs: ['mission-tactician-normal-m3-s5', 'mission-rusher-easy-m2-s5', 'mission-rusher-easy-m3-s4'],
+    patch: { 'js/body.js': [[" && u.body.parts[moduleOf(u, moduleId).part].state === 'ok'", '']] } },
+  { name: 'overheated module still works', expect: 'fired-module', jobs: ['mission-rusher-easy-m3-s1', 'mission-rusher-easy-m1-s4', 'mission-rusher-easy-m3-s5'],
     patch: { 'js/body.js': [['return m.hp > 0 && !m.hot && ', 'return m.hp > 0 && ']] } },
   { name: 'jammed module fires', expect: 'fired-module', about: 'jammed', jobs: ['mission-rusher-easy-m1-s3', 'mission-rusher-easy-m3-s2', 'mission-rusher-normal-m2-s3'],
     patch: { 'js/body.js': [[' && !(m.jammed > 0)', '']] } },
@@ -41,13 +41,13 @@ const MUTANTS = [
     patch: { 'js/body.js': [['if ((d.age += dt) >= DEBRIS.grace)', 'if ((d.age += dt) >= Infinity)']] } },
   { name: 'missile fuel never burns', expect: 'missile', jobs: [T1, T3],
     patch: { 'js/missiles.js': [['m.fuel -= step;', '']] } },
-  { name: 'missile homes without track', expect: 'missile', about: 'contact', jobs: [T1, T3],
+  { name: 'missile homes without track', expect: 'missile', about: 'contact', jobs: ['mission-tactician-easy-m1-s1', 'mission-tactician-easy-m2-s1', 'mission-rusher-hard-m3-s2'],
     patch: { 'js/missiles.js': [["if (guidance === 'laser') return designatorsOf(team)", "if (guidance === 'laser') return true || designatorsOf(team)"]] } },
   { name: 'point defense ignores range', expect: 'point-defense', jobs: [T1, T3],
     patch: { 'js/missiles.js': [['t.team !== u.team && distance(u, t) <= rules.range', 't.team !== u.team']] } },
   { name: 'flares never decoy', expect: 'missile-hit', about: 'ir countered',
-    // Few seekers meet flares in any one battle: pinned to six, where flares off hit 11 of 20 (on: 0 of 18).
-    jobs: [1, 2].map(s => 'mission-tactician-easy-m1-s' + (s + 1)).concat(['mission-tactician-easy-m2-s2', 'mission-tactician-easy-m2-s3', 'mission-tactician-easy-m3-s4', 'mission-tactician-easy-m3-s5']),
+    // Few seekers meet flares in any one battle: pinned to six, where flares off hit 19 of 24 (on: 0 of 28).
+    jobs: ['mission-tactician-normal-m1-s2', 'mission-tactician-normal-m3-s2', 'mission-tactician-hard-m1-s5', 'mission-tactician-hard-m3-s2', 'mission-rusher-easy-m3-s3', 'mission-rusher-hard-m3-s3'],
     patch: { 'js/missiles.js': [['for (const c of clouds) if (COUNTERMEASURES[c.kind].channel)', "for (const c of clouds) if (c.kind !== 'flare' && COUNTERMEASURES[c.kind].channel)"]] } },
   { name: 'upgrades sold on credit', expect: 'economy', jobs: [T1],
     patch: { 'js/campaign.js': [["if (campaign.credits < upgrade.cost[level]) return 'Not enough credits';", '']] } },
@@ -72,6 +72,10 @@ const MUTANTS = [
     patch: { 'js/game.js': [['u.wanderTimer = 3 + random() * 4;', 'u.wanderTimer = 3 + Math.random() * 4;']] } },
   { name: 'lancer hits ten times harder', expect: 'damage-share', about: 'lancer', jobs: [T1, 'mission-tactician-normal-m2-s1', T3],
     patch: { 'js/config.js': [['damage: 34,', 'damage: 340,']] } },
+  { name: 'hare deploys a medium cannon', expect: 'illegal-fit', jobs: [T1],
+    patch: { 'js/salvage.js': [["return sameFit(fit, stockFit(type)) ? undefined : fit;", "return type === 'hare' ? { ...stockFit('hare'), gunL: 'bulwarkCannon' } : (sameFit(fit, stockFit(type)) ? undefined : fit);"]] } },
+  { name: 'shot-out modules still salvage', expect: 'salvage', jobs: ['mission-tactician-easy-m1-s1'],
+    patch: { 'js/salvage.js': [['if (m.hp <= 0) { lost.push(item); continue; }', 'if (false && m.hp <= 0) { lost.push(item); continue; }']] } },
 ];
 
 // Findings a set of jobs produces, balance included; nondeterminism by playing each twice.

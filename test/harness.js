@@ -32,7 +32,7 @@ function script(src, patch) {
 const fakeContext = () => new Proxy({}, {
   get(store, key) {
     if (key === 'createImageData') return (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
-    if (key === 'createRadialGradient') return () => ({ addColorStop() {} });
+    if (key === 'createRadialGradient' || key === 'createLinearGradient') return () => ({ addColorStop() {} });
     if (key in store) return store[key];
     return (...args) => {
       if (key === 'arc' && args[2] < 0) throw new Error('arc: negative radius ' + args[2]);

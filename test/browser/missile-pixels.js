@@ -8,6 +8,7 @@
   const mortar = playerUnits().find(o => o.type === 'mortar');
   if (!mortar) return 'MISSILE_PIXELS_FAIL no mortar';
   const saved = missiles;
+  setTune('post.enabled', false); // world colours are checked ungraded; post-pixels.js checks the grade
   centerCameraOn([mortar.id]);
   const rocket = makeMissile(mortar, mortar, 'rocket', [mortar.x + 160, mortar.y + 60, 40], [1, 0, 0]);
   const patch = ([sx, sy]) => {
@@ -25,11 +26,11 @@
   missiles = saved; updateHud(); render();
 
   const card = [...document.querySelectorAll('#cards .card')].find(c => unitInSlot(+c.dataset.slot) === mortar);
-  const count = card.querySelector('.rkt'), box = card.getBoundingClientRect(), at = count?.getBoundingClientRect();
+  const count = card.querySelector('.rkt'), box = card.getBoundingClientRect(), counted = count?.getBoundingClientRect();
   const checks = [['rocket body', shown.body], ['rocket motor', shown.motor],
     ['sky clear without it', !cleared.body && !cleared.motor],
     ['cell counts rockets', count?.textContent === 'RKT ' + roundsLeft(mortar)],
-    ['count inside its cell', !!at && at.width > 0 && at.left >= box.left && at.right <= box.right && at.bottom <= box.bottom],
+    ['count inside its cell', !!counted && counted.width > 0 && counted.left >= box.left && counted.right <= box.right && counted.bottom <= box.bottom],
     ['count not clipped', !!count && count.parentElement.scrollWidth <= count.parentElement.clientWidth]];
   // Lock ring on an enemy moved next to the mortar; warning on the Hare when it is locked.
   const hare = playerUnits().find(o => o.type === 'hare'), foe = units.find(o => o.team === ENEMY && o.body);
@@ -37,7 +38,8 @@
   foe.x = mortar.x + 110; foe.y = mortar.y - 40;
   updateSenses(PLAYER, true); updateFog(); centerCameraOn([mortar.id]);
   const r = statsOf(foe).size * 1.9, [fx, fy] = toScreen(foe.x, foe.y);
-  const red = ([x, y]) => any(patch([x, y]), (r, g, b) => r > 225 && g > 50 && g < 105 && b > 40 && b < 90);
+  const [lr, lg, lb] = [1, 3, 5].map(i => parseInt(DOLL.lock.slice(i, i + 2), 16));
+  const red = ([x, y]) => any(patch([x, y]), (r, g, b) => Math.abs(r - lr) < 30 && Math.abs(g - lg) < 40 && Math.abs(b - lb) < 40);
   const ring = t => {
     mortar.lock = t === null ? null : { id: foe.id, t, time: 1, at: missionTime };
     render();
@@ -87,14 +89,15 @@
     const [x, y] = toScreen(hover[0], hover[1], DRONE_HEIGHT), arms = [[6, 3], [-6, -3], [6, -3], [-6, 3]];
     const near = test => arms.some(([dx, dy]) => any(patch([x + dx * 0.5, y + dy * 0.5]), test));
     return { hub: any(patch([x, y]), (r, g, b) => r > 215 && g > 228 && b > 225),
-      teal: near((r, g, b) => g > 180 && r < 170 && b > 150), orange: near((r, g, b) => r > 220 && g > 100 && g < 185 && b < 140) };
+      key: near((r, g, b) => r > 215 && g > 185 && b < 110), orange: near((r, g, b) => r > 220 && g > 100 && g < 185 && b < 140) };
   };
   centerCameraOn([mortar.id]);
   const clear = fly(null), ours = fly(PLAYER), theirs = fly(ENEMY);
   drones = keptDrones; render();
-  checks.push(['no drone, no mark', !clear.hub && !clear.teal && !clear.orange],
-    ['own drone shows teal', ours.hub && ours.teal], ['enemy drone shows orange', theirs.hub && theirs.orange]);
+  checks.push(['no drone, no mark', !clear.hub && !clear.key && !clear.orange],
+    ['own drone shows yellow', ours.hub && ours.key], ['enemy drone shows orange', theirs.hub && theirs.orange]);
 
+  resetTune('post.');
   const failed = checks.filter(([, ok]) => !ok).map(([what]) => what);
   return failed.length ? `MISSILE_PIXELS_FAIL ${failed.join('; ')} ${JSON.stringify({ shown, cleared, none, half, full, quiet, warned, bare, smoke, lit, noChaff, chaff, clear, ours, theirs })}` : `MISSILE_PIXELS_OK ${checks.length} checks`;
 })();

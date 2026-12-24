@@ -1,20 +1,21 @@
-/* HUD look: thin chamfered frames on dark glass, flat colour, no shadows. Teal is ours, signal
-   means caution or the ordered target, alert means enemy or critical; the three match PALETTE
-   in js/config.js (test/style.test.js). The battle layout follows MechCommander: command
+/* HUD look: thin chamfered frames on dark glass, flat colour, no shadows. Yellow is ours over deep
+   blue, signal means caution or the ordered target, alert means enemy or critical; the four
+   match PALETTE in js/config.js (test/style.test.js). The battle layout follows MechCommander: command
    panel top left, objectives top right, a cell per mech along the bottom. Its boxes are
    mirrored in test/harness.js hudLayout. */
 :root {
   color-scheme: dark;
-  --black: #070b0d;
-  --glass: rgba(9, 14, 17, .92);
-  --line: rgba(188, 218, 220, .36);
-  --faint: rgba(188, 218, 220, .14);
-  --text: #dde9e9;
-  --mute: #7d999c;
-  --teal: #3fe0b8;
-  --signal: #ffb02e;
-  --alert: #ff4b3e;
-  --sil: #7fd4ff;
+  --black: #05081a;
+  --glass: rgba(8, 13, 36, .92);
+  --line: rgba(126, 158, 255, .46);
+  --faint: rgba(126, 158, 255, .17);
+  --text: #e6ebf5;
+  --mute: #8d99c4;
+  --key: #ffd62e;
+  --deep: #1c3fa8;
+  --signal: #ff8121;
+  --alert: #ff2f55;
+  --sil: #b9a6ff;
   --ui: "Saira Semi Condensed", "Arial Narrow", sans-serif;
   --num: "Saira", "Arial Narrow", sans-serif;
   --cut: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 11px 100%, 0 calc(100% - 11px));
@@ -43,12 +44,12 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 
 #window { display: grid; grid-template-columns: 1fr 22px; height: 168px; }
 #screen { padding: 7px 0 0 8px; }
-#minimap { display: block; width: 228px; height: 114px; border: 1px solid var(--faint); background: #05080a; cursor: pointer; touch-action: none; }
+#minimap { display: block; width: 228px; height: 114px; border: 1px solid var(--faint); background: var(--black); cursor: pointer; touch-action: none; }
 #mapfoot { display: flex; justify-content: space-between; padding: 8px 2px 0; font: 400 11px/1.2 var(--ui); color: var(--mute); text-transform: uppercase; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
 #mapfoot b { color: var(--text); font-weight: 500; }
 #tabs { display: flex; flex-direction: column; gap: 2px; padding: 12px 1px 1px 0; }
 #tabs button { flex: 1; writing-mode: vertical-rl; border: 0; padding: 0; background: var(--faint); color: var(--mute); font-size: 10px; cursor: pointer; }
-#tabs button.on { background: var(--teal); color: var(--black); }
+#tabs button.on { background: var(--key); color: var(--black); }
 
 #data { display: none; grid-template-columns: 82px 1fr; gap: 8px; height: 156px; }
 #mfd.data #data { display: grid; }
@@ -56,7 +57,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 #data-doll { width: 82px; height: 113px; align-self: center; }
 #data tr.who th:first-child { color: var(--text); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 #data table { width: 100%; border-collapse: collapse; font: 400 11px/1.22 var(--ui); font-variant-numeric: tabular-nums; }
-#data th { text-align: left; color: var(--mute); font-weight: 500; }
+#data th { text-align: left; color: var(--mute); font-weight: 500; white-space: nowrap; }
 #data td, #data th { padding: 0 2px 0 0; }
 #data tr.sep th { padding-top: 3px; border-bottom: 1px solid var(--faint); }
 #data .warn { color: var(--signal); }
@@ -64,21 +65,21 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 
 #cmds { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 44px; gap: 3px; }
 .cmd { --cut: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border: 0; color: var(--text); font: 500 10px/1.2 var(--ui); letter-spacing: .02em; cursor: pointer; }
-.cmd svg { width: 18px; height: 16px; margin-bottom: 2px; fill: none; stroke: var(--teal); stroke-width: 1.3; }
+.cmd svg { width: 18px; height: 16px; margin-bottom: 2px; fill: none; stroke: var(--key); stroke-width: 1.3; }
 .cmd kbd { position: absolute; left: 4px; top: 2px; border: 0; padding: 0; font: 400 9px var(--ui); color: var(--mute); }
-.cmd:hover::before { background: #14262b; }
+.cmd:hover::before { background: var(--deep); }
 .cmd.on { background: var(--signal); }
-.cmd.on::before { background: #3a2a10; }
+.cmd.on::before { background: #3a1f0a; }
 
 /* ---- Objectives, top right -------------------------------------------- */
 #tasks { position: fixed; top: 10px; right: 104px; width: 270px; padding: 6px 10px 8px; }
 #objective .title { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
-#objective .title em { font-style: normal; color: var(--teal); white-space: nowrap; }
+#objective .title em { font-style: normal; color: var(--key); white-space: nowrap; }
 #objective ul { margin: 5px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.4; }
 #objective li { display: flex; gap: 8px; align-items: baseline; }
-#objective li i { flex: none; width: 7px; height: 7px; border: 1px solid var(--teal); }
+#objective li i { flex: none; width: 7px; height: 7px; border: 1px solid var(--key); }
 #objective li.done { color: var(--mute); }
-#objective li.done i { background: var(--teal); }
+#objective li.done i { background: var(--key); }
 #objective li.failed { color: var(--alert); text-decoration: line-through; }
 #objective li.failed i { border-color: var(--alert); background: var(--alert); }
 #objective small { color: var(--mute); }
@@ -96,11 +97,28 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 #options h2 { margin: 0 0 4px; }
 #options label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 #options select { min-height: 44px; margin-left: auto; padding: 0 10px; background: var(--black); color: var(--text); border: 1px solid var(--line); }
-#options input { width: 20px; height: 20px; margin: 0; accent-color: var(--teal); }
+#options input { width: 20px; height: 20px; margin: 0; accent-color: var(--key); }
+
+/* ---- Tuning menu (debug.js) ------------------------------------------- */
+#debug { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(340px, 100vw); overflow: auto; overscroll-behavior: contain; padding: 0 12px 16px; background: var(--black); color: var(--text); border-left: 1px solid var(--line); font: 400 12px var(--ui); }
+#debug[hidden] { display: none; }
+#debug header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 10px 0; background: var(--black); border-bottom: 1px solid var(--line); }
+#debug header h2 { margin: 0; }
+#debug header output { flex: 1; font-variant-numeric: tabular-nums; color: var(--key); }
+#debug summary { padding: 10px 0 6px; cursor: pointer; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+#debug label { display: grid; grid-template-columns: 1fr 112px 40px; align-items: center; gap: 8px; min-height: 28px; }
+#debug label select, #debug label input[type="color"], #debug label input[type="checkbox"] { grid-column: 2 / 4; justify-self: start; }
+#debug select { background: var(--black); color: var(--text); border: 1px solid var(--line); min-height: 26px; }
+#debug input { margin: 0; accent-color: var(--key); }
+#debug input[type="range"] { width: 100%; }
+#debug output { text-align: right; font-variant-numeric: tabular-nums; }
+#debug button { margin: 6px 0; }
+#debug textarea { width: 100%; background: var(--black); color: var(--text); border: 1px solid var(--line); font: 11px monospace; }
+.debug-actions { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* ---- Lance: a cell per mech, bottom left ------------------------------ */
 #lance { position: fixed; left: 10px; bottom: 144px; width: 596px; height: 18px; display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .16em; text-transform: uppercase; pointer-events: none; }
-#lance b { padding: 0 18px 0 8px; background: var(--teal); color: var(--black); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); }
+#lance b { padding: 0 18px 0 8px; background: var(--key); color: var(--black); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); }
 #lance::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
 
 #cards { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 4px; }
@@ -109,13 +127,14 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
   display: grid; grid-template-columns: 68px 1fr; grid-template-rows: 20px 4px 1fr; column-gap: 6px;
   width: 146px; height: 130px; padding: 1px; border: 0; text-align: left; color: var(--text); letter-spacing: 0; cursor: pointer;
 }
-.card.selected { background: var(--teal); }
-.card.selected::before { background: #08201d; }
+.card.selected { background: var(--key); }
+.card.selected::before { background: #13245c; }
+.card.selected::before { background: color-mix(in srgb, var(--deep) 62%, var(--black)); }
 .card .head { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding-right: 12px; background: var(--faint); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; overflow: hidden; white-space: nowrap; }
 .card .head b { align-self: stretch; display: grid; place-items: center; flex: none; width: 19px; background: var(--faint); font-weight: 600; }
-.card.selected .head { background: var(--teal); color: var(--black); }
+.card.selected .head { background: var(--key); color: var(--black); }
 .card .health { grid-column: 1 / -1; display: block; background: var(--faint); }
-.card .health i { display: block; height: 100%; background: var(--teal); -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); }
+.card .health i { display: block; height: 100%; background: var(--key); -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); }
 .card .doll { width: 64px; height: 88px; margin: 6px 0 0 5px; align-self: start; }
 .card .read { display: flex; flex-direction: column; align-items: flex-end; padding: 1px 6px 5px 0; }
 .card .read strong { font: 200 30px/1.15 var(--num); font-variant-numeric: tabular-nums; }
@@ -130,14 +149,14 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card.warn .health i { background: var(--signal); }
 .card.warn strong { color: var(--signal); }
 .card.crit { background: var(--alert); }
-.card.crit::before { background: #1f0d0c; }
+.card.crit::before { background: #240a16; }
 .card.crit .head { background: var(--alert); color: var(--black); }
 .card.crit .health i { background: var(--alert); }
 .card.crit strong { color: var(--alert); }
 .card.dead { opacity: .45; cursor: default; }
 
 /* ---- Screens: one column on the right, battlefield stays visible ------ */
-#overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(5, 9, 11, .4); overflow: auto; }
+#overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(4, 8, 26, .42); overflow: auto; }
 body:has(#overlay:not([hidden])) :is(#mfd, #tasks, #lance, #cards) { visibility: hidden; }
 #overlay[hidden] { display: none; }
 /* No height here: the grid stretches short screens, and a min-height would stop tall ones growing. */
@@ -145,23 +164,24 @@ body:has(#overlay:not([hidden])) :is(#mfd, #tasks, #lance, #cards) { visibility:
 .dialog p { margin: 0 0 14px; }
 h1 { margin: 0 0 16px; font: 200 48px/1.05 var(--num); text-transform: uppercase; letter-spacing: .03em; }
 .dialog:not(.wide) > h1:first-child { margin-top: 40px; } /* below the Options button */
-h2 { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; font: 600 11px var(--ui); color: var(--teal); text-transform: uppercase; letter-spacing: .22em; }
+h2 { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; font: 600 11px var(--ui); color: var(--key); text-transform: uppercase; letter-spacing: .22em; }
 h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.conditions { font-size: 11px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--mute); }
 h3 { margin: 0; font: 600 18px/1.2 var(--ui); text-transform: uppercase; letter-spacing: .1em; }
 .kicker { /* stops short of the Options button */
   display: flex; justify-content: space-between; align-items: flex-end; min-height: 26px; padding-bottom: 6px;
   border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
 }
 .dialog .kicker { margin: 0 92px 14px 0; }
-.kicker em { font-style: normal; color: var(--teal); }
+.kicker em { font-style: normal; color: var(--key); }
 kbd { border: 1px solid var(--line); padding: 0 5px; font: 500 12px var(--ui); }
 
 .start-button, .secondary { min-height: 48px; margin-top: 6px; padding: 10px 26px; font-size: 15px; cursor: pointer; }
-.start-button { border: 0; background: var(--teal); color: var(--black); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
+.start-button { border: 0; background: var(--key); color: var(--black); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 .start-button:hover { background: var(--text); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
 .secondary { border: 1px solid var(--line); background: transparent; color: var(--text); }
-.secondary:hover { border-color: var(--teal); color: var(--teal); }
+.secondary:hover { border-color: var(--key); color: var(--key); }
 .small, .link { color: var(--text); cursor: pointer; }
 .link { display: block; min-height: 44px; padding: 10px 0; border: 0; background: none; color: var(--mute); text-decoration: underline; }
 details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; cursor: pointer; }
@@ -170,14 +190,14 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 .objectives li { display: grid; grid-template-columns: 9px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--faint); }
 .objectives li::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--mute); }
 .objectives li.primary { font-weight: 600; }
-.objectives li.primary::before { border-color: var(--teal); background: var(--teal); }
-.objectives b { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--teal); }
+.objectives li.primary::before { border-color: var(--key); background: var(--key); }
+.objectives b { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--key); }
 
 .payout { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
 .payout td { padding: 7px 0; border-bottom: 1px solid var(--faint); }
 .payout td:last-child { text-align: right; white-space: nowrap; }
 .payout tr.failed td, .payout tr.open td { color: var(--mute); }
-.payout tr.total td { border-bottom: 0; border-top: 1px solid var(--line); font-weight: 600; color: var(--teal); }
+.payout tr.total td { border-bottom: 0; border-top: 1px solid var(--line); font-weight: 600; color: var(--key); }
 
 .dialog.wide { width: 100%; border-left: 0; }
 .lab { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
@@ -187,18 +207,29 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 .mech h3 small { display: block; font: 400 11px var(--ui); color: var(--mute); letter-spacing: .14em; }
 .mech ul { list-style: none; padding: 0; margin: 8px 0; }
 .mech li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--faint); }
+.upgrade-name { display: flex; align-items: center; gap: 8px; }
+.ico { flex: none; width: var(--ico-small, 11px); height: calc(var(--ico-small, 11px) * 0.9); margin-right: 3px; vertical-align: -1px; fill: none; stroke: var(--key); stroke-width: 1.5; stroke-linejoin: round; }
+.upgrade-name .ico { width: var(--ico, 18px); height: var(--ico, 18px); margin: 0; stroke-width: 1.2; }
 .upgrade-name b { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 .upgrade-name small { display: block; color: var(--mute); font-size: 11px; line-height: 1.35; }
 .pips { white-space: nowrap; }
-.pips i { display: inline-block; width: 10px; height: 5px; margin-left: 3px; vertical-align: middle; border: 1px solid var(--teal); }
-.pips i.on { background: var(--teal); }
+.pips i { display: inline-block; width: 10px; height: 5px; margin-left: 3px; vertical-align: middle; border: 1px solid var(--key); }
+.pips i.on { background: var(--key); }
 .small { min-width: 44px; min-height: 44px; padding: 0 6px; background: transparent; border: 1px solid var(--line); letter-spacing: 0; font-size: 12px; }
-.small.buy { border-color: var(--teal); color: var(--teal); }
+.small.buy { border-color: var(--key); color: var(--key); }
 .small:disabled { border-color: var(--faint); color: var(--mute); opacity: .55; cursor: default; }
 .power span, .stats { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .08em; }
-.stats { margin: 8px 0 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 0; }
+.stats dt { white-space: nowrap; }
+.stats dd { margin: 0; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
 .meter { height: 6px; background: var(--faint); }
-.meter i { display: block; height: 100%; background: var(--teal); }
+.meter i { display: block; height: 100%; background: var(--key); }
+.refit { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.mounts, .stores { list-style: none; padding: 0; margin: 0 0 12px; }
+.mounts li, .stores li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--faint); }
+.mounts li > div { flex: 1 1 160px; }
+.mounts small, .stores span { display: block; color: var(--mute); font-size: 12px; }
+.mech .secondary { min-height: 44px; margin: 8px 8px 0 0; }
 
 /* ---- Compact: narrow or short windows. The panel breaks into strips. --- */
 @media (max-width: 700px), (max-height: 520px) {

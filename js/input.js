@@ -143,7 +143,7 @@ function issueOrder(e) {
   if (target && target.team !== PLAYER) {
     for (const u of group) { u.order = 'attack'; u.targetId = target.id; u.repathTimer = 0; }
     SOUNDS.attackOrder();
-    pings.push({ x: target.x, y: target.y, life: 0.6, color: '#ff5a46' });
+    pings.push({ x: target.x, y: target.y, life: 0.6, color: PALETTE.alert });
     return;
   }
   const dest = groundUnderPointer(e);
@@ -156,7 +156,7 @@ function issueOrder(e) {
     u.path = findPath(u.x, u.y, dest.x + ox, dest.y + oy);
   });
   SOUNDS.moveOrder();
-  pings.push({ x: dest.x, y: dest.y, life: 0.6, color: SELECT_COLOR });
+  pings.push({ x: dest.x, y: dest.y, life: 0.6, color: PALETTE.key });
 }
 
 // Left click: select own unit (shift toggles), otherwise give an order.
@@ -335,6 +335,7 @@ document.getElementById('cmds').addEventListener('click', e => {
 
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
+  if (key === '`' || e.target.closest?.('#debug')) return; // the tuning menu's own (debug.js)
   if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs')) return; // Space works the controls there
   if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
   if (key === 'escape') { // with the Options panel open, Esc only closes that

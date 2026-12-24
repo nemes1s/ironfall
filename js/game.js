@@ -7,7 +7,7 @@ let crates = [];      // repair crates on the ground
 let pings = [];       // order markers on the ground
 let selected = new Set(); // ids of selected player units
 let nextId = 1, kills = 0, missionTime = 0;
-let salvage = 0;      // credits earned from kills this mission, banked on a win
+let bounty = 0;       // credits earned from kills this mission, banked on a win
 let objectives = [];  // the current mission's objectives, each with a live `status`
 let winCountdown = -1; // seconds until the win screen once primaries are done
 const STRANDED_GRACE = 6; // seconds the lance can't walk or shoot before the mission is lost
@@ -22,7 +22,7 @@ const statsOf = u => u.stats;
 const liveUnit = id => units.find(u => u.id === id && u.hp > 0);
 const playerUnits = () => units.filter(u => u.team === PLAYER && u.hp > 0);
 
-function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYPES[type], heading = random() * 2 * PI } = {}) {
+function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYPES[type], heading = random() * 2 * PI, fit } = {}) {
   const unit = {
     id: nextId++, type, team, slot, tag, stats, x, y, hp: stats.maxHp,
     heading, torso: heading,       // legs and torso turn separately
@@ -31,11 +31,22 @@ function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYP
     cooldown: random(), repathTimer: 0,
     homeX: x, homeY: y, wanderTimer: random() * 3, // enemy patrol area
     recoil: [0, 0], gunIndex: 0, hitFlash: 0,
-    body: stats.kind === 'mech' ? buildBody(type, stats) : null, // parts and modules; others have one hp pool
+    body: stats.kind === 'mech' ? buildBody(type, stats, team === PLAYER ? spawnFit(type) : fit) : null,
     armor: stats.kind !== 'mech' && stats.armor ? { ...stats.armor } : null, // mechs carry armor per part
   };
   units.push(unit);
+  applyFitStats(unit);
   return unit;
+}
+
+function applyFitStats(u) {
+  if (!u.body) return;
+  const sensor = moduleOf(u, 'sensor'), act = moduleOf(u, 'actL') || moduleOf(u, 'actR');
+  const next = { ...u.stats };
+  if (sensor?.sensors) next.sensors = sensor.sensors;
+  if (sensor?.sight) next.sight = (next.sight ?? next.aggro ?? 0) * sensor.sight;
+  if (act?.speed) next.speed = next.speed * act.speed;
+  u.stats = next;
 }
 
 // Sets up a fresh battle for `mission`. `statsFor(type)` gives each player mech's upgraded stats.
@@ -43,7 +54,7 @@ function startMission(mission, statsFor) {
   generateMap(mission.map);
   paintGround(mission.map.seed);
   units = []; shots = []; missiles = []; clouds = []; drones = []; beams = []; particles = []; crates = []; pings = []; debris = [];
-  nextId = 1; kills = 0; missionTime = 0; salvage = 0; winCountdown = -1; strandedTimer = STRANDED_GRACE;
+  nextId = 1; kills = 0; missionTime = 0; bounty = 0; winCountdown = -1; strandedTimer = STRANDED_GRACE;
   explored = new Uint8Array(MAP_W * MAP_H);
   visible = new Uint8Array(MAP_W * MAP_H);
   tracks = [new Map(), new Map()];
@@ -53,14 +64,15 @@ function startMission(mission, statsFor) {
   const facing = Math.atan2(MAP_H / 2 - sy, MAP_W / 2 - sx);
   mission.start.forEach((tile, i) =>
     spawnUnit(ROSTER[i], PLAYER, spawnPoint(...tile), { slot: i, stats: statsFor(ROSTER[i]), heading: facing }));
-  for (const [type, tx, ty, tag] of mission.spawns)
-    spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag });
+  for (const [type, tx, ty, tag, fit] of mission.spawns)
+    spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
 
   objectives = mission.objectives.map(o => ({ ...o, status: 'open', total: countLeft(o) }));
   selected = new Set(playerUnits().map(u => u.id));
   updateFog();
   updateSenses(PLAYER, true);
   updateSenses(ENEMY, true);
+  applyLanceCondition();
   buildCards();
   centerCameraOn([...selected]);
   emit('missionStart', { mission });
@@ -139,12 +151,15 @@ function bestTarget(enemy, range) {
 
 // Twist the torso toward the target and fire once it lines up. Heavier units twist slower.
 function aimAndFire(u, target, stats, dt) {
+  u.aimId = target.id; // for the targeting lines (telegraph.js); no rule reads it
+  u.aimedAt = missionTime;
   const angle = Math.atan2(target.y - u.y, target.x - u.x);
   const twistSpeed = stats.kind === 'structure' ? 3 : 70 / stats.size * (stats.twist || 1);
   u.torso = turnToward(u.torso, angle, dt * twistSpeed);
   const offAxis = Math.abs(turnToward(u.torso, angle, 9) - u.torso);
   if (offAxis >= 0.25) return;
   tryLaunch(u, target, dt); // pods reload on their own clock
+  if (mixedGuns(u)) return fireMixed(u, target, stats, offAxis);
   if (u.cooldown > 0) return;
   // Never through a squadmate: hold fire, and step aside if standing still.
   const spread = WEAPONS[stats.weapon].spread, blocker = clearShot(u, target, spread);
@@ -152,22 +167,48 @@ function aimAndFire(u, target, stats, dt) {
   const spot = stats.speed > 0 && !u.path.length && sidestep(u, target, blocker, spread);
   if (spot) { u.path = [spot]; u.dodgeSpot = spot; u.dodge = SIDESTEP_TIME; }
 }
+
+// Mixed fits: each identical-gun group has its own cooldown and only fires inside its range.
+function fireMixed(u, target, stats, offAxis) {
+  const d = distance(u, target) - statsOf(target).size;
+  u.groupCd ??= {};
+  u.groupIndex ??= {};
+  let blocked = null, spread = 0;
+  for (const g of weaponGroups(u)) {
+    if (d > g.spec.range || (u.groupCd[g.key] ?? 0) > 0) continue;
+    const ready = g.ids.filter(id => readyWeapons(u).includes(id));
+    if (!ready.length) continue;
+    spread = WEAPONS[g.spec.weapon].spread;
+    blocked = clearShot(u, target, spread, g.spec.splash);
+    if (blocked) break;
+    const module = ready.find(id => moduleOf(u, id).muzzle > (u.groupIndex[g.key] ?? -1)) ?? ready[0];
+    u.groupIndex[g.key] = moduleOf(u, module).muzzle;
+    const fitted = g.ids.length, working = g.ids.filter(id => isWorking(u, id)).length;
+    fire(u, target, { ...stats, ...g.spec }, offAxis, module, fitted / Math.max(1, working), g.key);
+  }
+  if (blocked) {
+    const spot = stats.speed > 0 && !u.path.length && sidestep(u, target, blocked, spread);
+    if (spot) { u.path = [spot]; u.dodgeSpot = spot; u.dodge = SIDESTEP_TIME; }
+  }
+}
 // A mech stepping aside keeps that route for a moment even though its target is in range.
 const dodging = u => u.dodge > 0;
 
 // Guns take turns. A mech fires only working weapon modules; with fewer of them, each
 // still cycles at the full reload, so the mech as a whole fires less often.
-function fire(u, target, stats, offAxis = 0) {
+function fire(u, target, stats, offAxis = 0, only = null, slowOnly = 1, group = null) {
   let module = null, slow = 1;
   if (u.body) {
-    const guns = readyWeapons(u), fitted = modulesWith(u, 'weapon').length, muzzleOf = id => BODIES[u.type].modules[id].muzzle;
+    const guns = only ? [only] : readyWeapons(u), fitted = only ? 1 : modulesWith(u, 'weapon').length, muzzleOf = id => moduleOf(u, id).muzzle;
     if (!guns.length) return;
-    module = guns.find(id => muzzleOf(id) > u.gunIndex) ?? guns[0];
+    module = only ?? guns.find(id => muzzleOf(id) > u.gunIndex) ?? guns[0];
     u.gunIndex = muzzleOf(module);
-    slow = fitted / guns.length;
-    addHeat(u, 'module', module, BODIES[u.type].modules[module].heat);
+    slow = only ? slowOnly : fitted / guns.length;
+    addHeat(u, 'module', module, moduleOf(u, module).heat);
   } else u.gunIndex = (u.gunIndex + 1) % RIGS[u.type].muzzles.length;
-  u.cooldown = stats.reload * slow * (0.9 + random() * 0.2);
+  const wait = stats.reload * slow * (0.9 + random() * 0.2);
+  if (group) { u.groupCd ??= {}; u.groupCd[group] = wait; }
+  else u.cooldown = wait;
   u.recoil[u.gunIndex] = 1;
   const muzzle = gunPoint(u, u.gunIndex);
   const hitZ = stats.weapon === 'mortar' ? 4 : chestHeight(target);
@@ -179,11 +220,11 @@ function fire(u, target, stats, offAxis = 0) {
     const over = u.body.modules[module].heat / HEAT.limit - HEAT.hold;
     if (over > 0 && random() < CRIT.jam.rate * over) {
       u.body.modules[module].jammed = CRIT.jam.time;
-      flagCrit(u, 'jam', BODIES[u.type].modules[module].part, module);
+      flagCrit(u, 'jam', moduleOf(u, module).part, module);
     }
   }
 
-  const spread = spreadOf(u, module, offAxis), aim = leadPoint(u, target, muzzle, hitZ);
+  const spread = spreadOf(u, module, offAxis), aim = leadPoint(u, target, muzzle, hitZ, module);
   const aimDist = Math.hypot(aim[0] - muzzle[0], aim[1] - muzzle[1]);
   const shot = {
     x: muzzle[0], y: muzzle[1], startZ: muzzle[2], muzzle, speed: stats.projectileSpeed,
@@ -204,9 +245,9 @@ function fire(u, target, stats, offAxis = 0) {
   if (stats.weapon !== 'laser') { shots.push(shot); return; }
   // A laser arrives at once: the whole line is one sweep.
   const stop = flyThrough(shot, muzzle, end), to = stop?.at ?? end;
-  beams.push({ from: muzzle, to, life: 0.25, color: u.team === PLAYER ? '#8ff6ff' : '#ff6b5e' });
+  beams.push({ from: muzzle, to: surfaceOf(stop?.unit, to), life: 0.25, color: u.team === PLAYER ? '#4f86ff' : '#ff4a3c' }); // ends where it is seen to burn
   resolveShot(shot, stop?.unit ?? null, to);
-  sparks(...to, 10, u.team === PLAYER ? '#c8fbff' : '#ff8a7a');
+  impactEffects(to, 'laser', u.team === PLAYER ? '#d6e4ff' : '#ff8a7a', stop?.unit);
 }
 
 // Flies `s` along a → b, striking everything in the way that it goes right through.
@@ -273,14 +314,14 @@ function destroy(u) {
 
   if (u.team === ENEMY) {
     kills++;
-    salvage += statsOf(u).bounty || 0;
+    bounty += statsOf(u).bounty || 0;
     if (statsOf(u).kind !== 'structure' && random() < CRATE_CHANCE) crates.push({ x: u.x, y: u.y });
   }
 
   // Fuel goes up and hurts everyone nearby, friend or foe; it can set off other barrels.
   const blast = statsOf(u).explodes;
   if (blast) {
-    explosion(u.x, u.y, 20);
+    explosion(u.x, u.y, 20, 16, 'fuel');
     for (const o of units) {
       const d = distance(o, u);
       if (o !== u && o.hp > 0 && d < blast.radius) damage(o, blast.damage * (1 - d / blast.radius * 0.5), null, { types: WEAPON_DAMAGE.blast, from: u, pen: ARMOR.blastPen });
@@ -300,7 +341,7 @@ function updateShots(dt) {
       const stop = flyThrough(s, from, [s.x, s.y, shotZ(s)]);
       if (stop) {
         resolveShot(s, stop.unit, stop.at);
-        sparks(...stop.at);
+        impactEffects(stop.at, s.weapon, undefined, stop.unit);
         return false;
       }
     }
@@ -308,7 +349,7 @@ function updateShots(dt) {
 
     const impact = { x: s.targetX, y: s.targetY };
     if (s.splash) { // damage falls to half at the edge of the blast; friend or foe
-      explosion(s.targetX, s.targetY, 12, 6);
+      explosion(s.targetX, s.targetY, 12, 6, 'shell');
       const source = liveUnit(s.sourceId), types = WEAPON_DAMAGE[s.weapon];
       for (const o of units) {
         if (o.hp <= 0) continue;
@@ -318,7 +359,7 @@ function updateShots(dt) {
       emit('impact', { shot: s, unit: null, at: [s.targetX, s.targetY, s.endZ] });
     } else {
       resolveShot(s, null, [s.targetX, s.targetY, s.endZ]);
-      sparks(s.targetX, s.targetY, s.endZ);
+      impactEffects([s.targetX, s.targetY, s.endZ], s.weapon);
     }
     return false;
   });
@@ -334,9 +375,17 @@ function thinkPlayer(u, stats, dt) {
   if (u.order === 'attack' && !target) { u.order = null; u.path = []; }
 
   if (target) { // chase until in range, then stand and shoot
-    if (distance(u, target) - statsOf(target).size <= stats.range && hasShot(u, target)) {
+    const close = mixedGuns(u) ? engageRange(u) : stats.range, far = mixedGuns(u) ? maxGunRange(u) : stats.range;
+    const gap = distance(u, target) - statsOf(target).size;
+    if (gap <= close && hasShot(u, target)) {
       if (!dodging(u)) u.path = [];
       aimAndFire(u, target, stats, dt);
+    } else if (gap <= far && hasShot(u, target)) {
+      aimAndFire(u, target, stats, dt);
+      if ((u.repathTimer -= dt) <= 0) {
+        u.repathTimer = 0.8;
+        u.path = findPath(u.x, u.y, target.x, target.y);
+      }
     } else if ((u.repathTimer -= dt) <= 0) {
       u.repathTimer = 0.8;
       u.path = findPath(u.x, u.y, target.x, target.y);
@@ -344,7 +393,7 @@ function thinkPlayer(u, stats, dt) {
     return;
   }
   // Otherwise shoot whatever comes in range, even on the move; idle torsos scan around.
-  const enemy = nearestTarget(u, ENEMY, stats.range, { accept: o => canSee(PLAYER, o) && hasShot(u, o) });
+  const enemy = nearestTarget(u, ENEMY, mixedGuns(u) ? maxGunRange(u) : stats.range, { accept: o => canSee(PLAYER, o) && hasShot(u, o) });
   if (enemy) aimAndFire(u, enemy, stats, dt);
   else u.torso = turnToward(u.torso, u.heading + (u.moveBlend > 0.5 ? 0 : Math.sin(missionTime * 0.6 + u.id) * 0.8), dt * 1.5);
   if (u.order === 'move' && !u.path.length) u.order = null;
@@ -353,7 +402,7 @@ function thinkPlayer(u, stats, dt) {
 function thinkEnemy(u, stats, dt) {
   if (!stats.weapon) return; // relays, depots
   if (stats.kind === 'structure') {
-    const enemy = nearestTarget(u, PLAYER, stats.range, { accept: o => canSee(ENEMY, o, u) && hasShot(u, o) });
+    const enemy = nearestTarget(u, PLAYER, mixedGuns(u) ? maxGunRange(u) : stats.range, { accept: o => canSee(ENEMY, o, u) && hasShot(u, o) });
     if (enemy) aimAndFire(u, enemy, stats, dt);
     return;
   }
@@ -394,9 +443,10 @@ function thinkEnemy(u, stats, dt) {
   // Fire only at what is seen; otherwise head for where it was last known.
   const seen = canSee(ENEMY, target, u), at = seen ? target : trackOf(ENEMY, target) ?? target;
   const d = distance(u, at) - statsOf(target).size, clear = seen && hasShot(u, target);
-  if (d <= stats.range * 0.85 && clear) { if (!dodging(u)) u.path = []; }
+  const reach = mixedGuns(u) ? engageRange(u) : stats.range, far = mixedGuns(u) ? maxGunRange(u) : stats.range;
+  if (d <= reach * 0.85 && clear) { if (!dodging(u)) u.path = []; }
   else if ((u.repathTimer -= dt) <= 0) { u.repathTimer = 1; u.path = findPath(u.x, u.y, at.x, at.y); }
-  if (d <= stats.range && clear) aimAndFire(u, target, stats, dt);
+  if (d <= far && clear) aimAndFire(u, target, stats, dt);
   else u.torso = turnToward(u.torso, u.heading, dt * 4);
 }
 
@@ -495,6 +545,7 @@ function update(dt) {
     if (u.hp <= 0) continue;
     const stats = statsOf(u), oldX = u.x, oldY = u.y, oldPhase = u.gaitPhase;
     u.cooldown -= dt;
+    if (u.groupCd) for (const k of Object.keys(u.groupCd)) u.groupCd[k] -= dt;
     if (dodging(u) && (u.dodge -= dt) <= 0 && u.path[0] === u.dodgeSpot) u.path = [];
     if (u.team === PLAYER) thinkPlayer(u, stats, dt);
     else if (u.team === ENEMY) thinkEnemy(u, stats, dt);
@@ -511,6 +562,8 @@ function update(dt) {
     const footPlanted = Math.floor(u.gaitPhase / PI) !== Math.floor(oldPhase / PI);
     if (stats.kind === 'mech' && u.moveBlend > 0.4 && footPlanted && canSee(PLAYER, u)) footDust(u, stats);
   }
+  knockTrees();
+  updateTrees(dt);
   units = units.filter(u => u.hp > 0);
   separateUnits();
   updateShots(dt);

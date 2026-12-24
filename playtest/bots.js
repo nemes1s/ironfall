@@ -199,5 +199,48 @@ const monkey = () => ({
   },
 });
 
-const PERSONAS = { tactician, rusher, monkey };
+// Fits random legal modules from the shop and stores, then fights like the tactician.
+const refitter = () => {
+  const fight = tactician();
+  const bot = {
+    name: 'refitter',
+    thinkEvery: fight.thinkEvery,
+    explorer: fight.explorer,
+    intent: null,
+    shopped: false,
+    tried: new Set(),
+    mech: 0,
+    screen(d, v) {
+      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'refit'), onRefit = v.buttons.some(b => b.action === 'shop');
+      if (button(v, 'brief') && !onBrief && !onLab && !onRefit) { this.shopped = false; this.mech = 0; this.tried.clear(); }
+      if (!this.shopped && onBrief) { d.press(button(v, 'lab')); return; }
+      if (!this.shopped && onLab) {
+        const type = ['hare', 'bulwark', 'lancer', 'mortar'][this.mech];
+        const open = type && v.buttons.find(b => b.action === 'refit' && b.mech === type);
+        if (open) { d.press(open); return; }
+        this.shopped = true;
+      }
+      if (!this.shopped && onRefit) {
+        const shops = v.buttons.filter(b => b.action === 'shop' && !b.disabled && !this.tried.has('shop' + b.item));
+        if (shops.length && d.rng() < 0.45) {
+          const pick = shops[Math.floor(d.rng() * shops.length)];
+          this.tried.add('shop' + pick.item); d.press(pick); return;
+        }
+        const fits = v.buttons.filter(b => b.action === 'fit' && !this.tried.has('fit' + b.mech + b.mount + b.uid));
+        if (fits.length && d.rng() < 0.8) {
+          const pick = fits[Math.floor(d.rng() * fits.length)];
+          this.tried.add('fit' + pick.mech + pick.mount + pick.uid); d.press(pick); return;
+        }
+        d.press(button(v, 'lab'));
+        this.mech++;
+        return;
+      }
+      fight.screen(d, v);
+    },
+    think(d, v) { fight.think(d, v); },
+  };
+  return bot;
+};
+
+const PERSONAS = { tactician, rusher, monkey, refitter };
 module.exports = { PERSONAS, LAB_PLAN, Explorer, dist, centroid };
