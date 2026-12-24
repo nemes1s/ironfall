@@ -141,7 +141,7 @@ function drawLocks(visibleUnits) {
   ctx.strokeStyle = DOLL.lock;
   ctx.lineWidth = 2;
   for (const u of visibleUnits) {
-    const p = u.team === PLAYER ? (warnedOf(u) ? lockProgress(u, ENEMY) : 0) : lockProgress(u, PLAYER);
+    const p = u.team === PLAYER ? (threatened(u) ? lockProgress(u, ENEMY) : 0) : lockProgress(u, PLAYER);
     if (!p) continue;
     const [x, y] = toScreen(u.x, u.y), r = statsOf(u).size * 1.9;
     ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, -PI / 2, -PI / 2 + p * 2 * PI); ctx.stroke();

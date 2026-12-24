@@ -66,6 +66,11 @@ function lockProgress(target, team) {
 
 // Only a passive receiver tells a mech it is being locked.
 const warnedOf = u => sensorsOf(u).includes('esm') && lockProgress(u, u.team === PLAYER ? ENEMY : PLAYER) > 0;
+// A lock the receiver hears, or a guided missile already in the air after this unit.
+const inboundOn = u => missiles.some(m => m.guidance && m.team !== u.team && homingOn(m) === u.id);
+const threatened = u => warnedOf(u) || inboundOn(u);
+const CM_FLAG = { flare: 'FLR', chaff: 'CHF', smoke: 'SMK' };
+const chargesLeft = u => u.body ? modulesWith(u, 'cm').map(id => ({ kind: moduleOf(u, id).kind, ammo: u.body.modules[id].ammo })) : [];
 
 // ---- Launch ------------------------------------------------------------------------------
 
@@ -173,6 +178,7 @@ function deploy(u, kind, threat) {
     const a = across + (i % 2) * PI + tri() * 0.3, z = kind === 'smoke' ? 0 : chestHeight(u);
     clouds.push(makeCloud(kind, [u.x, u.y, z], [Math.cos(a) * def.speed, Math.sin(a) * def.speed]));
   }
+  SOUNDS.countermeasure(u, kind);
   emit('countermeasure', { unit: u, kind });
 }
 

@@ -5,14 +5,14 @@
    mirrored in test/harness.js hudLayout. */
 :root {
   color-scheme: dark;
-  --black: #05081a;
-  --glass: rgba(8, 13, 36, .92);
-  --line: rgba(126, 158, 255, .46);
-  --faint: rgba(126, 158, 255, .17);
+  --black: #070812;
+  --glass: rgba(11, 13, 26, .92);
+  --line: rgba(140, 158, 211, .46);
+  --faint: rgba(140, 158, 211, .17);
   --text: #e6ebf5;
-  --mute: #8d99c4;
+  --mute: #9399b1;
   --key: #ffd62e;
-  --deep: #1c3fa8;
+  --deep: #2c3f79;
   --signal: #ff8121;
   --alert: #ff2f55;
   --sil: #b9a6ff;
@@ -117,7 +117,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .debug-actions { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* ---- Lance: a cell per mech, bottom left ------------------------------ */
-#lance { position: fixed; left: 10px; bottom: 144px; width: 596px; height: 18px; display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .16em; text-transform: uppercase; pointer-events: none; }
+#lance { position: fixed; left: 10px; bottom: 158px; width: 596px; height: 18px; display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .16em; text-transform: uppercase; pointer-events: none; }
 #lance b { padding: 0 18px 0 8px; background: var(--key); color: var(--black); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); }
 #lance::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
 
@@ -125,10 +125,10 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card {
   --cut: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 0 100%);
   display: grid; grid-template-columns: 68px 1fr; grid-template-rows: 20px 4px 1fr; column-gap: 6px;
-  width: 146px; height: 130px; padding: 1px; border: 0; text-align: left; color: var(--text); letter-spacing: 0; cursor: pointer;
+  width: 146px; height: 144px; padding: 1px; border: 0; text-align: left; color: var(--text); letter-spacing: 0; cursor: pointer;
 }
 .card.selected { background: var(--key); }
-.card.selected::before { background: #13245c; }
+.card.selected::before { background: #1e2a52; }
 .card.selected::before { background: color-mix(in srgb, var(--deep) 62%, var(--black)); }
 .card .head { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding-right: 12px; background: var(--faint); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; overflow: hidden; white-space: nowrap; }
 .card .head b { align-self: stretch; display: grid; place-items: center; flex: none; width: 19px; background: var(--faint); font-weight: 600; }
@@ -146,6 +146,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card .ovr { color: var(--signal); }
 .card .sil { color: var(--sil); }
 .card .lck { color: var(--alert); }
+.card .cm { color: var(--key); }
 .card.warn .health i { background: var(--signal); }
 .card.warn strong { color: var(--signal); }
 .card.crit { background: var(--alert); }
@@ -156,7 +157,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card.dead { opacity: .45; cursor: default; }
 
 /* ---- Screens: one column on the right, battlefield stays visible ------ */
-#overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(4, 8, 26, .42); overflow: auto; }
+#overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(6, 8, 18, .42); overflow: auto; }
 body:has(#overlay:not([hidden])) :is(#mfd, #tasks, #lance, #cards) { visibility: hidden; }
 #overlay[hidden] { display: none; }
 /* No height here: the grid stretches short screens, and a min-height would stop tall ones growing. */
@@ -314,7 +315,7 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 @media (max-height: 520px) and (min-width: 701px) {
   #cmds { width: 278px; }
   #tasks { left: 286px; right: auto; top: 8px; width: 240px; }
-  .card { width: 96px; height: 104px; grid-template-columns: 46px 1fr; grid-template-rows: 18px 4px 1fr; column-gap: 2px; }
+  .card { width: 96px; height: 118px; grid-template-columns: 46px 1fr; grid-template-rows: 18px 4px 1fr; column-gap: 2px; }
   .card .head { gap: 3px; font-size: 10px; letter-spacing: .02em; }
   .card .head b { width: 14px; }
   .card .doll { width: 44px; height: 61px; margin: 8px 0 0 2px; }

@@ -100,12 +100,36 @@
   check('battle flat: ' + unflat().join(','), !unflat().length);
   check('counters in four cells', document.querySelectorAll('#status span').length === 4);
 
+  // UI blues: average the chrome tokens, and the selected card fill the player actually sees.
+  const rgbOf = css => {
+    css = css.trim();
+    const hex = css.match(/^#([0-9a-f]{6})$/i);
+    if (hex) return [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16));
+    const srgb = css.match(/^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+    if (srgb) return [1, 2, 3].map(i => Math.round(+srgb[i] * 255));
+    const n = css.match(/[\d.]+/g);
+    return n ? n.slice(0, 3).map(Number) : null;
+  };
+  const satOf = ([r, g, b]) => {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    return d ? d / (1 - Math.abs(max + min - 1)) : 0;
+  };
+  const chromaOf = ([r, g, b]) => (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  const root = getComputedStyle(document.documentElement);
+  const chrome = ['--black', '--glass', '--line', '--mute', '--deep'].map(name => rgbOf(root.getPropertyValue(name)));
+  const meanS = chrome.reduce((a, rgb) => a + satOf(rgb), 0) / chrome.length;
+  check(`UI blue mean saturation ${meanS.toFixed(3)}`, chrome.every(Boolean) && meanS <= 0.42);
+  const fill = rgbOf(getComputedStyle($('#cards .card.selected') || $('#cards .card'), '::before').backgroundColor);
+  check(`card fill chroma ${fill ? chromaOf(fill).toFixed(3) : 'none'}`, fill && chromaOf(fill) <= 0.22);
+
   // A cell under every warning its mech can raise at once: flags inside it, whole, and clear of the figure.
   for (const card of document.querySelectorAll('#cards .card')) {
     const flags = card.querySelector('.flags');
     const u = unitInSlot(+card.dataset.slot);
     flags.innerHTML = '<span class="ovr">OVR</span><span class="sil">SIL</span><span class="lck">LOCK</span>'
-      + (modulesWith(u, 'cm').length ? '<span class="ovr">HOLD</span>' : '') + (launchersOf(u).length ? '<span class="rkt">RKT 12</span>' : '');
+      + (modulesWith(u, 'cm').length ? '<span class="ovr">HOLD</span>' + chargesLeft(u).map(({ kind, ammo }) => `<span class="cm">${CM_FLAG[kind]} ${ammo}</span>`).join('') : '')
+      + (launchersOf(u).length ? '<span class="rkt">RKT 12</span>' : '');
     const box = card.getBoundingClientRect();
     const figure = card.querySelector('strong').getBoundingClientRect(), gauge = card.querySelector('.heat').getBoundingClientRect();
     const hits = (r, q) => q.width && r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5;

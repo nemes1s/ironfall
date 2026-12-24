@@ -34,8 +34,9 @@ const heatShare = u => clamp(Math.max(0, ...[...Object.values(u.body.parts), ...
 // The figures beside a cell's diagram. "Core" is `u.hp`: the worse of torso and reactor.
 function cardReadout(u) {
   if (!u) return '<strong>LOST</strong>';
-  const flags = [u.heatOverride && '<span class="ovr">OVR</span>', u.silent && '<span class="sil">SIL</span>', warnedOf(u) && '<span class="lck">LOCK</span>',
+  const flags = [u.heatOverride && '<span class="ovr">OVR</span>', u.silent && '<span class="sil">SIL</span>', threatened(u) && '<span class="lck">LOCK</span>',
     u.cmHold && modulesWith(u, 'cm').length && '<span class="ovr">HOLD</span>',
+    ...chargesLeft(u).map(({ kind, ammo }) => `<span class="cm">${CM_FLAG[kind]} ${ammo}</span>`),
     launchersOf(u).length && `<span class="rkt">RKT ${roundsLeft(u)}</span>`].filter(Boolean).join('');
   return `<strong>${Math.max(1, Math.round(u.hp / statsOf(u).maxHp * 100))}</strong><em>Core %</em>`
     + `<span class="heat">Heat<i style="--h:${Math.round(heatShare(u) * 100)}%"></i></span><span class="flags">${flags}</span>`;
@@ -93,7 +94,7 @@ function updateHud() {
   // Toggle buttons light up while every selected mech has the mode on.
   const picked = [...selected].map(liveUnit).filter(Boolean);
   for (const button of document.getElementById('cmds').querySelectorAll('[data-cmd]')) {
-    const flag = { override: 'heatOverride', silent: 'silent' }[button.dataset.cmd];
+    const flag = { override: 'heatOverride', silent: 'silent', cm: 'cmHold' }[button.dataset.cmd];
     if (flag) button.classList.toggle('on', picked.length > 0 && picked.every(u => u[flag]));
   }
 

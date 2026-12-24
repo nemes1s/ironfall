@@ -64,11 +64,11 @@ function hudLayout(w, h) {
   if (!narrow && !short) return {
     mfd: box(10, 10, 264, 313), status: box(10, 10, 264, 42), window: box(10, 58, 264, 168), cmds: box(10, 232, 264, 91),
     minimap: box(18, 65, 228, 114), tasks: box(w - 374, 10, 270, 110), 'options-button': box(w - 96, 10, 86, 44),
-    lance: box(10, h - 162, 596, 18), cards: box(10, h - 140, 596, 130),
+    lance: box(10, h - 176, 596, 18), cards: box(10, h - 154, 596, 144),
   };
   const top = { mfd: none, lance: none, window: box(w - 178, 62, 170, 90), minimap: box(w - 173, 67, 160, 80), 'options-button': box(w - 104, 8, 96, 44) };
   if (narrow) return { ...top, status: box(8, 8, w - 120, 42), tasks: box(8, 62, w - 194, 90), cmds: box(8, h - 99, w - 16, 91), cards: box(8, h - 271, w - 16, 166) };
-  return { ...top, status: box(8, 8, 270, 42), tasks: box(286, 8, 240, 90), cmds: box(w - 286, h - 99, 278, 91), cards: box(8, h - 112, 396, 104) };
+  return { ...top, status: box(8, 8, 270, 42), tasks: box(286, 8, 240, 90), cmds: box(w - 286, h - 99, 278, 91), cards: box(8, h - 126, 396, 118) };
 }
 
 function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console } = {}) {

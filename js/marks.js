@@ -19,10 +19,15 @@ function muteTone(canvas) {
   g.restore();
 }
 // Water keeps its colour, or it stops reading as water: paint it again over the muted ground.
+const CM_CALL = 1.2; // s a throw stays named over the mech
+const CM_NAME = { flare: 'FLARE', chaff: 'CHAFF', smoke: 'SMOKE' };
+let cmCalls = []; // { id, kind, until }
 on('missionStart', () => {
   muteTone(groundCanvas);
   paintWater(groundCanvas.getContext('2d'), waterSeed);
+  cmCalls = [];
 });
+on('countermeasure', ({ unit, kind }) => { cmCalls.push({ id: unit.id, kind, until: missionTime + CM_CALL }); });
 
 // Survey lines every `step` tiles, in ground coordinates.
 function drawGrid(c, step, color, width) {
@@ -74,6 +79,8 @@ function drawUnitMarks(visibleUnits) {
   ctx.textBaseline = 'alphabetic';
   for (const u of visibleUnits) {
     const stats = statsOf(u), share = u.hp / stats.maxHp, [sx, sy] = toScreen(u.x, u.y), top = sy - unitTop(u);
+    const call = cmCalls.find(c => c.id === u.id && missionTime < c.until);
+    if (call) text(CM_NAME[call.kind], sx - 16 * px, top - 28 * px, PALETTE.signal);
     if (u.team === PLAYER) {
       const color = share < DOLL.criticalAt ? PALETTE.alert : share < DOLL.wornAt ? PALETTE.signal : PALETTE.key;
       if (selected.has(u.id)) {

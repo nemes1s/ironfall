@@ -17,7 +17,7 @@ const SCRUB_PATH_COST = 1.6; // pathfinding prefers to go around scrub
 // Marks on the battlefield and the damage diagrams: the key yellow is ours, over deep blue;
 // signal means caution or the ordered target, alert means enemy or critical. style.css carries
 // the same four; palette.js changes them together.
-const PALETTE = { bone: '#e6ebf5', key: '#ffd62e', deep: '#1c3fa8', signal: '#ff8121', alert: '#ff2f55' };
+const PALETTE = { bone: '#e6ebf5', key: '#ffd62e', deep: '#2c3f79', signal: '#ff8121', alert: '#ff2f55' };
 
 // Unit stats.
 //   kind:   mech (walks), vehicle (tracks) or structure (never moves)
