@@ -180,3 +180,27 @@ test('phones start zoomed out; desktops start at 1', () => {
   const z = zoomOf(cam(phone)), min = phone.run('ZOOM_MIN');
   assert.ok(z < 1 && z >= min, `phone zoom ${z}`);
 });
+
+// Key '2' pressed at each of `times` (ms apart), after scrolling away. Did the view land on mech 2?
+const pressSlot = (gaps, { between = '', extra = {} } = {}) => {
+  const g = loadGame();
+  g.run(`phase = 'play'; overlay.hidden = true; update = () => {}; units = playerUnits();
+    units.forEach((u, i) => { u.x = WORLD_W / 2 + i * 60; u.y = WORLD_H / 2; }); follow = units[0].id; centerCameraOn([units[0].id]); camera.x += 300; clampCamera();`);
+  const press = (key, more = {}) => g.dispatchWindow('keydown', { key, target: {}, preventDefault() {}, ...more });
+  press('2');
+  for (const gap of gaps) { if (between) press(between); g.advance(gap); press('2', extra); }
+  return JSON.parse(g.run(`{ const u = unitInSlot(1), [sx, sy] = toScreen(u.x, u.y), [w, h] = viewSpan();
+    JSON.stringify({ centred: Math.hypot(camera.x + w / 2 - sx, camera.y + h / 2 - sy) < 1, picked: [...selected].join() === String(u.id), follow }); }`));
+};
+
+test('pressing a mech number twice quickly centres the view on it, and stops following another', () => {
+  assert.deepEqual(pressSlot([200]), { centred: true, picked: true, follow: -1 });
+});
+
+test('one press, a slow second one, another key between or a held key only selects', () => {
+  for (const [why, got] of Object.entries({ once: pressSlot([]), slow: pressSlot([900]),
+    between: pressSlot([200], { between: '3' }), held: pressSlot([200, 30, 30], { extra: { repeat: true } }) })) {
+    assert.equal(got.centred, false, why + ' moved the view');
+    assert.equal(got.picked, true, why + ' did not select');
+  }
+});

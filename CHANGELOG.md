@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-24 Feat: number keys selected a mech that could be off screen→the same number twice within 400 ms centres the view on it (`DOUBLE_PRESS_MS` input.js). Rsn: user request. Gate: test/camera.test.js double press (red first)
+
 2026-12-24 Feat: the shader pass was half the render time, 5% of frames over 8 ms on a retina M2 Pro→Graphics option (`GRAPHICS` config.js): medium caps the canvas at 1.5x, low at 1x with the 2D grade and half the particles; `option{key,value}` event resizes at once. Rsn: user reported the new look runs slower. Gate: test/graphics.test.js (red first)
 
 2026-12-24 Fix: first plant drawn mid-battle froze the picture ~50 ms→all plant pictures baked on `missionStart`. Rsn: visible hitch. Gate: test/graphics.test.js plants (red first)
@@ -76,5 +78,3 @@
 2026-12-23 Feat: HUD was a top bar, corner minimap and stat cards→MechCommander layout in a flat FUI style: map/DATA panel and command buttons top left, lance cells with wireframe damage diagrams bottom left (js/hud.js), callouts, brackets and target mark over muted terrain (js/marks.js; water repainted in full colour), same style on briefing, lab, pause and debrief; the lance sits beside the briefing column. Rsn: user wanted a military HUD near MechCommander; approved the mockup. Gate: test/hud.test.js, test/style.test.js, test/doll.test.js, STYLE_PIXELS_OK, DOLL_PIXELS_OK (old look: STYLE_PIXELS_FAIL no #cmds, #tasks)
 
 2026-12-23 Feat: every weapon was a gun→launcher modules fire ammo-limited rocket salvoes (`js/missiles.js`, `MUNITIONS`: HE, shaped charge, EMP) that fly a lofted path, miss by geometry, burn fuel and go through the armor path; the mortar carries 12 HE rockets; a loaded pod cooks off and counts against "no guns left"; cell shows `RKT n`; snapshot keeps rockets (`SAVE_VERSION` 7). Rsn: base for locks, seekers and countermeasures; EM gets a source. Gate: test/missiles.test.js (8 red before), content reach check, playtest:missile + mutant "missile fuel never burns", MISSILE_PIXELS_OK 6
-
-2026-12-23 Tool: armor and fired-module findings reported an oracle name in place of the reason→detail string restored in invariants.js. Rsn: a bad search-and-replace of mine; mutant "jammed module fires" could not match. Gate: npm run mutants -- --only jammed (MISSED before)

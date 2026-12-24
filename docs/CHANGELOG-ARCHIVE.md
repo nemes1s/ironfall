@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Tool: armor and fired-module findings reported an oracle name in place of the reason→detail string restored in invariants.js. Rsn: a bad search-and-replace of mine; mutant "jammed module fires" could not match. Gate: npm run mutants -- --only jammed (MISSED before)
+
 2026-12-23 Feat: water was flat blue tiles with square edges and no movement→code-painted ragged shore with grey wet bank (matches muted ground), scum line and depth shading, plus drifting glints (js/water.js; replaces the `water`/`ripples` ground layers). Rsn: user wanted water to match the ground, with no texture files. Gate: test/water.test.js, test/browser/water-pixels.js (red: border 100%, shore lum 77 vs open 78, moves 0%)
 
 2026-12-23 Fix: the rusher bot ordered a gunless mortar to attack the bunker for 800s→with no gun left it ignores targets and walks to a crate it sees, else explores. Rsn: balance run timed out on rusher normal M3. Gate: regressions "rusher stops attacking" (mission-rusher-normal-m3-s2)
