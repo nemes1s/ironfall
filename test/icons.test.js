@@ -15,6 +15,14 @@ test('every upgrade row and every figure of a lab card has its icon', () => {
   for (const name of ['Health', 'Damage', 'Range', 'Speed', 'Reload', 'Cooling']) assert.match(figures, new RegExp(`<dt>.*?${name}</dt><dd>`), name);
 });
 
+test('every player mount role has its own icon', () => {
+  const g = loadGame();
+  const roles = JSON.parse(g.run(`JSON.stringify([...new Set(ROSTER.flatMap(type => Object.values(BODIES[type].mounts).map(m => m.accepts)))])`));
+  const paths = JSON.parse(g.run('JSON.stringify(ICONS)'));
+  for (const role of roles) assert.ok(paths[role], role + ' has no icon');
+  assert.equal(new Set(roles.map(role => paths[role])).size, roles.length);
+});
+
 test('every battle counter has its icon beside its name', () => {
   const g = loadGame();
   g.run("showBriefing(); phase = 'play'; updateHud()");

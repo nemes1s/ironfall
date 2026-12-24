@@ -43,6 +43,14 @@ test('a move order draws the route to its destination', () => {
   assert.deepEqual(route.points.at(-1), JSON.parse(g.run('JSON.stringify(me.path.at(-1))')));
 });
 
+test('an inbound enemy missile draws a threat line to the mech it is after', () => {
+  const g = setup();
+  g.run(`missiles.push({ ...makeMissile(foe, me, 'irMissile', [foe.x, foe.y, 24], [-1, 0, 0]), guidance: 'ir', wait: 0, team: ENEMY });`);
+  const [line] = of(g, 'threat');
+  assert.equal(line.target, g.run('me.id'));
+  assert.deepEqual(line.from.slice(0, 2), JSON.parse(g.run('JSON.stringify([foe.x, foe.y])')));
+});
+
 test('an enemy going for a mech is telegraphed only while the player can see it', () => {
   const g = setup();
   g.run('foe.targetId = me.id');

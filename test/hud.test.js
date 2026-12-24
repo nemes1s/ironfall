@@ -63,6 +63,7 @@ test('a unit cell reads core health, heat and flags; a lost mech says so', () =>
   assert.match(fresh, /<strong>100<\/strong><em>Core %<\/em>/);
   assert.match(fresh, /--h:0%/);
   assert.doesNotMatch(fresh, /OVR|SIL/);
+  assert.match(fresh, /FLR 6/);
   const worn = read('u.hp = statsOf(u).maxHp * 0.18; u.body.modules.gunR.heat = HEAT.limit * 0.7; u.heatOverride = true; u.silent = true');
   assert.match(worn, /<strong>18<\/strong>/);
   assert.match(worn, /--h:70%/);

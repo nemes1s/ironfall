@@ -5,14 +5,14 @@
    mirrored in test/harness.js hudLayout. */
 :root {
   color-scheme: dark;
-  --black: #05081a;
-  --glass: rgba(8, 13, 36, .92);
-  --line: rgba(126, 158, 255, .46);
-  --faint: rgba(126, 158, 255, .17);
+  --black: #070812;
+  --glass: rgba(11, 13, 26, .92);
+  --line: rgba(140, 158, 211, .46);
+  --faint: rgba(140, 158, 211, .17);
   --text: #e6ebf5;
-  --mute: #8d99c4;
+  --mute: #9399b1;
   --key: #ffd62e;
-  --deep: #1c3fa8;
+  --deep: #2c3f79;
   --signal: #ff8121;
   --alert: #ff2f55;
   --sil: #b9a6ff;
@@ -117,7 +117,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .debug-actions { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* ---- Lance: a cell per mech, bottom left ------------------------------ */
-#lance { position: fixed; left: 10px; bottom: 144px; width: 596px; height: 18px; display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .16em; text-transform: uppercase; pointer-events: none; }
+#lance { position: fixed; left: 10px; bottom: 158px; width: 596px; height: 18px; display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .16em; text-transform: uppercase; pointer-events: none; }
 #lance b { padding: 0 18px 0 8px; background: var(--key); color: var(--black); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); }
 #lance::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
 
@@ -125,10 +125,10 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card {
   --cut: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 0 100%);
   display: grid; grid-template-columns: 68px 1fr; grid-template-rows: 20px 4px 1fr; column-gap: 6px;
-  width: 146px; height: 130px; padding: 1px; border: 0; text-align: left; color: var(--text); letter-spacing: 0; cursor: pointer;
+  width: 146px; height: 144px; padding: 1px; border: 0; text-align: left; color: var(--text); letter-spacing: 0; cursor: pointer;
 }
 .card.selected { background: var(--key); }
-.card.selected::before { background: #13245c; }
+.card.selected::before { background: #1e2a52; }
 .card.selected::before { background: color-mix(in srgb, var(--deep) 62%, var(--black)); }
 .card .head { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding-right: 12px; background: var(--faint); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; overflow: hidden; white-space: nowrap; }
 .card .head b { align-self: stretch; display: grid; place-items: center; flex: none; width: 19px; background: var(--faint); font-weight: 600; }
@@ -146,6 +146,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card .ovr { color: var(--signal); }
 .card .sil { color: var(--sil); }
 .card .lck { color: var(--alert); }
+.card .cm { color: var(--key); }
 .card.warn .health i { background: var(--signal); }
 .card.warn strong { color: var(--signal); }
 .card.crit { background: var(--alert); }
@@ -156,7 +157,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card.dead { opacity: .45; cursor: default; }
 
 /* ---- Screens: one column on the right, battlefield stays visible ------ */
-#overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(4, 8, 26, .42); overflow: auto; }
+#overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(6, 8, 18, .42); overflow: auto; }
 body:has(#overlay:not([hidden])) :is(#mfd, #tasks, #lance, #cards) { visibility: hidden; }
 #overlay[hidden] { display: none; }
 /* No height here: the grid stretches short screens, and a min-height would stop tall ones growing. */
@@ -224,12 +225,55 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 .stats dd { margin: 0; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
 .meter { height: 6px; background: var(--faint); }
 .meter i { display: block; height: 100%; background: var(--key); }
-.refit { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.mounts, .stores { list-style: none; padding: 0; margin: 0 0 12px; }
-.mounts li, .stores li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--faint); }
-.mounts li > div { flex: 1 1 160px; }
-.mounts small, .stores span { display: block; color: var(--mute); font-size: 12px; }
+.stores { list-style: none; padding: 0; margin: 0 0 12px; }
+.stores li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--faint); }
+.stores span { display: block; color: var(--mute); font-size: 12px; }
 .mech .secondary { min-height: 44px; margin: 8px 8px 0 0; }
+
+/* ---- Refit hangar: lance chips, mount bays, diagram, module cards ---- */
+.lance-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.lance-strip .chip { display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: 6px; min-height: 48px; min-width: 120px; padding: 4px 10px 4px 4px; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.lance-strip .chip .doll { width: 36px; height: 50px; }
+.lance-strip .chip.on { background: var(--key); }
+.lance-strip .chip.on::before { background: color-mix(in srgb, var(--deep) 62%, var(--black)); }
+.hangar-power { margin: 0 0 12px; }
+.hangar { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(220px, 260px) minmax(240px, 1.1fr); gap: 12px; align-items: start; }
+.bays { display: grid; gap: 8px; }
+.bay h2, .racks h2 { margin-top: 0; }
+.mount { display: grid; grid-template-columns: 18px 1fr auto; grid-template-rows: auto auto auto; column-gap: 8px; width: 100%; min-height: 52px; margin: 0 0 4px; padding: 6px 8px; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.mount .ico { grid-row: 1 / 3; align-self: center; width: 18px; height: 18px; margin: 0; }
+.mount b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.mount span { grid-column: 2; color: var(--mute); font-size: 12px; }
+.mount small { grid-column: 3; grid-row: 1 / 3; align-self: center; color: var(--mute); font-size: 11px; }
+.mount .meter { grid-column: 2 / 4; }
+.mount.on { background: var(--key); }
+.mount.on::before { background: color-mix(in srgb, var(--deep) 62%, var(--black)); }
+.mount.on span, .mount.on small { color: var(--text); }
+.bay-doll { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.bay-doll .doll { width: 160px; height: 220px; }
+.bay-doll .stats { width: 100%; grid-template-columns: repeat(2, 1fr); }
+.slot-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 0 0 12px; }
+.mod { display: flex; flex-direction: column; min-height: 88px; padding: 0; }
+.mod.shop { align-items: stretch; min-height: 88px; padding: 8px; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.mod.shop:disabled { opacity: .55; cursor: default; }
+.mod-fit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 64px; padding: 8px; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.mod-fit .ico, .mod.shop .ico { width: 18px; height: 18px; margin: 0 0 4px; }
+.mod b, .mod.shop b { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; line-height: 1.2; }
+.mod small, .mod.shop small { color: var(--mute); font-size: 11px; }
+.mod .meter, .mod.shop .meter { width: 100%; margin-top: 4px; }
+.mod-acts { display: flex; gap: 4px; padding: 0 6px 6px; }
+.mod.dim { opacity: .45; }
+.mod.shop em { margin-top: auto; font-style: normal; color: var(--key); font-variant-numeric: tabular-nums; }
+.empty { color: var(--mute); }
+@media (max-width: 980px) {
+  .hangar { grid-template-columns: 1fr 1fr; }
+  .bay-doll { grid-column: 1 / -1; order: -1; }
+  .bay-doll .doll { width: 128px; height: 176px; }
+}
+@media (max-width: 700px) {
+  .hangar { grid-template-columns: 1fr; }
+}
 
 /* ---- Compact: narrow or short windows. The panel breaks into strips. --- */
 @media (max-width: 700px), (max-height: 520px) {
@@ -271,7 +315,7 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 @media (max-height: 520px) and (min-width: 701px) {
   #cmds { width: 278px; }
   #tasks { left: 286px; right: auto; top: 8px; width: 240px; }
-  .card { width: 96px; height: 104px; grid-template-columns: 46px 1fr; grid-template-rows: 18px 4px 1fr; column-gap: 2px; }
+  .card { width: 96px; height: 118px; grid-template-columns: 46px 1fr; grid-template-rows: 18px 4px 1fr; column-gap: 2px; }
   .card .head { gap: 3px; font-size: 10px; letter-spacing: .02em; }
   .card .head b { width: 14px; }
   .card .doll { width: 44px; height: 61px; margin: 8px 0 0 2px; }

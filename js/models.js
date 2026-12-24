@@ -18,10 +18,12 @@ function drawLegs(u, size, rig, look) {
   const hull = frame([u.x, u.y, 0], u.heading);
   // Crouch slightly while walking and bob twice per stride.
   const hipZ = (rig.hipHeight - 0.08 * blend + Math.cos(phase * 2) * 0.06 * blend) * size;
+  modelPart = 'torso';
   part(hull, size, [0, 0, hipZ / size], [0.22, rig.stance * 0.95, 0.13], look('torso').frame);
 
   for (const side of [-1, 1]) {
-    const col = look(side > 0 ? 'legL' : 'legR');
+    modelPart = side > 0 ? 'legL' : 'legR';
+    const col = look(modelPart);
     if (!col) continue;
     // Legs are half a stride apart. While sin > 0 the foot swings forward in the air;
     // otherwise it is planted and slides back as the body moves over it.
@@ -169,6 +171,7 @@ function drawFittedGuns(u, t, s, col) {
     const kind = gunKindOf(u, part);
     if (!kind) continue;
     const k = u.recoil[side > 0 ? 0 : 1] || 0;
+    modelPart = part;
     drawGun(t, s, state === 'ok' ? col : CHARRED, kind, side, y, z, k);
   }
 }
@@ -178,7 +181,9 @@ function drawMech(u, s, rig, col) {
   const t = drawLegs(u, s, rig, look);
   for (const [id, draw] of Object.entries(MECH_MODELS[u.type])) {
     const palette = look(id);
-    if (palette) draw(t, s, palette, u.recoil);
+    if (!palette) continue;
+    modelPart = id;
+    draw(t, s, palette, u.recoil);
   }
   drawFittedGuns(u, t, s, col);
 }

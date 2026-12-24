@@ -259,3 +259,45 @@ test('every kind of cloud draws', () => {
   const g = setup();
   g.run(`const h = put('hare', PLAYER, 600, 600); clouds = ['flare', 'chaff', 'smoke'].map(k => makeCloud(k, [h.x, h.y, 20])); render();`);
 });
+
+test('a cell counts remaining countermeasures, the same way it counts rockets', () => {
+  const g = setup();
+  const got = json(g, `const h = put('hare', PLAYER, 600, 600), b = put('bulwark', PLAYER, 640, 600), l = put('lancer', PLAYER, 680, 600);
+    const before = [cardReadout(h), cardReadout(b), cardReadout(l)];
+    h.body.modules.flares.ammo = 2; b.body.modules.smoke.ammo = 0;
+    return { before, after: [cardReadout(h), cardReadout(b), cardReadout(put('mortar', PLAYER, 720, 600))] };`);
+  assert.match(got.before[0], /FLR 6/);
+  assert.match(got.before[1], /SMK 2/);
+  assert.match(got.before[2], /CHF 4/);
+  assert.match(got.after[0], /FLR 2/);
+  assert.match(got.after[1], /SMK 0/);
+  assert.doesNotMatch(got.after[2], /FLR|SMK|CHF/);
+});
+
+test('an inbound missile warns the mech it is after, even without a passive receiver', () => {
+  const g = setup();
+  const got = json(g, `const b = put('bulwark', PLAYER, 600, 600), e = put('viper', ENEMY, 860, 600);
+    const frame = u => { const ops = []; const ctx = new Proxy({}, { get: (s, k) => k in s ? s[k] : (...a) => k === 'strokeRect' && ops.push(s.strokeStyle), set: (s, k, v) => (s[k] = v, true) }); drawPaperdoll(ctx, u); return ops.includes(DOLL.lock); };
+    const rings = () => { let n = 0; const real = ctx.ellipse; ctx.ellipse = () => { n++; }; drawLocks([b]); ctx.ellipse = real; return n; };
+    const quiet = { flag: /LOCK/.test(cardReadout(b)), frame: frame(b), rings: rings() };
+    missiles.push({ ...makeMissile(e, b, 'irMissile', [e.x, e.y, 20], [-1, 0, 0]), guidance: 'ir', wait: 0 });
+    return { quiet, inbound: { flag: /LOCK/.test(cardReadout(b)), frame: frame(b), rings: rings(), warned: warnedOf(b) } };`);
+  assert.deepEqual(got.quiet, { flag: false, frame: false, rings: 0 });
+  assert.equal(got.inbound.warned, false, 'the Bulwark still has no receiver');
+  assert.deepEqual({ flag: got.inbound.flag, frame: got.inbound.frame, rings: got.inbound.rings }, { flag: true, frame: true, rings: 1 });
+});
+
+test('a thrown countermeasure is named over the mech that threw it', () => {
+  const g = setup();
+  const said = json(g, `const h = put('hare', PLAYER, 600, 600), foe = put('raider', ENEMY, 820, 600);
+    const texts = []; const real = ctx.fillText; ctx.fillText = t => texts.push(t);
+    drawUnitMarks([h]); const before = texts.splice(0);
+    deploy(h, 'flare', foe);
+    drawUnitMarks([h]); const named = texts.splice(0);
+    missionTime += 2; drawUnitMarks([h]); const later = texts.splice(0);
+    ctx.fillText = real;
+    return { before, named, later };`);
+  assert.ok(!said.before.includes('FLARE'), said.before.join());
+  assert.ok(said.named.includes('FLARE'), said.named.join());
+  assert.ok(!said.later.includes('FLARE'), 'the callout lingered');
+});

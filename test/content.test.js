@@ -162,6 +162,13 @@ test('all content tables are consistent', () => {
   assert.deepEqual(Array.from(problems), []);
 });
 
+test('turrets reach past the Lancer, so it cannot pick them off unharmed', () => {
+  const g = loadGame();
+  assert.ok(g.run('UNIT_TYPES.turret.range') >= g.run('UNIT_TYPES.lancer.range'),
+    `turret ${g.run('UNIT_TYPES.turret.range')} vs lancer ${g.run('UNIT_TYPES.lancer.range')}`);
+  assert.equal(g.run('ITEMS.turretMg.range'), g.run('UNIT_TYPES.turret.range'));
+});
+
 test('the validator catches broken content', () => {
   const broken = loadGame({
     patch: {

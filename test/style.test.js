@@ -33,6 +33,29 @@ function hsl(hex) {
 const apart = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 const teal = hex => { const { h, s } = hsl(hex); return s > 0.25 && h > 140 && h < 200; };
 
+// RGB of a :root token: '#rrggbb' or 'rgba(r, g, b, a)'.
+function tokenRgb(name) {
+  const raw = css.match(new RegExp(`--${name}:\\s*([^;]+)`))?.[1].trim();
+  if (!raw) return null;
+  if (raw[0] === '#') return [1, 3, 5].map(i => parseInt(raw.slice(i, i + 2), 16));
+  const n = raw.match(/[\d.]+/g);
+  return n ? n.slice(0, 3).map(Number) : null;
+}
+const hexRgb = ([r, g, b]) => '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('');
+
+test('the average UI blue is slate, not royal', () => {
+  const names = ['black', 'glass', 'line', 'mute', 'deep'];
+  const sats = names.map(name => {
+    const rgb = tokenRgb(name);
+    assert.ok(rgb, name + ' missing');
+    return hsl(hexRgb(rgb)).s;
+  });
+  const mean = sats.reduce((a, b) => a + b, 0) / sats.length;
+  assert.ok(mean <= 0.42, 'UI blue mean saturation ' + mean.toFixed(3) + ' [' + sats.map(s => s.toFixed(3)).join(', ') + ']');
+  assert.ok(sats[4] <= 0.50, 'deep is still royal: ' + sats[4].toFixed(3));
+  assert.ok(sats[2] <= 0.55, 'hairline is still electric: ' + sats[2].toFixed(3));
+});
+
 test('the key colours are yellow and deep blue, and no teal is left', () => {
   const g = setup();
   const { PALETTE, TEAM_COLORS, DOLL } = JSON.parse(g.run('JSON.stringify({ PALETTE, TEAM_COLORS, DOLL })'));

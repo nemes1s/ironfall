@@ -30,7 +30,7 @@ const ITEMS = {
   laserPod:   { name: 'Laser rocket pod', role: 'launcher', munition: 'laserRocket', ammo: 12, salvo: 4, reload: 9, heat: 30, cookoff: 2, size: 'M', hp: 0.12, power: 0, price: 400, shop: true, stock: true },
   hePod:      { name: 'HE rocket pod', role: 'launcher', munition: 'rocket', ammo: 8, salvo: 2, reload: 8, heat: 28, cookoff: 2, size: 'M', hp: 0.12, power: 1, price: 350, shop: true, stock: false },
   tankCannon: { name: 'Tank cannon', role: 'weapon', kind: 'cannon', size: 'M', hp: 0.12, heat: 46, damage: 14, reload: 1.3, range: 180, projectileSpeed: 460, power: 0, price: 300, shop: false, stock: false },
-  turretMg:   { name: 'Turret machine gun', role: 'weapon', kind: 'mg', size: 'S', hp: 0.12, heat: 22, damage: 12, reload: 1, range: 260, projectileSpeed: 520, power: 0, price: 220, shop: false, stock: false },
+  turretMg:   { name: 'Turret machine gun', role: 'weapon', kind: 'mg', size: 'S', hp: 0.12, heat: 22, damage: 12, reload: 1, range: 340, projectileSpeed: 520, power: 0, price: 220, shop: false, stock: false },
   bunkerCannon: { name: 'Bunker cannon', role: 'weapon', kind: 'cannon', size: 'M', hp: 0.12, heat: 50, damage: 20, reload: 1.5, range: 350, projectileSpeed: 420, power: 0, price: 500, shop: false, stock: false },
 
   // Salvage-only cores, fitted in stage 7.

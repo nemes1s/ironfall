@@ -58,8 +58,8 @@ const HEAT = {
 //   box:       half-extents × size around `at`; rounds are traced through these
 //   armor:     { front, side, rear, top } in penetration points (WEAPONS `pen`)
 //   depth:     how much penetration a round spends passing through the part
-//   doll:      [x, y, w, h] frame of the part on the 32×44 wireframe, seen from behind (left on
-//              the left); doll.js shapes it and widens it by the mech's build
+//   doll:      [x, y, w, h] unused leftover frame; doll.js now places each part from the
+//              mech's model boxes, seen from behind (left on the left)
 // Modules: { part, role (MODULE_ROLES), hp, resist? }; weapons name their RIGS muzzle.
 // Left (L) is the mech's +y side, as in models.js.
 const plates = (front, side, rear, top) => ({ front, side, rear, top });

@@ -4,8 +4,8 @@ Read, in order: `docs/DESIGN.md` (what is true) → `CHANGELOG.md` top 10 (why) 
 
 ## Commands
 ```sh
-npm test                    # unit tests + smoke (~30s)
-npm run playtest:quick      # autoplay, bugs only (~5s) → PLAYTEST_OK
+npm test                    # unit tests + smoke (~7 min)
+npm run playtest:quick      # autoplay, bugs only (~2 min) → PLAYTEST_OK
 npm run playtest            # full matrix + balance → playtest/out/report.{md,json}
 npm run playtest -- --job <id> --trace   # replay one finding
 npm run mutants             # every oracle still catches its planted defect → MUTANTS_OK

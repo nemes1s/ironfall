@@ -1,6 +1,18 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Feat: water was flat blue tiles with square edges and no movement→code-painted ragged shore with grey wet bank (matches muted ground), scum line and depth shading, plus drifting glints (js/water.js; replaces the `water`/`ripples` ground layers). Rsn: user wanted water to match the ground, with no texture files. Gate: test/water.test.js, test/browser/water-pixels.js (red: border 100%, shore lum 77 vs open 78, moves 0%)
+
+2026-12-23 Fix: the rusher bot ordered a gunless mortar to attack the bunker for 800s→with no gun left it ignores targets and walks to a crate it sees, else explores. Rsn: balance run timed out on rusher normal M3. Gate: regressions "rusher stops attacking" (mission-rusher-normal-m3-s2)
+
+2026-12-23 Feat: enemies spotted anything inside `aggro`, through rock, and chased the true position→they act only on their side's tracks, shared over a datalink (`ALERT_RADIUS`, everywhere while a relay stands), chase the last known spot; being shot reveals the shooter; `E` runs selected mechs silent (radar off, speed ×.7, visual ×.7, doll "SIL"); the tactician scouts silently. Rsn: detection must cut both ways, and gives relays a job. Gate: test/sense.test.js (5 red before), test/doll.test.js, regressions "scouts silently", DOLL_PIXELS_OK 35
+
+2026-12-23 Feat: rock was flat one-height blocks and scrub identical green lollipops→code-generated massif (half-tile height mesh, ridges, strata, rubble; rim still 26, peaks hide no more than a block) and 12 wasteland plant sprites in clumps (js/scenery.js). Rsn: user wanted mountains and trees to match the ground, with no texture files. Gate: test/scenery.test.js, test/browser/scenery-pixels.js (red: rockDetail 2.7, green 73%)
+
+2026-12-23 Feat: anything within sight radius was seen, through rock and however quiet→sensors (optics, IR, radar, passive ESM) read signatures over line of sight into per-team tracks (contact, identified, tracked) that build and decay; only fresh identified tracks draw, the rest are blips; fog is lit by optics with line of sight; firing and heat give units away. js/sense.js. Rsn: detection is a game to play (scout, hide, listen). Balance now easy (rusher hard 67%), retune with content. Gate: test/sense.test.js (6 red before), playtest:perception + mutant "fog ignores line of sight", SENSE_PIXELS_OK 4
+
+2026-12-23 Ref: detection was two ad-hoc checks (player fog test, enemy aggro radius)→one seam `canSee(team, u, from)` js/sense.js. Rsn: sensor tracks replace it next. Gate: none (no behaviour change: same replay hashes before and after, npm test green)
+
 2026-12-23 Feat: every hit was the same kind of hit→weak spot (central 15% of a face, penetrating rounds) takes a module outright; destroyed ammo guns cook off in their part; a reactor hit at ≥70° breaches into the torso; override fire past the hold line can jam a gun 3s; card flashes the part, jam pip. Rsn: swingy moments that reward aim and punish heat abuse. Gate: test/crits.test.js (6 red before), playtest:fired-module jammed + mutant "jammed module fires", DOLL_PIXELS_OK 31 (red with flash off)
 
 2026-12-23 Feat: a round stopped at the first thing it hit→direct fire with pen ≥ plate/cos + part `depth` goes through: the part takes 45% of what is left, the rest flies on to the next part, then the next unit, with the leftover pen (`strike`, `flyThrough`). Shells and grazes never; structures too deep for current guns. Rsn: big guns on thin targets should punch through. Gate: test/armor.test.js overpen (4 red before), playtest:damage-conservation + mutant "overpenetration duplicates damage"

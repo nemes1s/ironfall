@@ -211,7 +211,7 @@ const refitter = () => {
     tried: new Set(),
     mech: 0,
     screen(d, v) {
-      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'refit'), onRefit = v.buttons.some(b => b.action === 'shop');
+      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'shop');
       if (button(v, 'brief') && !onBrief && !onLab && !onRefit) { this.shopped = false; this.mech = 0; this.tried.clear(); }
       if (!this.shopped && onBrief) { d.press(button(v, 'lab')); return; }
       if (!this.shopped && onLab) {
@@ -230,6 +230,11 @@ const refitter = () => {
         if (fits.length && d.rng() < 0.8) {
           const pick = fits[Math.floor(d.rng() * fits.length)];
           this.tried.add('fit' + pick.mech + pick.mount + pick.uid); d.press(pick); return;
+        }
+        const mounts = v.buttons.filter(b => b.action === 'pick-mount' && !this.tried.has('mount' + b.mech + b.mount));
+        if (mounts.length) {
+          const pick = mounts[Math.floor(d.rng() * mounts.length)];
+          this.tried.add('mount' + pick.mech + pick.mount); d.press(pick); return;
         }
         d.press(button(v, 'lab'));
         this.mech++;

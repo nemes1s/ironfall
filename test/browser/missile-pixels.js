@@ -2,8 +2,9 @@
 // the console, or CDP Runtime.evaluate). Puts a rocket in the air above open ground next to
 // the mortar, renders, and looks for its body and motor; then removes it and checks they are
 // gone. Also checks the mortar's cell counts its rockets and keeps its layout, that a building
-// and a complete lock draw their ring on an enemy, that a locked Hare's cell warns, and that
-// smoke, flares, chaff and both sides' drones show where they are and nowhere else.
+// and a complete lock draw their ring on an enemy, that a locked Hare's cell warns and counts
+// its flares, that an inbound missile rings and flags a Bulwark, and that smoke, flares, chaff
+// and both sides' drones show where they are and nowhere else.
 (() => {
   const mortar = playerUnits().find(o => o.type === 'mortar');
   if (!mortar) return 'MISSILE_PIXELS_FAIL no mortar';
@@ -62,7 +63,19 @@
     ['half lock draws half a ring', half.right && !half.left && !half.tick],
     ['full lock closes and ticks', full.right && full.left && full.tick],
     ['no warning when not locked', !quiet.frame && !quiet.flag],
-    ['locked Hare warns', warned.frame && warned.flag === 'LOCK']);
+    ['locked Hare warns', warned.frame && warned.flag === 'LOCK'],
+    ['Hare cell counts flares', [...document.querySelectorAll('#cards .card')].find(c => unitInSlot(+c.dataset.slot) === hare)?.querySelector('.cm')?.textContent === 'FLR ' + hare.body.modules.flares.ammo]);
+
+  // A missile after the Bulwark: no receiver, so the inbound shot itself has to raise the ring.
+  const bulwark = playerUnits().find(o => o.type === 'bulwark');
+  missiles = [{ ...makeMissile(foe, bulwark, 'irMissile', [foe.x, foe.y, 24], [-1, 0, 0]), guidance: 'ir', wait: 0 }];
+  centerCameraOn([bulwark.id]); updateHud(); render();
+  const br = statsOf(bulwark).size * 1.9, [bx, by] = toScreen(bulwark.x, bulwark.y);
+  const inboundRing = red([bx + br * 1.22, by]);
+  const bcard = [...document.querySelectorAll('#cards .card')].find(c => unitInSlot(+c.dataset.slot) === bulwark);
+  checks.push(['inbound missile rings the Bulwark', inboundRing],
+    ['inbound missile flags the Bulwark', bcard.querySelector('.lck')?.textContent === 'LOCK']);
+  missiles = saved; foe.lock = before.foeLock; updateHud(); render();
 
   // Countermeasure clouds on open ground beside the mortar, against the same frame without them.
   const at = [mortar.x + 120, mortar.y + 40], keptClouds = clouds;

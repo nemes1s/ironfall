@@ -75,6 +75,14 @@ function telegraphs() {
       if (points.length > 1) out.push({ kind: route, unit: u.id, strong: selected.has(u.id), points, cut });
     }
   }
+  if (tune('telegraph.threat')) for (const m of missiles) {
+    if (m.wait > 0 || !m.guidance || m.team !== ENEMY) continue;
+    const target = liveUnit(homingOn(m));
+    if (!target || target.team !== PLAYER) continue;
+    out.push({ kind: 'threat', unit: m.sourceId, target: target.id, strong: selected.has(target.id),
+      from: [m.x, m.y, m.z], to: [target.x, target.y, chestHeight(target)],
+      clear: [10, statsOf(target).size * 1.7] });
+  }
   return out;
 }
 

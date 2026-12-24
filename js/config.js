@@ -17,7 +17,7 @@ const SCRUB_PATH_COST = 1.6; // pathfinding prefers to go around scrub
 // Marks on the battlefield and the damage diagrams: the key yellow is ours, over deep blue;
 // signal means caution or the ordered target, alert means enemy or critical. style.css carries
 // the same four; palette.js changes them together.
-const PALETTE = { bone: '#e6ebf5', key: '#ffd62e', deep: '#1c3fa8', signal: '#ff8121', alert: '#ff2f55' };
+const PALETTE = { bone: '#e6ebf5', key: '#ffd62e', deep: '#2c3f79', signal: '#ff8121', alert: '#ff2f55' };
 
 // Unit stats.
 //   kind:   mech (walks), vehicle (tracks) or structure (never moves)
@@ -36,7 +36,7 @@ const UNIT_TYPES = {
   raider:  { kind: 'mech',      maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60, sensors: ['optics'] },
   brute:   { kind: 'mech',      maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200, sensors: ['optics', 'radar'] },
   tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100, salvage: ['tankCannon'], armor: { front: 50, side: 30, rear: 20, top: 15 }, depth: 40, sensors: ['optics', 'ir'] },
-  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 260, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80, salvage: ['turretMg'], armor: { front: 30, side: 30, rear: 30, top: 20 }, depth: 30, sensors: ['optics', 'radar'] },
+  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 340, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80, salvage: ['turretMg'], armor: { front: 30, side: 30, rear: 30, top: 20 }, depth: 30, sensors: ['optics', 'radar'] },
   // Missile-era enemies. `gear` is a vehicle's or building's fixed missile kit (missiles.js kit()).
   viper:   { name: 'Heat launcher',  kind: 'vehicle',   maxHp: 140, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'ir'],    gear: { launcher: { munition: 'irMissile', ammo: 8, salvo: 2, reload: 8 } } },
   hawk:    { name: 'Radar launcher', kind: 'vehicle',   maxHp: 130, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, salvage: ['strikeBay'], armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'radar'], gear: { launcher: { munition: 'radarMissile', ammo: 6, salvo: 2, reload: 9 } } },

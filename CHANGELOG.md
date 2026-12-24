@@ -5,6 +5,18 @@
 
 2026-12-24 Fix: first plant drawn mid-battle froze the picture ~50 ms→all plant pictures baked on `missionStart`. Rsn: visible hitch. Gate: test/graphics.test.js plants (red first)
 
+2026-12-24 Bal: the Lancer sat outside turret fire→turret range 260→340 (`UNIT_TYPES` and `ITEMS.turretMg`); help no longer says it outranges them; two-finger scroll already panned. Rsn: merge of PR #6. Gate: test/content.test.js "turrets reach past the Lancer" (red: turret 260 vs lancer 330)
+
+2026-12-24 Feat: countermeasures dumped with no count, no inbound warning off the Hare, and no name on the throw→cells show `FLR`/`CHF`/`SMK` charges; any mech a missile is after gets LOCK, doll frame, ring and a threat line; a throw is named over the mech for 1.2s. Rsn: user said countermeasures were poorly telegraphed. Gate: test/missiles.test.js charges / inbound / callout, test/telegraph.test.js inbound line, test/hud.test.js FLR 6 (all red first), MISSILE_PIXELS_OK 20, STYLE_PIXELS_OK 160
+
+2026-12-24 Fix: UI blues read royal (mean S 0.67)→chrome tokens pulled toward slate, deep `#2c3f79`. Rsn: user said the average UI blue was too saturated. Gate: test/style.test.js "average UI blue is slate" (red: mean 0.669), STYLE_PIXELS_OK 160
+
+2026-12-24 Feat: lance diagrams were one humanoid scaled per mech→each paperdoll is that mech's model boxes, rest pose, seen from behind (`dollShapes`). Rsn: user asked paperdolls to match actual mech shapes. Gate: test/doll.test.js rear-view IoU (red: hare 0.283), DOLL_PIXELS_OK 28
+
+2026-12-24 Feat: Refit was two lists of named buttons→hangar with lance chips, a damage diagram, mount bays and module cards; select a mount, then tap a matching store card (`showRefit`). Rsn: user asked for a more visual refit, less of a text website. Gate: test/loadout.test.js hangar + selected-mount Fit (red first), test/icons.test.js mount roles, STYLE_PIXELS_OK
+
+2026-12-24 Tool: stop hook called unit tests red while 279 passed→per-gate spawn timeout 240s killed the 288s suite and pasted the last ✔ lines; gate cap now 10 min, hook 30 min, a timeout says so. Rsn: suite grew past the original budget. Gate: `node --test test/*.test.js` 279 pass / 0 fail (288s); hook must outlast that run
+
 2026-12-23 Test: loadouts had no campaign chain or salvage oracle→refitter bot fits random legal modules; campaign jobs carry damage; oracles `illegal-fit` and `salvage` with mutants. Mission bands held; tactician campaign easy/normal 2/2. Rsn: carried damage needed its own run. Gate: test/loadout.test.js playtest flags (red first), mutants "hare deploys a medium cannon" / "shot-out modules still salvage", PLAYTEST_OK 111
 
 2026-12-23 Feat: mechs walked through trees that never moved→any walker knocks down the plants it touches: trees tip away over 0.9s and stay down, brush is trampled flat (`knockTrees`, `updateTrees` scenery.js). Cosmetic only; scrub still slows. Rsn: user asked for mechs to knock down trees. Gate: test/scenery.test.js felling tests (3 red first), SCENERY_PIXELS_OK fall check (fails with knockTrees off)
@@ -66,15 +78,3 @@
 2026-12-23 Feat: every weapon was a gun→launcher modules fire ammo-limited rocket salvoes (`js/missiles.js`, `MUNITIONS`: HE, shaped charge, EMP) that fly a lofted path, miss by geometry, burn fuel and go through the armor path; the mortar carries 12 HE rockets; a loaded pod cooks off and counts against "no guns left"; cell shows `RKT n`; snapshot keeps rockets (`SAVE_VERSION` 7). Rsn: base for locks, seekers and countermeasures; EM gets a source. Gate: test/missiles.test.js (8 red before), content reach check, playtest:missile + mutant "missile fuel never burns", MISSILE_PIXELS_OK 6
 
 2026-12-23 Tool: armor and fired-module findings reported an oracle name in place of the reason→detail string restored in invariants.js. Rsn: a bad search-and-replace of mine; mutant "jammed module fires" could not match. Gate: npm run mutants -- --only jammed (MISSED before)
-
-2026-12-23 Feat: water was flat blue tiles with square edges and no movement→code-painted ragged shore with grey wet bank (matches muted ground), scum line and depth shading, plus drifting glints (js/water.js; replaces the `water`/`ripples` ground layers). Rsn: user wanted water to match the ground, with no texture files. Gate: test/water.test.js, test/browser/water-pixels.js (red: border 100%, shore lum 77 vs open 78, moves 0%)
-
-2026-12-23 Fix: the rusher bot ordered a gunless mortar to attack the bunker for 800s→with no gun left it ignores targets and walks to a crate it sees, else explores. Rsn: balance run timed out on rusher normal M3. Gate: regressions "rusher stops attacking" (mission-rusher-normal-m3-s2)
-
-2026-12-23 Feat: enemies spotted anything inside `aggro`, through rock, and chased the true position→they act only on their side's tracks, shared over a datalink (`ALERT_RADIUS`, everywhere while a relay stands), chase the last known spot; being shot reveals the shooter; `E` runs selected mechs silent (radar off, speed ×.7, visual ×.7, doll "SIL"); the tactician scouts silently. Rsn: detection must cut both ways, and gives relays a job. Gate: test/sense.test.js (5 red before), test/doll.test.js, regressions "scouts silently", DOLL_PIXELS_OK 35
-
-2026-12-23 Feat: rock was flat one-height blocks and scrub identical green lollipops→code-generated massif (half-tile height mesh, ridges, strata, rubble; rim still 26, peaks hide no more than a block) and 12 wasteland plant sprites in clumps (js/scenery.js). Rsn: user wanted mountains and trees to match the ground, with no texture files. Gate: test/scenery.test.js, test/browser/scenery-pixels.js (red: rockDetail 2.7, green 73%)
-
-2026-12-23 Feat: anything within sight radius was seen, through rock and however quiet→sensors (optics, IR, radar, passive ESM) read signatures over line of sight into per-team tracks (contact, identified, tracked) that build and decay; only fresh identified tracks draw, the rest are blips; fog is lit by optics with line of sight; firing and heat give units away. js/sense.js. Rsn: detection is a game to play (scout, hide, listen). Balance now easy (rusher hard 67%), retune with content. Gate: test/sense.test.js (6 red before), playtest:perception + mutant "fog ignores line of sight", SENSE_PIXELS_OK 4
-
-2026-12-23 Ref: detection was two ad-hoc checks (player fog test, enemy aggro radius)→one seam `canSee(team, u, from)` js/sense.js. Rsn: sensor tracks replace it next. Gate: none (no behaviour change: same replay hashes before and after, npm test green)

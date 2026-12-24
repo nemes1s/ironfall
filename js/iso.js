@@ -57,9 +57,12 @@ function shade(hex, light) {
 }
 
 let pendingBoxes = [];
+let boxLog = null;   // when set, addBox also records the world box and `modelPart`
+let modelPart = 'torso';
 
 // A box from its centre and three half-axis vectors, all in world space.
 function addBox(center, ax, ay, az, color) {
+  if (boxLog) boxLog.push({ center: center.slice(), ax: ax.slice(), ay: ay.slice(), az: az.slice(), part: modelPart });
   const faces = [];
   const sides = [[ax, ay, az], [vScale(ax, -1), az, ay], [ay, az, ax], [vScale(ay, -1), ax, az], [az, ax, ay], [vScale(az, -1), ay, ax]];
   for (const [out, u, v] of sides) {
