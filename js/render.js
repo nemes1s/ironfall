@@ -225,7 +225,7 @@ function drawHealthBars(visibleUnits) {
 }
 
 function drawSelectionBox() {
-  if (!drag || Math.hypot(drag.x - drag.startX, drag.y - drag.startY) <= DRAG_THRESHOLD) return;
+  if (drag?.mode !== 'box') return;
   const rect = [drag.startX, drag.startY, drag.x - drag.startX, drag.y - drag.startY];
   ctx.strokeStyle = SELECT_COLOR;
   ctx.fillStyle = '#7ff3ff18';
@@ -287,20 +287,24 @@ const unitInSlot = slot => units.find(u => u.team === PLAYER && u.slot === slot)
 function buildCards() {
   cardBar.innerHTML = ROSTER.map((type, i) => `
     <button class="card" data-slot="${i}">
-      <b>${i + 1} · ${UNIT_TYPES[type].name}</b>
+      <b><span class="roomy">${i + 1} · </span>${UNIT_TYPES[type].name}</b>
       <small>${UNIT_TYPES[type].role}</small>
       <div class="health"><i></i></div>
-    </button>`).join('');
+    </button>`).join('') + '<button id="select-all">All</button>'; // small screens only: there is no Q key there
 }
 
+let objectivesHtml = '';
 const OBJECTIVE_MARK = { open: '○', done: '✓', failed: '✗' };
 
+// `roomy` parts are hidden on small screens.
 function updateHud() {
-  statusPanel.textContent = `${formatTime(missionTime)} · ${kills} kills · salvage ${formatCredits(salvage)} · ${playerUnits().length}/${ROSTER.length} mechs`;
-  objectivePanel.innerHTML = `<b>${currentMission().name}</b><ul>${objectives.map(o => {
+  statusPanel.innerHTML = `${formatTime(missionTime)}<span class="roomy"> · ${kills} kills</span> · <span class="roomy">salvage </span>${formatCredits(salvage)}<span class="roomy"> · ${playerUnits().length}/${ROSTER.length} mechs</span>`;
+  const current = objectives.find(o => o.status === 'open'); // the one shown while folded
+  const html = `<b>${currentMission().name}</b><ul>${objectives.map(o => {
     const progress = o.total > 1 ? ` (${o.total - countLeft(o)}/${o.total})` : '';
-    return `<li class="${o.status}">${OBJECTIVE_MARK[o.status]} ${o.text}${progress}${o.reward ? ` <small>+${formatCredits(o.reward)}</small>` : ''}</li>`;
+    return `<li class="${o.status}${o === current ? ' current' : ''}">${OBJECTIVE_MARK[o.status]} ${o.text}${progress}${o.reward ? ` <small>+${formatCredits(o.reward)}</small>` : ''}</li>`;
   }).join('')}</ul>`;
+  if (html !== objectivesHtml) objectivePanel.innerHTML = objectivesHtml = html; // replacing it mid-tap would lose the tap
   for (const card of cardBar.querySelectorAll('.card')) {
     const u = unitInSlot(+card.dataset.slot);
     card.classList.toggle('dead', !u);

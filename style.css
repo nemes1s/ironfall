@@ -16,12 +16,13 @@ body {
   font: 15px/1.45 "Chakra Petch", system-ui, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: manipulation; /* no double-tap zoom */
 }
 
 /* Stop the browser from dragging the canvas as an image, which steals box selection. */
 canvas { -webkit-user-drag: none; user-drag: none; }
 
-#view { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+#view { display: block; width: 100vw; height: 100vh; height: 100dvh; cursor: crosshair; touch-action: none; }
 
 #top-bar {
   position: fixed; top: 10px; left: 10px; right: 104px; /* leaves room for Options */
@@ -124,8 +125,47 @@ details summary { cursor: pointer; padding: 6px 0; }
 
 button:focus-visible { outline: 2px solid var(--player); outline-offset: 2px; }
 
-@media (max-width: 700px) {
-  #cards { right: 10px; bottom: 120px; }
-  .card { width: 118px; }
-  h1 { font-size: 36px; }
+#select-all, #pause-button, .touch-help { display: none; }
+@media (pointer: coarse) {
+  .touch-help { display: block; }
+  .mouse-help { display: none; }
 }
+
+/* Phones, in either orientation, and other touch screens: a compact HUD. */
+@media (pointer: coarse), (max-width: 700px), (max-height: 500px) {
+  .roomy, .card small { display: none; }
+  .panel { font-size: 13px; padding: 4px 10px; }
+
+  #top-bar { right: 144px; flex-wrap: nowrap; } /* leaves room for Pause and Options */
+  #options-button { width: 74px; font-size: 13px; }
+  #pause-button {
+    display: block; position: fixed; top: 10px; right: 92px; width: 44px; height: 44px; padding: 0;
+    background: var(--hud); border: 1px solid var(--edge); border-radius: 6px;
+    color: var(--ink); font-size: 13px; cursor: pointer;
+  }
+  #status { flex: none; }
+  #objective { min-height: 44px; pointer-events: auto; cursor: pointer; }
+  #objective b::after { content: " ▾"; }
+  #objective.unfolded b::after { content: " ▴"; }
+  #objective:not(.unfolded) li:not(.current) { display: none; }
+
+  #cards { right: 168px; gap: 6px; flex-wrap: nowrap; }
+  .card, #select-all { flex: 1 1 0; max-width: 104px; height: 44px; padding: 4px 8px; font-size: 13px; }
+  #select-all {
+    display: block; max-width: 56px;
+    background: var(--hud); border: 1px solid var(--player); border-radius: 6px;
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  #minimap { width: 150px; height: 75px; }
+}
+
+/* Too narrow for cards beside the minimap: put it above them. */
+@media (max-width: 560px) {
+  #cards { right: 10px; }
+  .card { max-width: none; padding: 4px 6px; }
+  #minimap { bottom: 62px; }
+  #top-bar { flex-direction: column; justify-content: flex-start; }
+}
+
+@media (max-width: 700px) { h1 { font-size: 36px; } }
+@media (max-height: 500px) { h1 { font-size: 30px; } .dialog { padding: 18px 22px; } }
