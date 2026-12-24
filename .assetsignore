@@ -1,0 +1,5 @@
+# Publish only the game itself.
+/*
+!/index.html
+!/style.css
+!/js

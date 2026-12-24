@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Feat: every weapon was a gun→launcher modules fire ammo-limited rocket salvoes (`js/missiles.js`, `MUNITIONS`: HE, shaped charge, EMP) that fly a lofted path, miss by geometry, burn fuel and go through the armor path; the mortar carries 12 HE rockets; a loaded pod cooks off and counts against "no guns left"; cell shows `RKT n`; snapshot keeps rockets (`SAVE_VERSION` 7). Rsn: base for locks, seekers and countermeasures; EM gets a source. Gate: test/missiles.test.js (8 red before), content reach check, playtest:missile + mutant "missile fuel never burns", MISSILE_PIXELS_OK 6
+
 2026-12-23 Tool: armor and fired-module findings reported an oracle name in place of the reason→detail string restored in invariants.js. Rsn: a bad search-and-replace of mine; mutant "jammed module fires" could not match. Gate: npm run mutants -- --only jammed (MISSED before)
 
 2026-12-23 Feat: water was flat blue tiles with square edges and no movement→code-painted ragged shore with grey wet bank (matches muted ground), scum line and depth shading, plus drifting glints (js/water.js; replaces the `water`/`ripples` ground layers). Rsn: user wanted water to match the ground, with no texture files. Gate: test/water.test.js, test/browser/water-pixels.js (red: border 100%, shore lum 77 vs open 78, moves 0%)

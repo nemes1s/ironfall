@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-24 Tool: no hosting config→Cloudflare Worker serves the repo root as static assets, no build step (`wrangler.jsonc`); `.assetsignore` lets out only index.html, style.css and js/. Rsn: publish the game without tests and notes. Gate: none, `npx wrangler deploy --dry-run` lists what is ignored
+
 2026-12-24 Feat: number keys selected a mech that could be off screen→the same number twice within 400 ms centres the view on it (`DOUBLE_PRESS_MS` input.js). Rsn: user request. Gate: test/camera.test.js double press (red first)
 
 2026-12-24 Feat: the shader pass was half the render time, 5% of frames over 8 ms on a retina M2 Pro→Graphics option (`GRAPHICS` config.js): medium caps the canvas at 1.5x, low at 1x with the 2D grade and half the particles; `option{key,value}` event resizes at once. Rsn: user reported the new look runs slower. Gate: test/graphics.test.js (red first)
@@ -76,5 +78,3 @@
 2026-12-23 Fix: "Mission complete" ran under Options, the landscape-phone briefing opened scrolled past its title, empty upgrade pips looked like missing glyphs→headings start below the button, a new screen opens at its top, pips are bars. Rsn: seen in captures; the pixel gate had passed all three. Gate: test/browser/style-pixels.js STYLE_PIXELS_OK (red first on all three)
 
 2026-12-23 Feat: HUD was a top bar, corner minimap and stat cards→MechCommander layout in a flat FUI style: map/DATA panel and command buttons top left, lance cells with wireframe damage diagrams bottom left (js/hud.js), callouts, brackets and target mark over muted terrain (js/marks.js; water repainted in full colour), same style on briefing, lab, pause and debrief; the lance sits beside the briefing column. Rsn: user wanted a military HUD near MechCommander; approved the mockup. Gate: test/hud.test.js, test/style.test.js, test/doll.test.js, STYLE_PIXELS_OK, DOLL_PIXELS_OK (old look: STYLE_PIXELS_FAIL no #cmds, #tasks)
-
-2026-12-23 Feat: every weapon was a gun→launcher modules fire ammo-limited rocket salvoes (`js/missiles.js`, `MUNITIONS`: HE, shaped charge, EMP) that fly a lofted path, miss by geometry, burn fuel and go through the armor path; the mortar carries 12 HE rockets; a loaded pod cooks off and counts against "no guns left"; cell shows `RKT n`; snapshot keeps rockets (`SAVE_VERSION` 7). Rsn: base for locks, seekers and countermeasures; EM gets a source. Gate: test/missiles.test.js (8 red before), content reach check, playtest:missile + mutant "missile fuel never burns", MISSILE_PIXELS_OK 6
