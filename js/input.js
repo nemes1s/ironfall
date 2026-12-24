@@ -141,6 +141,16 @@ canvas.addEventListener('pointerup', e => {
   else handleClick(e);
 });
 
+// Two-finger scroll on a touchpad (or a mouse wheel) moves the map.
+canvas.addEventListener('wheel', e => {
+  if (e.ctrlKey) return; // a pinch: leave zooming to the browser
+  e.preventDefault(); // or a sideways swipe would go back a page
+  const unit = e.deltaMode === 1 ? 16 : 1; // some mice report lines, not pixels
+  camera.x += e.deltaX * unit;
+  camera.y += e.deltaY * unit;
+  clampCamera();
+}, { passive: false });
+
 function moveCameraFromMinimap(e) {
   if (!(e.buttons & 1)) return;
   const r = minimap.getBoundingClientRect();
