@@ -28,7 +28,7 @@ const UNIT_TYPES = {
   raider:  { kind: 'mech',      maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60 },
   brute:   { kind: 'mech',      maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200 },
   tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100 },
-  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 260, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80 },
+  turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 340, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80 },
   bunker:  { kind: 'structure', maxHp: 1000, speed: 0, range: 350, damage: 20, reload: 1.5,  size: 30, weapon: 'cannon', projectileSpeed: 420, bounty: 300 },
   relay:   { kind: 'structure', maxHp: 220, size: 14, bounty: 100 },
   depot:   { kind: 'structure', maxHp: 260, size: 22, bounty: 0, explodes: { radius: 110, damage: 60 } },
