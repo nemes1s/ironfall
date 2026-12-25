@@ -503,3 +503,29 @@ test('a won mission banks salvage and the next deploy keeps field-repaired wear'
   assert.ok(got.banked.includes('tankCannon'), JSON.stringify(got));
   assert.ok(Math.abs(got.arm - 0.5) < 0.02, JSON.stringify(got));
 });
+
+// Playtest campaign-refitter-easy-s1: a fitted lightLaser / smoke shot out in battle
+// came back to stores at condition 0 when the refitter swapped the mount.
+test('a shot-out fitted module is lost on a win, not stored at condition 0', () => {
+  const g = setup();
+  const got = json(g, `(() => {
+    campaign = newCampaign();
+    campaign.credits = 5000;
+    buyItem('lightLaser');
+    fitStore('hare', 'gunL', campaign.stores.find(s => s.item === 'lightLaser').uid);
+    showBriefing(); phase = 'play';
+    const h = playerUnits().find(u => u.type === 'hare');
+    h.body.modules.gunL.hp = 0;
+    endMission(true);
+    const afterWin = (campaign.stores || []).map(s => s.item + ':' + s.condition);
+    stripMount('hare', 'gunL');
+    return {
+      afterWin,
+      stores: (campaign.stores || []).map(s => ({ item: s.item, condition: s.condition })),
+      fitted: campaign.fitted?.hare?.gunL ?? null,
+      gun: campaign.loadouts.hare.gunL,
+    };
+  })()`);
+  assert.ok(got.stores.every(s => s.condition > 0), JSON.stringify(got));
+  assert.ok(!got.stores.some(s => s.item === 'lightLaser'), JSON.stringify(got));
+});

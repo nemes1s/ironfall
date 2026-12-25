@@ -13,7 +13,15 @@ function captureMech(u) {
     const def = moduleOf(u, id), stock = BODIES[u.type].mounts[id]?.stock;
     if (stock && def.item === stock) continue; // stock kit is replaced free
     modules[id] = { share: m.max ? m.hp / m.max : 0, item: def.item };
-    if (campaign.fitted?.[u.type]?.[id]) campaign.fitted[u.type][id].condition = modules[id].share;
+    if (campaign.fitted?.[u.type]?.[id]) {
+      if (!(modules[id].share > 0)) { // shot-out fitted kit is lost, same as enemy salvage
+        delete campaign.fitted[u.type][id];
+        const stock = BODIES[u.type].mounts[id]?.stock;
+        if (stock) campaign.loadouts[u.type][id] = stock;
+        else delete campaign.loadouts[u.type][id];
+        delete modules[id];
+      } else campaign.fitted[u.type][id].condition = modules[id].share;
+    }
   }
   return { parts, modules, wrecked: u.hp <= 0 };
 }
@@ -51,16 +59,18 @@ function fieldRepair(saved, type) {
   if (!saved) return saved;
   const plate = BODIES[type].parts;
   for (const [id, p] of Object.entries(saved.parts)) {
-    if (p.share < FIELD_FLOOR || p.state !== 'ok') {
-      p.share = Math.max(p.share, FIELD_FLOOR);
+    const floor = typeof shipFieldFloor === 'function' ? shipFieldFloor() : FIELD_FLOOR;
+    if (p.share < floor || p.state !== 'ok') {
+      p.share = Math.max(p.share, floor);
       p.state = 'ok';
     }
     const stock = plate[id].armor;
     for (const face of ['front', 'side', 'rear', 'top'])
-      p.armor[face] = Math.max(p.armor[face] ?? 0, Math.round(stock[face] * FIELD_FLOOR));
+      p.armor[face] = Math.max(p.armor[face] ?? 0, Math.round(stock[face] * floor));
   }
   if (saved.wrecked) {
-    for (const p of Object.values(saved.parts)) { p.share = Math.max(p.share, FIELD_FLOOR); p.state = 'ok'; }
+    const floor = typeof shipFieldFloor === 'function' ? shipFieldFloor() : FIELD_FLOOR;
+    for (const p of Object.values(saved.parts)) { p.share = Math.max(p.share, floor); p.state = 'ok'; }
     saved.wrecked = false;
   }
   return saved;

@@ -82,7 +82,7 @@ function migrateCampaign(saved) {
   c.fitted ??= Object.fromEntries(ROSTER.map(type => [type, {}]));
   c.damage ??= {};
   nextStore = Math.max(1, ...c.stores.map(s => s.uid + 1), 1);
-  return c;
+  return ensureShip(c);
 }
 
 const campaignFit = type => campaign.loadouts?.[type] ?? stockFit(type);

@@ -1,6 +1,6 @@
 # Ironfall
 
-An original isometric squad tactics game: command a lance of four mechs through a three-mission campaign, earn credits from objectives and salvage, and upgrade your mechs in the mech lab between missions.
+An original isometric squad tactics game: command a lance of four mechs through a three-mission campaign, or a seeded Contract Run across the Crimson Archipelago. Earn credits from objectives and salvage, upgrade mechs in the lab, and keep a dropship fitted and repaired in the ship yard.
 
 ## Run
 
@@ -35,6 +35,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/tuning.js` | Registry of every look-and-feel parameter, edited in the debug menu |
 | `js/options.js` | The Options panel and its saved settings, including difficulty (tuned in `DIFFICULTY` in `js/config.js`) |
 | `js/missions.js` | The campaign: maps, spawns, objectives and rewards per mission |
+| `js/world.js` | Houses, Empire, Covenant, minor polities, worlds and jump lanes |
 | `js/objectives.js` | Objective types (destroy, reach, no losses, time…) and how they are checked |
 | `js/map.js` | Map generation, ground painting, walkability, A* pathfinding |
 | `js/iso.js` | Isometric projection, camera, the lit box renderer used by models |
@@ -51,7 +52,10 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/telegraph.js` | Targeting and movement lines |
 | `js/hud.js` | The HUD panels: counters, objectives, map/DATA tab, lance cells |
 | `js/input.js` | Camera control, mouse and touch selection and orders, keyboard |
-| `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / debrief screens |
+| `js/contracts.js` | Generated Contract Run missions from seed + template + enemy kit |
+| `js/run.js` | Contract Run save, star map, board, travel, standing, diplomacy |
+| `js/ship.js` | Dropship hulls, fittings, wear, yard repairs, buying a new ship |
+| `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / ship yard / debrief screens |
 | `js/debug.js` | Debug menu (backquote key, `?debug`, or Options) |
 | `js/main.js` | Game loop and start-up |
 
@@ -68,7 +72,7 @@ Tests and tooling, outside the game:
 
 The simulation is top-down (`x`, `y` on the ground, `z` up). Only drawing and mouse input go through the isometric projection in `iso.js`.
 
-Campaign progress is saved in the browser's localStorage under `ironfall-campaign`.
+Campaign progress is saved in localStorage under `ironfall-campaign`. A Contract Run uses `ironfall-run` and is deleted when the lance is wiped or the tour of eight contracts is done. Both saves keep the dropship hull, fittings, and spare ship modules.
 
 Adding a mission: append an entry to `MISSIONS` and run `npm test`; it fails if any spawn or objective can't be reached or a field is wrong. A new objective kind is one entry in `OBJECTIVE_TYPES`. Add the mission's number to the list in `.github/workflows/test.yml` too.
 

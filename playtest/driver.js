@@ -187,11 +187,13 @@ class Driver {
 
   // Press a dialog button, as long as the dialog is on screen and the button enabled.
   press(button) {
-    if (this.g.run('overlay.hidden') || button.disabled) return false;
+    if (!button || this.g.run('overlay.hidden') || button.disabled) return false;
     this.stats.actions++;
-    const el = { disabled: false, textContent: button.label, dataset: { action: button.action, mech: button.mech, upgrade: button.upgrade, mount: button.mount, uid: button.uid, item: button.item } };
+    const el = { disabled: false, textContent: button.label, dataset: {
+      action: button.action, mech: button.mech, upgrade: button.upgrade, mount: button.mount, uid: button.uid, item: button.item,
+      contract: button.contract, world: button.world, faction: button.faction, ship: button.ship } };
     this.g.dispatch('dialog', 'click', { target: { closest: () => el } });
-    this.log(`press ${button.action}${button.mech ? ' ' + button.mech + '/' + button.upgrade : ''}`);
+    this.log(`press ${button.action}${button.mech ? ' ' + button.mech + '/' + button.upgrade : ''}${button.contract ? ' ' + button.contract : ''}`);
     return true;
   }
 
@@ -207,6 +209,7 @@ function parseButtons(html) {
   return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, label]) => {
     const attr = name => attrs.match(new RegExp(`data-${name}="([^"]*)"`))?.[1];
     return { action: attr('action'), mech: attr('mech'), upgrade: attr('upgrade'), mount: attr('mount'), uid: attr('uid'), item: attr('item'),
+      contract: attr('contract'), world: attr('world'), faction: attr('faction'), ship: attr('ship'),
       disabled: /(^|\s)disabled(\s|=|$)/.test(attrs), label: label.replace(/<[^>]+>/g, '').trim() };
   }).filter(b => b.action);
 }
