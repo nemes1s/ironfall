@@ -129,6 +129,28 @@ test('a fast swipe keeps gliding after release, then stops', () => {
   assert.equal(cam(g).x, settled, 'still gliding after 3 s');
 });
 
+// Frames run between a real finger's moves; the glide used to run in them too, doubling the pan.
+test('the map stays under the finger while frames run during a drag', () => {
+  const g = battle();
+  const before = cam(g);
+  touch(g, 'pointerdown', 1, 700, 400);
+  for (let x = 680; x >= 500; x -= 20) { touch(g, 'pointermove', 1, x, 400); g.step(); }
+  near([cam(g).x - before.x, cam(g).y - before.y], [200, 0], 1e-6, 'map ran ahead of the finger');
+});
+
+test('a glide is short, even when the last two touch events arrive almost together', () => {
+  for (const lastGap of [16, 1]) {
+    const g = battle();
+    touch(g, 'pointerdown', 1, 700, 400);
+    for (const [gap, x] of [[16, 670], [16, 640], [16, 610], [lastGap, 580]]) { g.advance(gap); touch(g, 'pointermove', 1, x, 400); }
+    touch(g, 'pointerup', 1, 580, 400);
+    const released = cam(g).x;
+    for (let i = 0; i < 180; i++) g.step();
+    const glide = cam(g).x - released;
+    assert.ok(glide > 20 && glide < 150, `last gap ${lastGap} ms: glided ${Math.round(glide)}px after a 120px swipe`);
+  }
+});
+
 test('a selection box near the screen edge scrolls the camera, anchored to the ground', () => {
   const g = battle();
   const before = cam(g);
@@ -151,7 +173,7 @@ test('clicking a selected mech card again follows it until the player pans', () 
   g.run('unitInSlot(0).x += 150');
   g.step();
   near(offCentre(), [0, 0], 1, 'camera did not follow the mech');
-  touch(g, 'pointerdown', 1, 600, 400); touch(g, 'pointermove', 1, 560, 400); touch(g, 'pointerup', 1, 560, 400);
+  touch(g, 'pointerdown', 1, 600, 400); touch(g, 'pointermove', 1, 640, 400); touch(g, 'pointerup', 1, 640, 400);
   g.run('unitInSlot(0).x += 150');
   g.step();
   assert.ok(Math.abs(offCentre()[0]) > 50, 'still following after a pan');

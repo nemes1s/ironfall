@@ -14,7 +14,8 @@ const WHEEL_ZOOM = 0.0015, PINCH_WHEEL_ZOOM = 0.01; // zoom per unit of wheel de
 const DOUBLE_PRESS_MS = 400; // a mech's number pressed twice within this centres the view on it
 const LONG_PRESS_MS = 400; // a finger held this still this long draws a box instead of panning
 const TOUCH_SLOP = 20; // extra hit radius around units for a fingertip, client pixels
-const FLING_DECAY = 4, FLING_STOP = 20, FLING_MAX_HOLD_MS = 100; // glide: per-second decay, stop speed, lift-off window
+// Glide after lift-off: per-second decay, stop and top speed (client px/s), and the last ms of the drag that set it.
+const FLING_DECAY = 8, FLING_STOP = 20, FLING_MAX = 1000, FLING_WINDOW_MS = 100;
 
 // Touch and middle-button pointers on the battlefield, id -> {x, y}, and what they are doing:
 // press (not moved yet) · pan · pinch · box. Mouse left-button selection uses `drag` alone.
@@ -25,7 +26,7 @@ let lastPick = { key: '', t: -Infinity }; // the last mech number pressed, and w
 let follow = -1; // id of the mech the camera keeps centred
 
 const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
-const startZoom = () => clamp(Math.min(viewW, viewH) / 640, 0.7, 1);
+const startZoom = () => clamp(Math.min(viewW, viewH) / 640, 0.85, 1);
 
 // How far the HUD reaches into the view from the left, top and bottom; it changes with the
 // layout (style.css @media).
@@ -108,6 +109,15 @@ function centerCameraOn(ids, screenX = viewW / 2) {
   camera.x = sx - screenX / camera.zoom;
   camera.y = sy - h / 2;
   clampCamera();
+}
+
+// Glide speed of a pan let go now, averaged: touch events can arrive in bunches.
+function flingOf(trail = []) {
+  const now = performance.now(), recent = trail.filter(s => now - s.t <= FLING_WINDOW_MS);
+  if (recent.length < 2) return { x: 0, y: 0 }; // held still before lifting
+  const [a, b] = [recent[0], recent.at(-1)], dt = Math.max(16, b.t - a.t) / 1000;
+  const vx = (a.x - b.x) / dt, vy = (a.y - b.y) / dt, k = Math.min(1, FLING_MAX / (Math.hypot(vx, vy) || 1)) / camera.zoom;
+  return { x: vx * k, y: vy * k };
 }
 
 // The finger of a press held long enough that dragging it will draw a box.
@@ -210,10 +220,8 @@ function movePointer(e) {
   p.x = to.x;
   p.y = to.y;
   if (gesture.kind === 'pan') {
-    const dx = (from.x - to.x) / camera.zoom, dy = (from.y - to.y) / camera.zoom, dt = (now - gesture.t) / 1000;
-    if (dt > 0) fling = { x: dx / dt, y: dy / dt };
-    gesture.t = now;
-    moveCamera(dx, dy);
+    gesture.trail = [...(gesture.trail ?? [{ t: gesture.t, ...from }]).filter(s => now - s.t <= FLING_WINDOW_MS), { t: now, ...to }];
+    moveCamera((from.x - to.x) / camera.zoom, (from.y - to.y) / camera.zoom);
   } else if (gesture.kind === 'pinch') {
     const other = [...pointers].find(([id]) => id !== e.pointerId)?.[1];
     if (!other) return;
@@ -228,7 +236,7 @@ function releasePointer(e) {
   const now = performance.now();
   if (gesture.kind === 'press') handleClick(e);
   if (gesture.kind === 'box' && drag) { selectInBox(drag, false); drag = null; }
-  if (gesture.kind === 'pan' && now - gesture.t > FLING_MAX_HOLD_MS) fling = { x: 0, y: 0 }; // held still before lifting
+  if (gesture.kind === 'pan' && !pointers.size) fling = flingOf(gesture.trail); // only now, or it adds to the finger's own pan
   gesture = pointers.size ? { kind: 'pan', t: now } : null; // a pinch's last finger keeps panning
 }
 

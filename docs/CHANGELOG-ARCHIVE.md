@@ -1,6 +1,10 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Feat: every mission looked alike→conditions per mission (hour, air) set the colour grade, haze, wind and dust, shown on the briefing. Rsn: user asked. Gate: test/grade.test.js, POST_PIXELS_OK "each mission tints the same grey its own way"
+
+2026-12-23 Feat: flat picture→WebGL 1 post pass: large-radius unsharp for lit rims, small-radius for detail, then the grade; 2D blend fallback. Rsn: user asked for a dual unsharp mask. Gate: test/browser/post-pixels.js POST_PIXELS_OK 12
+
 2026-12-23 Feat: orders and enemy aim were invisible→flowing lines to the target (yours and theirs) and route lines with a destination diamond, only from what your side sees. Rsn: user asked to telegraph targeting and movement. Gate: test/telegraph.test.js, FX_MOTION_PIXELS_OK "dashes run toward the target"
 
 2026-12-23 Feat: key colour teal→yellow over deep blue (UI, range rings, livery, beams); caution moved to orange, danger to red, one `PALETTE`. Rsn: user asked; yellow needed caution to move away from amber. Gate: test/style.test.js "no teal is left" (red first), STYLE_PIXELS_OK 91

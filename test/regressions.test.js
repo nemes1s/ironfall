@@ -163,7 +163,7 @@ test('a mech pushed right after planning a route still arrives', () => {
 // Narrow windows stack the cards above the minimap (style.css @media), covering more.
 // The panels keep their size while the world zooms, so check both zoom limits too.
 test('every walkable tile can be scrolled to a spot the HUD does not cover', () => {
-  const sizes = [[1280, 800], [1024, 640], [800, 600], [591, 684], [390, 844], [844, 390]];
+  const sizes = [[1280, 800], [1024, 640], [800, 600], [591, 684], [390, 844], [844, 390], [667, 375]];
   for (const [width, height] of sizes) for (let mission = 0; mission < 3; mission++) for (const zoom of ['ZOOM_MIN', 'ZOOM_MAX']) {
     const g = loadGame({ width, height });
     g.run(`campaign.mission = ${mission}; showBriefing(); camera.zoom = ${zoom}`);

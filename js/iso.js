@@ -32,6 +32,7 @@ let viewW = 0, viewH = 0, pixelRatio = 1;
 const fromClient = (cx, cy) => [camera.x + cx / camera.zoom, camera.y + cy / camera.zoom];
 // Width and height of the view in screen space.
 const viewSpan = () => [viewW / camera.zoom, viewH / camera.zoom];
+const compactView = () => viewW <= 700 || viewH <= 520; // the compact @media in style.css
 const CAMERA_BOUNDS = { left: -WORLD_H * ISO, right: WORLD_W * ISO, top: -80, bottom: (WORLD_W + WORLD_H) * ISO / 2 + 20 };
 
 // ---- Box renderer ----------------------------------------------------------

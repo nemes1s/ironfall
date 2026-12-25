@@ -83,7 +83,7 @@ function drawUnitMarks(visibleUnits) {
     if (call) text(CM_NAME[call.kind], sx - 16 * px, top - 28 * px, PALETTE.signal);
     if (u.team === PLAYER) {
       const color = share < DOLL.criticalAt ? PALETTE.alert : share < DOLL.wornAt ? PALETTE.signal : PALETTE.key;
-      if (selected.has(u.id)) {
+      if (selected.has(u.id) && !compactView()) {
         const x = sx + 24 * px, y = top - 14 * px;
         lines(PALETTE.key, [[sx + 6 * px, top + 4 * px], [x, y], [x + 58 * px, y]]);
         text(`${u.slot + 1}  ${UNIT_TYPES[u.type].name.toUpperCase()}`, x + 2 * px, y - 4 * px, PALETTE.bone);

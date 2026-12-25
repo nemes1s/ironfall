@@ -105,6 +105,23 @@ test('on the field: our picked mech is named, the ordered target marked, hostile
   assert.ok(got.theirs.includes(got.PALETTE.alert) && got.theirs.includes(got.PALETTE.signal) && !got.theirs.includes(got.PALETTE.key), 'theirs ' + got.theirs);
 });
 
+test('on a phone the field is less busy: picked mechs are numbered, range rings only for one mech', () => {
+  const marks = size => JSON.parse(loadGame(size).run(`{
+    showBriefing(); phase = 'play'; overlay.hidden = true;
+    const texts = [], real = { fillText: ctx.fillText, arc: ctx.arc };
+    let arcs = 0;
+    ctx.fillText = t => texts.push(t); ctx.arc = () => arcs++;
+    const rings = ids => { selected = new Set(ids); arcs = 0; drawRangeRings(); return arcs; };
+    const all = playerUnits().map(u => u.id), four = rings(all), one = rings(all.slice(0, 1));
+    drawUnitMarks(playerUnits().slice(0, 1));
+    Object.assign(ctx, real);
+    JSON.stringify({ texts, four, one });
+  }`));
+  const desk = marks({}), phone = marks({ width: 390, height: 664 });
+  assert.ok(desk.four > desk.one && desk.one > 0 && desk.texts[0].includes('HARE'), JSON.stringify(desk));
+  assert.deepEqual(phone, { texts: ['1'], four: 0, one: desk.one });
+});
+
 test('a tap on the objectives unfolds the list', () => {
   const g = setup();
   const toggled = [];
