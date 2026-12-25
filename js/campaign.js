@@ -11,6 +11,8 @@ const newCampaign = () => ({
   loadouts: Object.fromEntries(ROSTER.map(type => [type, stockFit(type)])),
   fitted: Object.fromEntries(ROSTER.map(type => [type, {}])),
   damage: {},
+  ship: blankShip(),
+  shipStores: [],
 });
 
 // Progress lives in this browser only. If storage is unavailable the campaign
@@ -23,11 +25,14 @@ function loadCampaign() {
   return newCampaign();
 }
 function saveCampaign() {
+  if (mode === 'run') { saveRun(); return; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(campaign)); } catch {}
 }
 let campaign = loadCampaign();
 
-const currentMission = () => MISSIONS[campaign.mission];
+const currentMission = () => mode === 'run'
+  ? (campaign.contract?.mission ?? campaign.board?.[0]?.mission ?? MISSIONS[0])
+  : MISSIONS[campaign.mission];
 const formatCredits = n => `${Math.round(n).toLocaleString('en-US')} cr`;
 
 // ---- Upgrades -------------------------------------------------------------------
@@ -80,6 +85,8 @@ function sellUpgrade(type, key) {
 
 // ---- Screens ------------------------------------------------------------------
 
+const screenNav = buttons => `<nav class="screen-nav" aria-label="Between battles">${buttons}</nav>`;
+
 function showScreen(html, wide = false) {
   overlay.hidden = false;
   dialog.classList.toggle('wide', wide);
@@ -104,26 +111,37 @@ function objectiveRows(list) {
 function showBriefing() {
   phase = 'brief';
   const m = currentMission();
+  if (!m) { if (mode === 'run') return showStarMap(); return showModeSelect(); }
   startMission(m, upgradedStats);
+  const run = mode === 'run' && campaign.contract;
+  const chips = ROSTER.map(id => `
+    <span class="chip fr">${dollCanvas(`data-type="${id}"`)}<span>${UNIT_TYPES[id].name}</span></span>`).join('');
   showScreen(`
-    <p class="kicker"><span>Briefing</span><em>Mission ${campaign.mission + 1} of ${MISSIONS.length}</em></p>
+    <p class="kicker"><span>Briefing</span><em>${run ? `${campaign.contractsWon} / ${TOUR_CONTRACTS} · ${FACTIONS[run.employer].name}` : `Mission ${campaign.mission + 1} of ${MISSIONS.length}`}</em></p>
     <h1>${m.name}</h1>
     <p class="conditions">${conditionsLabel(m)}</p>
+    ${screenNav(`
+      <button class="start-button" data-action="deploy" data-focus>Deploy lance</button>
+      <button class="secondary" data-action="lab">Mech lab</button>
+      <button class="secondary" data-action="yard">Ship yard</button>
+      ${run ? '<button class="secondary" data-action="starmap">Star map</button>' : ''}`)}
+    ${shipStripHtml()}
+    <div class="lance-strip">${chips}</div>
     <h2>Situation</h2>
     <p>${m.briefing}</p>
     <h2>Objectives</h2>
     ${objectiveRows(m.objectives)}
     <h2>Pay</h2>
     <p>Mission reward <b>${formatCredits(m.reward)}</b>, plus a bounty for every enemy destroyed. You have <b>${formatCredits(campaign.credits)}</b>.</p>
-    <div class="actions">
-      <button class="start-button" data-action="deploy" data-focus>Deploy lance</button>
-      <button class="secondary" data-action="lab">Mech lab</button>
-    </div>
     <details><summary>Controls</summary>${controlsHelp()}</details>
-    <button class="link" data-action="restart">Restart campaign</button>`);
+    ${run ? '' : '<button class="link" data-action="restart">Restart campaign</button>'}`);
   // On a wide window the briefing is a column on the right: centre the lance in what is left.
   const column = dialog.getBoundingClientRect().width;
   if (column < viewW) centerCameraOn([...selected], (viewW - column) / 2);
+  for (const canvas of dialog.querySelectorAll('canvas.doll')) {
+    const type = canvas.dataset.type, stats = upgradedStats(type);
+    drawDoll(canvas, { id: 0, type, team: PLAYER, stats, body: buildBody(type, stats, spawnFit(type)) });
+  }
 }
 
 function showLab() {
@@ -162,9 +180,10 @@ function showLab() {
   }).join('');
   showScreen(`
     <h1>Mech lab</h1>
+    ${screenNav(`<button class="start-button" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}" data-focus>${mode === 'run' && !campaign.contract ? 'Back to star map' : 'Back to briefing'}</button>
+      <button class="secondary" data-action="yard">Ship yard</button>`)}
     <p>You have <b class="credits">${formatCredits(campaign.credits)}</b>. Each upgrade draws power from the mech's supply. Removing one refunds it in full.</p>
-    <div class="lab">${cards}</div>
-    <div class="actions"><button class="start-button" data-action="brief" data-focus>Back to briefing</button></div>`, true);
+    <div class="lab">${cards}</div>`, true);
   for (const canvas of dialog.querySelectorAll('canvas.doll')) { // each mech as it will deploy
     const type = canvas.dataset.type, stats = upgradedStats(type);
     drawDoll(canvas, { id: 0, type, team: PLAYER, stats, body: buildBody(type, stats, spawnFit(type)) }); // no unit has id 0
@@ -264,6 +283,8 @@ function showRefit(type) {
     </button>`).join('');
   showScreen(`
     <h1>Refit ${UNIT_TYPES[type].name}</h1>
+    ${screenNav(`<button class="start-button" data-action="lab" data-focus>Back to lab</button>
+      <button class="secondary" data-action="brief">Briefing</button>`)}
     <div class="lance-strip">${chips}</div>
     <p>You have <b class="credits">${formatCredits(campaign.credits)}</b>. Power ${used} / ${supply}. Stock modules are free to refit.</p>
     <div class="power hangar-power"><span>${icon('power')}Power ${used} / ${supply}</span><div class="meter"><i style="width:${supply ? used / supply * 100 : 0}%"></i></div></div>
@@ -284,10 +305,6 @@ function showRefit(type) {
         <h2>Shop</h2>
         <div class="mods">${shop}</div>
       </section>
-    </div>
-    <div class="actions">
-      <button class="start-button" data-action="lab" data-focus>Back to lab</button>
-      <button class="secondary" data-action="brief">Briefing</button>
     </div>`, true);
   for (const canvas of dialog.querySelectorAll('canvas.doll')) drawDoll(canvas, previewMech(canvas.dataset.type));
 }
@@ -310,9 +327,14 @@ function endMission(won) {
   if (won) SOUNDS.victory(); else SOUNDS.defeat();
   const m = currentMission(), time = formatTime(missionTime);
   if (won) settleObjectives();
-  if (won) { snapshotLance(); recoverSalvage(); }
+  if (won) { snapshotLance(); recoverSalvage(); wearShip('battle'); }
   emit('missionEnd', { mission: m, won });
   if (!won) {
+    if (mode === 'run') {
+      endRun();
+      showRunOver();
+      return;
+    }
     showScreen(`
       <h1>Lance lost</h1>
       <p>${!playerUnits().length ? 'All four mechs are down' : playerUnits().every(stranded) ? 'Your last mechs can no longer walk' : 'Your last mechs have no guns left'} after ${time}. Nothing is earned; your credits and upgrades are as they were before the mission.</p>
@@ -331,6 +353,26 @@ function endMission(won) {
   ];
   const earned = lines.reduce((sum, [, amount]) => sum + amount, 0);
   campaign.credits += earned;
+  if (mode === 'run') {
+    const hired = campaign.contract;
+    saveCampaign();
+    finishContractWin();
+    if (campaign.contractsWon >= TOUR_CONTRACTS) return;
+    showScreen(`
+      <h1>Contract complete</h1>
+      <p>${m.name} won in ${time} with ${playerUnits().length} of ${ROSTER.length} mechs standing.</p>
+      <table class="payout">${lines.map(([label, amount, status]) => `
+        <tr class="${status}"><td>${label}</td><td>${status === 'done' ? '+' + formatCredits(amount) : 'missed'}</td></tr>`).join('')}
+        <tr class="total"><td>Earned</td><td>+${formatCredits(earned)}</td></tr>
+      </table>
+      <p>You now have <b>${formatCredits(campaign.credits)}</b>. Standing with ${FACTIONS[hired?.employer]?.name ?? 'your employers'} shifted.</p>
+      ${salvageReport()}
+      <div class="actions">
+        <button class="start-button" data-action="starmap" data-focus>Star map</button>
+        <button class="secondary" data-action="lab">Mech lab</button>
+      </div>`);
+    return;
+  }
   const last = campaign.mission === MISSIONS.length - 1;
   if (!last) campaign.mission++;
   saveCampaign();
@@ -363,6 +405,22 @@ dialog.addEventListener('click', e => {
   else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();
   else if (action === 'lab') showLab();
+  else if (action === 'campaign') enterCampaign();
+  else if (action === 'new-run') startRun();
+  else if (action === 'continue-run') continueRun();
+  else if (action === 'modes') showModeSelect();
+  else if (action === 'starmap') showStarMap();
+  else if (action === 'yard') showShipYard();
+  else if (action === 'ship-mount') { shipMount = button.dataset.mount; showShipYard(); }
+  else if (action === 'ship-fit') { fitShipStore(+button.dataset.uid, button.dataset.mount); showShipYard(); }
+  else if (action === 'ship-shop') { buyShipItem(button.dataset.item); showShipYard(); }
+  else if (action === 'ship-repair') { repairShip(); showShipYard(); }
+  else if (action === 'ship-fix') { repairShipModule(button.dataset.mount); showShipYard(); }
+  else if (action === 'buy-ship') { buyShip(button.dataset.ship); showShipYard(); }
+  else if (action === 'travel') { travelTo(button.dataset.world); showStarMap(); }
+  else if (action === 'petition') { petition(button.dataset.faction); showStarMap(); }
+  else if (action === 'broker') { broker(); showStarMap(); }
+  else if (action === 'take') { takeContract(button.dataset.contract); showBriefing(); }
   else if (action === 'refit' || action === 'refit-pick') showRefit(mech);
   else if (action === 'pick-mount') { refitMount = button.dataset.mount; showRefit(mech); }
   else if (action === 'shop') { buyItem(button.dataset.item); showRefit(mech || ROSTER[0]); }
@@ -384,5 +442,5 @@ dialog.addEventListener('click', e => {
     button.textContent = 'Click again to erase all progress';
     button.dataset.action = 'restart-now';
   }
-  else if (action === 'restart-now') { campaign = newCampaign(); saveCampaign(); showBriefing(); }
+  else if (action === 'restart-now') { mode = 'campaign'; campaign = newCampaign(); saveCampaign(); showBriefing(); }
 });

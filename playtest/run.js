@@ -24,6 +24,7 @@ function matrix({ quick, seeds }) {
   for (const difficulty of difficulties) for (const persona of ['tactician', 'refitter'])
     for (const seed of range(quick ? 1 : 2)) jobs.push({ mode: 'campaign', persona, difficulty, mission: 0, seed: seed + 1 });
   for (const mission of range(MISSION_COUNT)) for (const seed of range(quick ? 1 : 3)) jobs.push({ mode: 'fuzz', persona: 'monkey', difficulty: 'normal', mission, seed: seed + 1 });
+  for (const seed of range(quick ? 1 : 2)) jobs.push({ mode: 'run', persona: 'tactician', difficulty: 'normal', mission: 0, seed: seed + 1 });
   return jobs.map(j => ({ ...j, id: jobId(j) }));
 }
 
@@ -61,6 +62,7 @@ function markdown(report) {
     ` · friendly fire ${pct(report.balance.friendly ?? 0)}`);
   lines.push('', 'Enemy seeker hits: ' + Object.entries(report.balance.seekers ?? {}).map(([k, [h, n]]) => `${k} ${n ? pct(h / n) : '-'} of ${n}`).join(' · '));
   lines.push('', 'Campaigns: ' + report.campaigns.map(c => `${c.id} ${c.outcome}`).join(' · '));
+  if (report.runs?.length) lines.push('Runs: ' + report.runs.map(c => `${c.id} ${c.outcome} ${c.wins}/${c.battles}`).join(' · '));
   return lines.join('\n') + '\n';
 }
 
@@ -97,6 +99,7 @@ async function main() {
     verdict: fails.length ? `PLAYTEST_FAIL bugs=${findings.filter(f => f.severity === 'bug').length}` : 'PLAYTEST_OK',
     findings, balance: { cells: bal.cells, damage: bal.damage, hits: bal.hits, seekers: bal.seekers, friendly: bal.friendly },
     campaigns: results.filter(r => r.job.mode === 'campaign').map(r => ({ id: r.id, outcome: r.outcome, missions: r.missions.map(m => `${m.mission}:${m.won ? 'W' : 'L'}`) })),
+    runs: results.filter(r => r.job.mode === 'run').map(r => ({ id: r.id, outcome: r.outcome, wins: r.missions.filter(m => m.won).length, battles: r.missions.length })),
     results: results.map(r => ({ id: r.id, outcome: r.outcome, seconds: r.seconds, hash: r.hash, stats: r.stats,
       missions: r.missions.map(({ mission, won, time, losses, kills, dealt, objectives }) => ({ mission, won, time: Math.round(time), losses, kills, dealt, objectives })) })),
   };

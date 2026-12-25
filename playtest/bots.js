@@ -11,6 +11,9 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const centroid = units => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, y: units.reduce((s, u) => s + u.y, 0) / units.length });
 const nearest = (list, from) => list.reduce((best, o) => (!best || dist(o, from) < dist(best, from) ? o : best), null);
 const button = (v, action) => v.buttons.find(b => b.action === action && !b.disabled);
+const takeJob = v => v.buttons.find(b => b.action === 'take' && !b.disabled);
+const onStarMap = v => !!takeJob(v) || v.buttons.some(b => b.action === 'travel' || b.action === 'petition');
+const leaveScreen = v => button(v, 'deploy') ?? button(v, 'starmap') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume') ?? takeJob(v);
 
 // Upgrade wish list for a careful player: armour the tank, then sharpen the damage dealers.
 const LAB_PLAN = [
@@ -46,17 +49,25 @@ const tactician = () => ({
   crates: [],         // every crate seen and not yet walked over
 
   screen(d, v) {
+    if (onStarMap(v)) {
+      if (!this.shopped && button(v, 'lab')) { this.shopped = true; d.press(button(v, 'lab')); return; }
+      const job = takeJob(v);
+      if (job) { d.press(job); return; }
+    }
+    if (button(v, 'starmap') && !button(v, 'deploy') && !onStarMap(v) && !v.buttons.some(b => b.action === 'buy' || b.action === 'refit')) {
+      this.shopped = false; d.press(button(v, 'starmap')); return;
+    }
     if (button(v, 'lab') && !this.shopped) { this.shopped = true; d.press(button(v, 'lab')); return; }
     if (v.buttons.some(b => b.action === 'buy')) {
       for (const [mech, upgrade] of LAB_PLAN) {
         const b = v.buttons.find(b => b.action === 'buy' && b.mech === mech && b.upgrade === upgrade && !b.disabled);
         if (b) { d.press(b); return; }
       }
-      d.press(button(v, 'brief'));
+      d.press(button(v, 'starmap') ?? button(v, 'brief'));
       return;
     }
     this.shopped = false;
-    d.press(button(v, 'deploy') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume'));
+    d.press(leaveScreen(v));
     this.intent = null; this.healing.clear(); this.crates = []; this.explorer = new Explorer();
   },
 
@@ -124,6 +135,9 @@ const tactician = () => ({
 
     // Otherwise go to an open objective spot, or explore.
     const spot = v.objectives.find(o => o.type === 'reach' && o.status === 'open')?.at;
+    // Reach needs a mech within 1.5 tiles. A click on the cache can hit a barrel; once
+    // that order ends the lance may sit idle just outside. Re-issue until someone is on it.
+    if (spot && !lance.some(m => dist(m, spot) < 48)) this.intent = null;
     const goal = spot ?? this.explorer.next(v, center) ?? nearest(enemies, center);
     if (goal) order(ids, `move${Math.round(goal.x)},${Math.round(goal.y)}`, () => d.move(goal.x, goal.y));
   },
@@ -138,7 +152,7 @@ const rusher = () => ({
   intent: null,
 
   screen(d, v) {
-    d.press(button(v, 'deploy') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume'));
+    d.press(leaveScreen(v));
     this.intent = null; this.explorer = new Explorer(40);
   },
 
@@ -164,7 +178,7 @@ const monkey = () => ({
 
   screen(d, v) {
     const enabled = v.buttons.filter(b => !b.disabled);
-    const forward = button(v, 'deploy') ?? button(v, 'resume') ?? button(v, 'brief');
+    const forward = leaveScreen(v);
     const pick = d.rng() < 0.55 && forward ? forward : enabled[Math.floor(d.rng() * enabled.length)];
     if (pick) d.press(pick);
     if (d.rng() < 0.05) d.key('Escape');

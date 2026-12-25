@@ -3,6 +3,7 @@
 //   mission-tactician-normal-m2-s1   one mission, as a returning player with expected credits
 //   campaign-tactician-hard-s3       the whole campaign from a fresh save, lab included
 //   campaign-refitter-normal-s1      the same chain, fitting random legal loadouts between missions
+//   run-tactician-normal-s1          a Contract Run from the star map until the tour ends or the lance wipes
 //   fuzz-monkey-normal-m1-s2         random input for FUZZ_SECONDS
 const { loadGame } = require('../test/harness');
 const { Driver } = require('./driver');
@@ -17,12 +18,12 @@ const FUZZ_SECONDS = 240;
 const CAMPAIGN_RETRIES = 2;
 
 const parseJob = id => {
-  const m = id.match(/^(mission|campaign|fuzz)-(\w+)-(easy|normal|hard)(?:-m(\d+))?-s(\d+)$/);
+  const m = id.match(/^(mission|campaign|fuzz|run)-(\w+)-(easy|normal|hard)(?:-m(\d+))?-s(\d+)$/);
   if (!m) throw new Error('bad job id ' + id);
   return { id, mode: m[1], persona: m[2], difficulty: m[3], mission: m[4] ? +m[4] - 1 : 0, seed: +m[5] };
 };
 const jobId = ({ mode, persona, difficulty, mission, seed }) =>
-  `${mode}-${persona}-${difficulty}${mode === 'campaign' ? '' : '-m' + (mission + 1)}-s${seed}`;
+  `${mode}-${persona}-${difficulty}${mode === 'campaign' || mode === 'run' ? '' : '-m' + (mission + 1)}-s${seed}`;
 
 // Small seeded generator for bot decisions (mulberry32).
 function seeded(seed) {
@@ -69,7 +70,9 @@ function playJob(jobOrId, { trace = false, patch, cap = MISSION_CAP } = {}) {
   g.run(`{ const draw = render; let n = 0; render = () => { if (++n % ${RENDER_EVERY} === 0) draw(); }; }`);
   g.run(`on('missionStart', () => seedRandom(${job.seed} * 7919 + campaign.mission * 31 + 1));`);
   metrics.install(g);
-  if (job.mode !== 'campaign') g.run(`{
+  if (job.mode === 'campaign') g.run('enterCampaign()');
+  else if (job.mode === 'run') g.run(`startRun(${job.seed});`);
+  else g.run(`{
     campaign = newCampaign(); campaign.mission = ${job.mission};
     campaign.credits = STARTING_CREDITS + MISSIONS.slice(0, ${job.mission}).reduce((s, m) => s + m.reward, 0);
     showBriefing();
@@ -82,7 +85,8 @@ function playJob(jobOrId, { trace = false, patch, cap = MISSION_CAP } = {}) {
     catch (e) { add('crash', `${what}: ${e.message}\n${e.stack.split('\n').slice(1, 4).join('\n')}`); return false; }
   };
   let nextThink = 0, retries = 0, done = false, outcome = 'running', lastMissionCount = 0;
-  const budget = job.mode === 'fuzz' ? FUZZ_SECONDS : (cap + 120) * (job.mode === 'campaign' ? 3 * (1 + CAMPAIGN_RETRIES) : 1);
+  const legs = job.mode === 'campaign' ? 3 * (1 + CAMPAIGN_RETRIES) : job.mode === 'run' ? 8 : 1;
+  const budget = job.mode === 'fuzz' ? FUZZ_SECONDS : (cap + 120) * legs;
 
   while (!done) {
     const ms = bot.randomFrames ? (rng() < 0.02 ? 2000 : 4 + rng() * 60) : FRAME_MS;
@@ -102,6 +106,10 @@ function playJob(jobOrId, { trace = false, patch, cap = MISSION_CAP } = {}) {
       const last = played.at(-1);
       log(`mission ${last.mission} ${last.won ? 'won' : 'lost'} in ${last.time.toFixed(0)}s`);
       if (job.mode === 'mission') { outcome = last.won ? 'won' : 'lost'; break; }
+      if (job.mode === 'run') {
+        if (!last.won) { outcome = 'lost'; break; }
+        if (g.run('campaign.contractsWon >= TOUR_CONTRACTS')) { outcome = 'won'; break; }
+      }
       if (job.mode === 'campaign') {
         if (last.won && v.buttons.some(b => b.action === 'restart-now')) { outcome = 'won'; break; }
         if (!last.won && ++retries > CAMPAIGN_RETRIES) { outcome = 'lost'; break; }

@@ -154,6 +154,36 @@ const VALIDATE = `{
       if (o.type === 'reach' && !tileOk(o.at)) bad(label + ': off map');
     }
   });
+  if (typeof FACTIONS !== 'object') bad('FACTIONS missing');
+  else {
+    const houses = Object.values(FACTIONS).filter(f => f.kind === 'house');
+    if (houses.length !== 12) bad('need 12 Houses, got ' + houses.length);
+    for (const [id, f] of Object.entries(FACTIONS)) {
+      if (!f.kit?.length) bad('faction ' + id + ': kit');
+      for (const type of f.kit ?? []) if (!UNIT_TYPES[type]) bad('faction ' + id + ': unknown kit ' + type);
+    }
+  }
+  if (!Array.isArray(WORLDS) || WORLDS.length !== 18) bad('need 18 worlds');
+  else for (const w of WORLDS) {
+    if (!FACTIONS[w.holder]) bad('world ' + w.id + ': holder');
+    if (!HOURS[w.conditions?.hour] || !AIRS[w.conditions?.air]) bad('world ' + w.id + ': conditions');
+  }
+  if (typeof SHIPS !== 'object' || !SHIPS.skiff) bad('SHIPS.skiff missing');
+  else for (const [id, ship] of Object.entries(SHIPS)) {
+    if (!ship.name || !(ship.hull > 0) || !ship.mounts) bad('ship ' + id + ': name, hull, mounts');
+    if (!ship.silhouette) bad('ship ' + id + ': silhouette');
+    else if (Object.values(SHIPS).some(o => o !== ship && o.silhouette === ship.silhouette)) bad('ship ' + id + ': silhouette repeats');
+    else if ((ship.silhouette.match(/<(path|polygon|polyline|rect|circle|ellipse|line)\\b/g) || []).length < 10) bad('ship ' + id + ': silhouette too primitive');
+    for (const [mount, spec] of Object.entries(ship.mounts || {})) {
+      if (!SHIP_ITEMS[spec.stock]) bad('ship ' + id + ' mount ' + mount + ': unknown stock');
+      else if (SHIP_ITEMS[spec.stock].role !== spec.accepts) bad('ship ' + id + ' mount ' + mount + ': stock role');
+    }
+  }
+  if (typeof SHIP_ITEMS !== 'object') bad('SHIP_ITEMS missing');
+  else for (const [id, item] of Object.entries(SHIP_ITEMS)) {
+    if (!item.name || !item.role) bad('ship item ' + id + ': name and role');
+  }
+
   problems;
 }`;
 

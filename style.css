@@ -90,7 +90,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 }
 
 #options-button {
-  position: fixed; top: 10px; right: 10px; z-index: 1; width: 86px; height: 44px;
+  position: fixed; top: 10px; right: 10px; z-index: 5; width: 86px; height: 44px;
   background: var(--glass); color: var(--text); border: 1px solid var(--line); font-size: 11px; cursor: pointer;
 }
 #options { inset: 62px 10px auto auto; margin: 0; padding: 14px 18px; max-width: calc(100vw - 20px); background: var(--black); color: var(--text); border: 1px solid var(--line); }
@@ -180,7 +180,15 @@ kbd { border: 1px solid var(--line); padding: 0 5px; font: 500 12px var(--ui); }
 .start-button, .secondary { min-height: 48px; margin-top: 6px; padding: 10px 26px; font-size: 15px; cursor: pointer; }
 .start-button { border: 0; background: var(--key); color: var(--black); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 .start-button:hover { background: var(--text); }
+.start-button:disabled, .secondary:disabled { opacity: .55; cursor: default; }
+.start-button:disabled:hover { background: var(--key); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.screen-nav {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 14px; padding: 8px 100px 10px 0; background: var(--glass);
+}
+.screen-nav .start-button, .screen-nav .secondary, .screen-nav .link { margin-top: 0; }
+.screen-nav .link { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 8px; }
 .secondary { border: 1px solid var(--line); background: transparent; color: var(--text); }
 .secondary:hover { border-color: var(--key); color: var(--key); }
 .small, .link { color: var(--text); cursor: pointer; }
@@ -201,6 +209,37 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 .payout tr.total td { border-bottom: 0; border-top: 1px solid var(--line); font-weight: 600; color: var(--key); }
 
 .dialog.wide { width: 100%; border-left: 0; }
+.star-map { display: block; width: 100%; max-height: 320px; margin: 8px 0 4px; background: rgba(6, 8, 18, .35); }
+.star-map line { stroke: var(--line); stroke-width: .45; }
+.star-map circle { fill: var(--mute); }
+.star-map .lane circle { fill: var(--text); }
+.star-map .here circle { fill: var(--key); }
+.star-map text { fill: var(--mute); font: 3.1px var(--ui); text-anchor: middle; }
+.star-map .lane text, .star-map .here text { fill: var(--text); }
+.star-map .here text { fill: var(--key); }
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); column-gap: 8px; row-gap: 0; margin: 8px 0 12px; }
+.contract { display: grid; grid-template-rows: subgrid; grid-row: span 5; margin-bottom: 8px; padding: 12px; }
+.contract h3 { margin-bottom: 6px; }
+.contract p { margin: 0 0 8px; }
+.contract .kicker { align-items: flex-start; gap: 10px; margin: 0 0 8px; min-height: 0; }
+.contract .start-button { justify-self: start; margin-top: 0; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+.mode-card { padding: 14px; }
+.mode-card h2 { margin-top: 0; }
+.ship-strip { display: grid; grid-template-columns: 148px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; margin: 8px 0 12px; }
+.ship-strip .ship-hull { width: 148px; height: 52px; }
+.ship-strip b { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.ship-strip small { display: block; color: var(--mute); font-size: 11px; margin: 2px 0 6px; }
+.ship-strip .secondary { margin: 0; }
+.yard { display: grid; grid-template-columns: minmax(180px, 220px) minmax(200px, 1fr) minmax(220px, 1.1fr); gap: 12px; align-items: start; }
+.ship-hull { display: block; }
+.yard .ship-hull { width: 220px; height: 78px; }
+.standing { list-style: none; padding: 0; margin: 0 0 12px; }
+.standing li { display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--faint); }
+.standing b { font-variant-numeric: tabular-nums; color: var(--key); }
+.hull-card { padding: 12px; }
+.hull-card .ship-hull { width: 100%; height: 72px; margin: 0 0 8px; }
+.hull-card h3 { margin-bottom: 6px; }
 .lab { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
 .mech { padding: 12px; }
 .mech header { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; }
@@ -270,9 +309,13 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
   .hangar { grid-template-columns: 1fr 1fr; }
   .bay-doll { grid-column: 1 / -1; order: -1; }
   .bay-doll .doll { width: 128px; height: 176px; }
+  .yard { grid-template-columns: 1fr 1fr; }
+  .yard .bay-doll { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
-  .hangar { grid-template-columns: 1fr; }
+  .hangar, .yard, .ship-strip { grid-template-columns: 1fr; }
+  .standing li { grid-template-columns: minmax(0, 1fr) auto; }
+  .standing .meter { grid-column: 1 / -1; }
 }
 
 /* ---- Compact: narrow or short windows. The panel breaks into strips. --- */
@@ -311,6 +354,7 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
   .card .flags { justify-content: center; margin: 0; }
   h1 { font-size: 38px; }
   .dialog { width: min(560px, 100vw); padding: 24px 20px 32px; border-left: 0; }
+  .screen-nav { padding-right: 108px; }
 }
 @media (max-height: 520px) and (min-width: 701px) {
   #cmds { width: 278px; }

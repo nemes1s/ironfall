@@ -1,23 +1,27 @@
 # Ironfall — design (what is true now)
 
 ## Pitch
-- Isometric RTS-lite: one lance of 4 mechs, 3-mission campaign, browser, no build, no deps.
+- Isometric RTS-lite: one lance of 4 mechs. Campaign (3 missions) or Contract Run (seeded tour). Browser, no build, no deps.
 - Feel: readable tactics over APM. Focus fire, terrain, explosives, retreat-to-heal.
 
 ## Loop
-- Briefing → (Mech lab) → Deploy → battle → Debrief (payout) → next mission. `campaign.js`
+- Mode select `showModeSelect` (`main.js`); last command in `ironfall-mode`. Campaign: Briefing → (Mech lab / Ship yard) → Deploy → battle → Debrief (payout) → next mission. `campaign.js`. Save `ironfall-campaign`.
+- Contract Run `run.js`: star map (`WORLDS.x,y` + `LANES`) → 3-job board of local powers (`localPowers`: holder, home, adjacent) → briefing → battle → debrief names the hired House. Jump `jumpFee()` (stock drive `JUMP_FEE` 150). Dead hull (`ship.hp` 0) cannot jump. Petition `PETITION_COST` 200 / broker `BROKER_COST` 250. Standing −100..100; hire if ≥ `HIRE_FLOOR` −40. Empire/Covenant jobs after 3 House wins. 8 wins (`TOUR_CONTRACTS`) ends the tour. Wipe deletes `ironfall-run`; campaign save stays.
+- Dropship `ship.js`: new campaign/run start `SHIPS.skiff` hull 160, stock `SHIP_ITEMS` on drive/sensors/hold/bay/plate. Jump and win wear hull + one module. Yard `showShipYard`: fit, repair hull (`SHIP_REPAIR_RATE` 3) / module (`SHIP_MODULE_RATE` 80), buy shop modules, buy cutter/hauler/lance (old hull sells at half; non-stock modules return to `shipStores`). Stock bay floor 0.5 = `FIELD_FLOOR`.
 - Win: every `primary` objective done → 1.2s countdown → `endMission(true)`. `objectives.js`
-- Lose: all player mechs destroyed, or for `STRANDED_GRACE` 6s every survivor is `stranded`, or `disarmed` (no working gun or loaded pod) with no crate that can repair one (`cannotFight`; a running win countdown still wins). Retry keeps credits/upgrades. Save: localStorage `ironfall-campaign`.
+- Lose: all player mechs destroyed, or for `STRANDED_GRACE` 6s every survivor is `stranded`, or `disarmed` (no working gun or loaded pod) with no crate that can repair one (`cannotFight`; a running win countdown still wins). Campaign retry keeps credits/upgrades. Run lose is permadeath.
 - Credits: mission `reward` + side-objective rewards + `bounty` (kill credits), banked on win only.
-- Lab: 5 upgrades × 3 levels per mech; cost credits, draw power ≤ `powerSupply`; sell = full refund. Cooling = +25%/level heat loss (`dissipation`), not reload. Refit hangar (`showRefit`): diagram, mount bays, module cards; select a mount then a card. Shop sells basics; surplus sells at half. Win: `snapshotLance` + `recoverSalvage`. Stock modules reset; field repair floors structure at 50%; `repairMech` buys the rest. Lose: no new wear, no salvage.
+- Lab: 5 upgrades × 3 levels per mech; cost credits, draw power ≤ `powerSupply`; sell = full refund. Cooling = +25%/level heat loss (`dissipation`), not reload. Refit hangar (`showRefit`): diagram, mount bays, module cards; select a mount then a card. Shop sells basics; surplus sells at half. Win: `snapshotLance` + `recoverSalvage`. Stock modules reset; field repair floors structure at `shipFieldFloor()` (stock 50%); `repairMech` buys the rest. Lose: no new wear, no salvage. Battle win wears the ship.
 
 ## Content (data; add rows, not code)
 - units: `UNIT_TYPES` config.js. kind mech | vehicle | structure. Player `ROSTER` hare, bulwark, lancer, mortar. Turret range 340 (past Lancer 330). Vehicle/structure missile kit is fixed `gear`: viper (IR), hawk (radar), jammer truck (jammer + EMP rockets), drone nest (loiter).
 - models: `RIGS` config.js (proportions) + `MODELS` models.js (boxes). Every unit type needs both. Mechs: `MECH_MODELS` one draw fn per BODIES part id; destroyed parts `CHARRED`, severed ones not drawn.
 - items: `ITEMS` items.js. Each row: `name, role, size, hp, power, price, shop` plus the role's numbers. Guns also `kind, damage, reload, range, projectileSpeed, splash, heat`. Cores: `reactorHeavy`/`sensorSuite`/`sinkDeep`/`actuatorFast` salvage-only; `sensorLight` in shop.
-- bodies (mechs only): `BODIES` bodies.js via `biped()`: torso, armL/R, legL/R (raider: no arms) + `mounts`. Stock `stockFit`/`modulesFromFit`; live defs `u.body.defs` (`moduleOf`). Lancer `gunR` empty. Brute `bruteCannon`. Campaign `stores`/`loadouts`/`fitted`/`damage`. Salvage on win: modules with hp left (part destroyed/torn cap 50%); shot-out lost; vehicles/buildings `salvage` at 50%. Carriers: M2 brutes, hawk `strikeBay`, nest `loiterBay`. `js/salvage.js`. Part/module `hp` share of maxHp; torso 0.7.
+- bodies (mechs only): `BODIES` bodies.js via `biped()`: torso, armL/R, legL/R (raider: no arms) + `mounts`. Stock `stockFit`/`modulesFromFit`; live defs `u.body.defs` (`moduleOf`). Lancer `gunR` empty. Brute `bruteCannon`. Campaign `stores`/`loadouts`/`fitted`/`damage`. Salvage on win: modules with hp left (part destroyed/torn cap 50%); shot-out lost, including fitted player kit (`captureMech` restores stock); vehicles/buildings `salvage` at 50%. Carriers: M2 brutes, hawk `strikeBay`, nest `loiterBay`. `js/salvage.js`. Part/module `hp` share of maxHp; torso 0.7.
 - damage types: `WEAPON_DAMAGE` bodies.js. mg/cannon kinetic · mortar .6 kin/.4 therm · laser .6 therm/.4 em · blast .5/.5 · heat (burn) thermal.
 - missions: `MISSIONS` missions.js: map, spawns, objectives, reward, `conditions {hour, air}` (grade.js). Landfall (dawn, mist) · Dry Crossing (noon, dust) · Iron Gate (dusk, smoke).
+- run: `FACTIONS` (12 Houses, Empire, Covenant, 8 minors), `WORLDS` 18, `LANES`, `START_WORLD` ashfall. `generateMission` templates assault/relays/cache/gate; relays clear and road the cache at [32,26] like Dry Crossing. world.js, contracts.js.
+- ships: `SHIPS` skiff/cutter/hauler/lance, each with a detailed `silhouette` SVG (hull, canopy, bay, engines); `SHIP_ITEMS` stock vs shop. Tuned drive jump 110. Deep array petition ×0.75. Wide hold repair ×0.7. Yard bay floor 0.62. Heavy plate soak 0.25. ship.js.
 - objectives: `OBJECTIVE_TYPES` objectives.js: destroy, destroyAll, reach, noLosses, time.
 - upgrades: `UPGRADES` config.js; difficulty: `DIFFICULTY` config.js (damage taken multipliers); Graphics option: `GRAPHICS` config.js (canvas ratio cap, shader, particle density; cosmetic, applies at once) [graphics.test.js].
 - explosives: `explodes: {radius, damage}` on barrel, depot. Neutral; never auto-targeted.
@@ -72,7 +76,7 @@
   - hold: a weapon whose next shot passes `hold` 85% waits (`readyWeapons`). `H` toggles `heatOverride` on selected player mechs; enemies always hold.
   - sustained fire reaches hold in ~9–14s (lancer, hare, bulwark, raider); mortar never.
 - debris: severed parts fly (gravity 700, bounce .35, rock/edge reflect), settle at `DEBRIS.grace` 1.6s, stay as wreckage (cap 80). Cosmetic: no block, no hits. `updateDebris` body.js
-- HUD (hud.js, style.css; flat, chamfered, colours = `PALETTE` config.js): counters, map/DATA panel and 9 command buttons top left (`COMMANDS` input.js, same actions as the keys; Hold CM lights with `cmHold`); objectives top right; lance cells bottom left (`cardReadout`: core %, heat gauge, OVR/SIL/LOCK/HOLD/FLR/CHF/SMK/RKT flags). Hidden behind screens. ≤700px wide or ≤520px tall: no DATA tab, cells and buttons along the bottom, objectives folded to the first open one (tap unfolds).
+- HUD (hud.js, style.css; flat, chamfered, colours = `PALETTE` config.js): counters, map/DATA panel and 9 command buttons top left (`COMMANDS` input.js, same actions as the keys; Hold CM lights with `cmHold`); objectives top right; lance cells bottom left (`cardReadout`: core %, heat gauge, OVR/SIL/LOCK/HOLD/FLR/CHF/SMK/RKT flags). Hidden behind screens. ≤700px wide or ≤520px tall: no DATA tab, cells and buttons along the bottom, objectives folded to the first open one (tap unfolds). Between-battle screens pin leave nav in sticky `.screen-nav` under the title (`screenNav`); ship strip, star map contract cards (shared subgrid rows), standing meters, mode cards; briefing lance chips.
 - damage diagram: `drawPaperdoll` doll.js, rear-view of that mech's model boxes (`dollShapes`; rest pose, fitted guns, left on the left): armor fill by hp (ok/worn <60%/critical <30%), destroyed dark + cross, severed dashed outline, module pips ok/worn/lost/hot/jammed, heat glow > 40% limit, rim as thick as the front plate, crit flash. Same drawing in cells, DATA tab, lab, refit. Field marks and muted terrain: marks.js (`muteTone`; water repainted over it).
 - camera: bounds grow by what the panels cover, measured live (`hudCover` input.js). On a wide briefing the lance is centred left of the column (`centerCameraOn(ids, screenX)`).
   - zoom: `camera.zoom` scales the canvas, `ZOOM_MIN` 0.5 – `ZOOM_MAX` 1.75; start `startZoom` = short side/640 in 0.7–1. Client→screen only via `fromClient`/`viewSpan` iso.js; follow: clicking the sole selected mech's card again keeps it centred until any manual camera move (`moveCamera`); its number key twice within `DOUBLE_PRESS_MS` centres once [camera.test.js].
@@ -93,10 +97,10 @@
 
 ## Seams (extend here)
 - events: `on/off/emit` events.js. `missionStart{mission}` `fire{unit,target,module}` `launch{unit,target,module}` `lock{unit,target}` `countermeasure{unit,kind}` `droneLaunch{unit,drone}` `intercept{unit,target,hit}` `steer{missile}` `missileLost{missile,reason}` `detonate{missile,unit,at}` `damage{target,amount,source,types,round?,part?,module?,face?,pen?}` (amount dealt: after difficulty and armor) `destroy{unit}` `partLost{unit,part,severed}` `moduleLost{unit,module}` `overheat{unit,node}` `crit{unit,kind,part,module}` `impact{shot,unit,at}` (once per round fired) `objective{objective}` `missionEnd{mission,won}`. Listener throws are caught + `console.error`.
-- new objective kind: one `OBJECTIVE_TYPES` entry `{fields, count?, check→'done'|'failed'|null, settle?}` new mission: `MISSIONS` row; smoke checks every spawn/objective reachable.
+- new objective/mission/unit/item/ground/faction/world/template/ship/ship-item = one table row (or `generateMission` branch). smoke checks every spawn/objective reachable.
 - new unit: `UNIT_TYPES` + `RIGS` + `MODELS` rows; mechs also a `BODIES` row whose part ids match `MECH_MODELS`; content test enforces (incl. weapon heat per shot < hold).
-- new item: one `ITEMS` row; a mount on `BODIES` names `accepts` and `stock`. new module behaviour: a `MODULE_ROLES` role + the code that reads it (`modulesWith(u, role)`). new ground layer: one `GROUND_LAYERS` row (`tile` in `GROUND_TILES` or a `color`, `scale`, `angle`, `strength`, `on` weights); content test checks the tile exists.
-- script order (one global scope): config → util → events → tuning → options → missions → objectives → bodies → weapons → items → map → iso → ground → scenery → water → models → icons → grade → audio → effects → body → condition → heat → ballistics → sense → missiles → doll → game → post → render → marks → palette → telegraph → hud → input → campaign → salvage → debug → main.
+- new item: one `ITEMS` row; a mount on `BODIES` names `accepts` and `stock`. new ship module: one `SHIP_ITEMS` row; a `SHIP_MOUNTS` bay names `accepts` and `stock`. new module behaviour: a `MODULE_ROLES` role + the code that reads it (`modulesWith(u, role)`). new ground layer: one `GROUND_LAYERS` row (`tile` in `GROUND_TILES` or a `color`, `scale`, `angle`, `strength`, `on` weights); content test checks the tile exists.
+- script order (one global scope): config → util → events → tuning → options → missions → world → objectives → bodies → weapons → items → map → iso → ground → scenery → water → models → icons → grade → audio → effects → body → condition → heat → ballistics → sense → missiles → doll → game → post → render → marks → palette → telegraph → hud → input → contracts → run → ship → campaign → salvage → debug → main.
 
 ## Invariants (gate in brackets)
 - a round never deals more than its damage, however many things it goes through [playtest:damage-conservation, armor.test.js]; armor never negative; a bounce without EM costs no hp [playtest:armor, armor.test.js]
@@ -116,35 +120,30 @@
 - same seed + same inputs → same result [playtest:nondeterminism]; event listeners never throw [playtest:listener-error]
 - every walkable tile can be scrolled clear of the HUD and clicked, at any window size and zoom [regressions:HUD; browser elementFromPoint sweep]
 - the ground under the pointer/fingers stays put while zooming; clicks hit what is drawn at any zoom [camera.test.js; test/browser/zoom-pixels.js]
-- the damage diagram shows each part/module state in its colour; every lance cell holds diagram, name and figures; each mech's diagram matches that mech's rear-view model [doll.test.js; doll-pixels.js]; panels fit the window without overlapping, buttons ≥ 40px; screens open at their top, titles clear of Options; a store card offers Fit only for the selected mount [loadout.test.js]; ground muted, selection and range rings key yellow, no teal anywhere, UI blue mean S ≤ 0.42 [hud.test.js, style.test.js, test/browser/style-pixels.js]
-- every spawn/objective reachable from the landing zone [smoke]
+- the damage diagram shows each part/module state in its colour; every lance cell holds diagram, name and figures; each mech's diagram matches that mech's rear-view model [doll.test.js; doll-pixels.js]; panels fit the window without overlapping, buttons ≥ 40px; screens open at their top, titles clear of Options; leave-screen nav stays in view without scrolling and after content scroll [style-pixels leaveNavInView, smoke:ship yard]; contract cards share employer, title, pay and button rows when a name wraps [style-pixels contract titles aligned]; a store card offers Fit only for the selected mount [loadout.test.js]; ground muted, selection and range rings key yellow, no teal anywhere, UI blue mean S ≤ 0.42 [hud.test.js, style.test.js, test/browser/style-pixels.js]
+- every spawn/objective reachable from the landing zone [smoke], including generated contracts [contracts.test.js hop-2 cache]
+- Run: same seed+choices → same board; employers local to the current world or a neighbour; travel only on a lane; standing in −100..100; debrief names the hired power; wipe clears `ironfall-run` and leaves campaign [run.test.js]
+- Ship: new campaign/run start a fitted skiff; jump wears hull and one module; dead hull never jumps; stock drive jump fee 150; yard repair spends credits; buying a hull returns non-stock modules [ship.test.js, content.test.js]
+- 12 Houses, 18 connected worlds, kit types exist [world.test.js, content.test.js]; generated missions match MISSIONS shape [contracts.test.js]
 - effects and tuning never draw `random()` [fx.test.js]; bad saved tuning is ignored [tuning.test.js]; lines never reveal an unseen unit; an inbound enemy missile draws a threat line [telegraph.test.js]; a `cm` cell shows remaining charges, an inbound missile warns its mark without ESM, a throw is named over the mech [missiles.test.js, hud.test.js, MISSILE_PIXELS]
 - every tunable has a debug control; a group reset touches only its group [debug.test.js, debug-pixels.js]
 - post overshoots at edges, each mission grades grey differently, adds < 6 ms on a GPU [post-pixels.js]
 - fire dies, smoke climbs, attack dashes run toward the target, barrage stays under the particle cap [fx-motion-pixels.js]
 - ground tiles wrap without a seam, overlay coverage partial, no `random()` [ground.test.js]; detail, no tile grid or self-repeat, road/scrub/water read apart [ground-pixels.js]
-- massif rim = `ROCK_HEIGHT`, never drawn outside rock tiles, peaks never hide more behind them than a 26 block; plants dull, rooted, only and always on scrub [scenery.test.js]
-- massif tops textured, stands not bright green [scenery-pixels.js]
+- massif rim = `ROCK_HEIGHT`, never drawn outside rock tiles, peaks never hide more behind them than a 26 block; plants dull, rooted, only and always on scrub; massif tops textured [scenery.test.js, scenery-pixels.js]
 - water paint stays on water tiles, shore uneven and lighter, only water moves [water.test.js, water-pixels.js]
 
-## Balance (targets `playtest/targets.js`; last full run 2026-12-23, 5 seeds)
-- bots: tactician fires through heat while fighting, back to hold on any hot pip, scouts silent; rusher leaves override on, seeks a crate when gunless; refitter buys/fits random legal modules, then fights as tactician.
-- Win rate tactician: easy 100% · normal 93% (target 60–95) · hard 60% (target 30–85). Rusher: easy 100% · normal 27% (target 10–70) · hard 20%.
-- Campaign chain (tactician, damage+salvage carried): easy 2/2 · normal 2/2 · hard 0/2. Dry Crossing tactician 5/5 normal, 4/5 hard; Iron Gate 5/5, 2/5. 2 tactician hard jobs time out.
-- damage share: mortar 34% · lancer 27% · bulwark 25% · hare 14% (band 8–50%). Friendly fire 1%.
-- enemy seekers hit 29% without an answer (band 15–80%), 3% with one (≤ 10%).
-- side objectives: fuel depots done in 0% (Landfall) / 6% (Iron Gate) of wins (target ≥ 20%). Out of band.
+## Balance (targets `playtest/targets.js`; last full run 2026-12-24, 5 seeds)
+- bots: tactician fires through heat while fighting, back to hold on any hot pip, scouts silent, re-issues an open reach until a mech is within 1.5 tiles; rusher leaves override on, seeks a crate when gunless; refitter buys/fits random legal modules, then fights as tactician.
+- Win rate tactician: easy 100% · normal 73% (target 60–95) · hard 47% (target 30–85). Rusher: easy 100% · normal 20% (target 10–70) · hard 7%.
+- Campaign chain (tactician, damage+salvage carried): easy 2/2 · normal 2/2 · hard 1/2. Dry Crossing tactician 4/5 normal, 1/5 hard; Iron Gate 2/5, 2/5. campaign-refitter-hard-s2 times out.
+- damage share: mortar 34% · lancer 26% · bulwark 26% · hare 14% (band 8–50%). Friendly fire 1%.
+- enemy seekers hit 29% without an answer (band 15–80%), 6% with one (≤ 10%).
+- side objectives: fuel depots done in 0% (Landfall) / 0% (Iron Gate) of wins (target ≥ 20%). Out of band. Run jobs: tactician normal 2/2 tours 8/8; bands unset.
 
 ## Gates
-- `npm test`: unit tests (`test/*.test.js`, including `loadout.test.js`) + smoke (`test/smoke.js`). ~7 min; CI (`.github/workflows/test.yml`): smoke only, one job per mission.
-- `npm run playtest:quick` (~2 min) / `npm run playtest` (111 jobs, ~3–14 min) → `PLAYTEST_OK`.
-- `npm run mutants`: 32 planted defects, each must be caught by its oracle → `MUTANTS_OK 32/32`. Jobs are pinned; a balance change can move a battle off them (rescan, repin).
-- browser: `node test/browser/run.js [--size WxH] [names]` runs `test/browser/*-pixels.js` in headless Chrome → `*_PIXELS_OK`. Not in CI. FX frame strips: `test/browser/fx-capture.js`.
-- `npm run check`: all of the above; stop hook `.cursor/hooks.json`: reruns test + quick playtest when code changed since last green (10 min per gate, 30 min hook); `npm run autoloop -- --agent claude`: playtest → agent fix → gates → commit per finding.
+- `npm test` unit+smoke (~7 min); CI smoke per campaign mission. Run jobs fly the star-map tour (`play.js`). `playtest:quick` / `playtest` → `PLAYTEST_OK`. `mutants` → `MUTANTS_OK`. browser `*_PIXELS_OK`. `npm run check`.
 
 ## Open
 - Fuel depot side objectives rarely done: the tactician shoots primaries first and the bunker ends the battle in 1.2s, so depots only fall by accident. Bot priority or objective design? (design call)
-- Enemies never use heat override; a stranded mech can't be recovered except by a crate under it.
-- Player mechs catch on wall corners by design (commit adc0b13) — kept; re-plan added so orders still arrive.
-- Crate on a full-health mech is consumed for nothing. Intended?
-- Mouse wheel vs trackpad scroll is guessed from delta shape (`isWheelNotch`); unusual mice may pan instead of zoom. Not tested on real iOS/Android hardware yet.
+- Enemies never use heat override; stranded recovery only via crate; wall-corner catch kept. Full-health crate consumed. Wheel heuristic. No iOS/Android pass. Run bands unset (2 tour seeds). Hulls differ by hp/price and silhouette, not jump or repair.

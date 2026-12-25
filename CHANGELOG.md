@@ -1,6 +1,30 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-24 Fix: a wrapped employer name shoved that contract card's title, pay and button down→`.board` cards share subgrid rows; kicker gap 10px. Rsn: user said the contract row had ugly alignment. Gate: STYLE_PIXELS contract titles aligned (red: 15.9px)
+
+2026-12-24 Fix: a shot-out fitted module returned to stores at 0 when swapped→lost on the win, stock restored on that mount. Rsn: campaign-refitter-easy-s1 salvage oracle. Gate: test/loadout.test.js shot-out fitted (red: lightLaser stored at 0)
+
+2026-12-24 Fix: Contract Run tactician stood off an open cache after a barrel click→re-issue the reach move until a mech is within 1.5 tiles. Rsn: run-tactician-normal-s1 hop-4 timeout. Gate: test/run-play.test.js worn tour lance cache (red: cache open at 84px)
+
+2026-12-24 Fix: generated relays left the supply cache on rock with no road→same cache clearing and cross-road as Dry Crossing. Rsn: hop-2 Ashfall relays cache unreachable. Gate: test/contracts.test.js hop-2 cache (red: slack 71.6 > 51.2)
+
+2026-12-24 Test: Contract Run playtest stopped after one battle→run jobs start on the star map and play until 8 wins or wipe. Rsn: user asked whether the roguelike was playtested. Gate: test/run-play.test.js, PLAYTEST_OK 113, run-tactician-normal-s1/s2 won 8/8
+
+2026-12-24 Fix: leaving lab/yard/refit/star map meant scrolling past the content→sticky `.screen-nav` under the title keeps Briefing / Lab / Yard / Deploy on screen. Rsn: user said scrolling down for navigation feels wasteful. Gate: smoke:ship yard (red: yard leave-screen nav sits below the hulls), STYLE_PIXELS leaveNavInView (red: no `.screen-nav`)
+
+2026-12-24 Feat: hull diagrams were a few boxes and hexes→each `SHIPS.silhouette` is a side-view ship with canopy, bay, panels and engines. Rsn: user asked for less visually primitive hulls. Gate: test/ship.test.js drawn ship (red: skiff has 3 parts), content silhouette too primitive, STYLE_PIXELS hull ink ≥ 28
+
+2026-12-24 Feat: every dropship used one hex diagram→`SHIPS.silhouette` draws skiff, cutter, hauler and lance apart on the strip, yard doll and hull cards. Rsn: user said hulls should look different from each other. Gate: test/ship.test.js hull silhouettes (red: no data-hull), STYLE_PIXELS hull ink
+
+2026-12-24 Feat: between-battle screens were text lists→ship strip, contract cards, standing meters, mode cards, briefing lance chips. Rsn: user asked for a more visual interface. Gate: test/ship.test.js yard and star map hull diagram, test/browser/style-pixels.js ship strip / yard (STYLE_PIXELS)
+
+2026-12-24 Feat: the lance had no dropship→`SHIPS`/`SHIP_ITEMS` hulls, fittings, jump and battle wear, yard repair, buy a new hull; stock drive keeps jump fee 150. Rsn: user asked to fit, repair, and replace the ship. Gate: test/ship.test.js (red: SHIPS/campaign.ship missing), test/content.test.js SHIPS.skiff, smoke:ship yard
+
+2026-12-24 Fix: Ashfall boards hired remote Houses, debrief named the next board’s employer, petitions hid local powers, star map omitted worlds, last mode unused→`localPowers` is holder/home/adjacent; debrief keeps the hired House; every local petition shown; SVG star map; mode select focuses the last command. Rsn: slice-1 run loop skipped plan locality and map. Gate: test/run.test.js local employers / debrief / petitions / last mode / star map (red: hale+quill on Ashfall; Standing with House Hale)
+
+2026-12-24 Feat: only a 3-mission campaign→Contract Run: seeded star map, House/Empire/Covenant/minor contracts, standing, generated battles, permadeath; campaign kept. Rsn: user asked for a roguelike mercenary mode. Gate: test/world.test.js, test/contracts.test.js, test/run.test.js (red: FACTIONS/startRun missing)
+
 2026-12-24 Tool: no hosting config→Cloudflare Worker serves the repo root as static assets, no build step (`wrangler.jsonc`); `.assetsignore` lets out only index.html, style.css and js/. Rsn: publish the game without tests and notes. Gate: none, `npx wrangler deploy --dry-run` lists what is ignored
 
 2026-12-24 Feat: number keys selected a mech that could be off screen→the same number twice within 400 ms centres the view on it (`DOUBLE_PRESS_MS` input.js). Rsn: user request. Gate: test/camera.test.js double press (red first)
@@ -53,28 +77,3 @@
 
 2026-12-23 Feat: key colour teal→yellow over deep blue (UI, range rings, livery, beams); caution moved to orange, danger to red, one `PALETTE`. Rsn: user asked; yellow needed caution to move away from amber. Gate: test/style.test.js "no teal is left" (red first), STYLE_PIXELS_OK 91
 
-2026-12-23 Feat: upgrades and stats were text only→stat icons beside their names in the mech lab, stat grid and counters. Rsn: user asked. Gate: test/icons.test.js (red first)
-
-2026-12-23 Tool: browser gates needed a hand-driven tab→`node test/browser/run.js` runs them in headless Chrome; a tuning registry (`tuning.js`) holds every presentation number. Rsn: gates must run unattended; the debug menu needs one source. Gate: test/tuning.test.js, all `*_PIXELS_OK` through the runner
-
-2026-12-23 Feat: PR #4 (touch, phone HUD, CI) duplicated the local touch controls and targeted the old HUD→kept the local controls and HUD; took its foldable objectives on small screens, 12px tap wobble for fingers, `100dvh`, separate touch/mouse help and the smoke CI workflow. Dropped its card-bar All button and ❚❚ button (the command panel has both). Rsn: merge without losing either side's intent. Gate: test/camera.test.js "wobbly touch tap", test/hud.test.js "unfolds the list" + "not rewritten" (wobble and rewrite red first), smoke:touch
-
-2026-12-23 Fix: the Mortar walked in place for good beside a crowded spot→"stop beside the last" reaches 2 × its size, not 1. Rsn: two neighbours held it 15px off a 14px reach; found by the playtest once the new battles ran differently. Gate: test/regressions.test.js "crowded spot" (red first), playtest:stuck
-
-2026-12-23 Fix: the DATA tab's table ran past its window once mechs carried kit ("Pd" too)→the mech name heads the table; `PD`. Rsn: seen by the pixel gate, not by eye. Gate: STYLE_PIXELS_OK 91 (red first: data table fits the window), now checks every mech
-
-2026-12-23 Bal: missile hits were unmeasured→the playtest reports enemy seeker hit rate per type, with and without an answer; bands `ir/radar countered ≤ 10%`, `bare 15–80%`. Rsn: countermeasures must clearly matter. Gate: playtest:missile-hit, mutant "flares never decoy"
-
-2026-12-23 Feat: no enemy used seekers, jamming or drones→heat and radar missile launchers, a jammer truck (EMP rockets, so EM reaches your mechs) and a drone nest, placed across all three missions; Lancer beam pen 45 → 70 (through tanks' fronts and raiders). Rsn: something for locks, countermeasures and point defense to do. Gate: test/enemies.test.js (4 red first), test/armor.test.js "lancer's beam", ENEMY_PIXELS_OK 14
-
-2026-12-23 Test: body tests rolled limb severing from whatever stream the mission's spawns left→seeded in setup. Rsn: adding units turned them red. Gate: none (test isolation; asserts unchanged)
-2026-12-23 Feat: nothing flew but missiles and nothing shot them down→drone bays (recon sees over rock, loiter hunts a blip, piloted strike falls to a jammer's link cut), jammer and point-defense modules (bulwark/brute carry PD); `perception` and `damage-conservation` now fail the run (they were only warnings). Rsn: scouting, standoff strike and counters to them. Gate: test/drones.test.js (6 red before; map-edge red with clamp reverted), mutants "point defense ignores range", "ground reading passed off as aerial", drone checks in test/browser/missile-pixels.js
-2026-12-23 Fix: the mech lab threw on opening, and SIL/LOCK/RKT flags ran over a cell's core figure, and "Zoom out" wrapped beside the ninth button→the lab draws each mech with stats, team and an id no lock can match; flags wrap, phone cells are taller, landscape buttons wider, the briefing column narrows on small windows. Rsn: the lock warning reads a battle unit, and the new flags arrived after the cells were sized. Gate: test/hud.test.js "lab draws a diagram", STYLE_PIXELS_OK (both red first)
-
-2026-12-23 Feat: every missile only needed line or designation→IR, radar, anti-radiation and dual seekers that decoys can draw off, and flare/chaff/smoke dispensers that fire on their own (`C` holds; hare, bulwark/brute, lancer). Smoke blocks light: sight, designators, wires, lasers. Rsn: something to do about a lock; EM and seekers reach the field with the missile tank. Gate: test/missiles.test.js (8 red before), playtest:missile, MISSILE_PIXELS_OK 14
-
-2026-12-23 Feat: rockets only flew straight where aimed→laser-guided (mortar, needs the Hare's designator) and wire-guided missiles need a lock held before launch, steer only on live contact and fall when it is lost; lock ring on enemies, red doll frame + "LOCK" on a mech whose passive receiver hears it. Rsn: spotter play and something to counter. Gate: test/missiles.test.js (6 red before), playtest:missile + mutant "missile homes without track", MISSILE_PIXELS_OK 11
-
-2026-12-23 Fix: "Mission complete" ran under Options, the landscape-phone briefing opened scrolled past its title, empty upgrade pips looked like missing glyphs→headings start below the button, a new screen opens at its top, pips are bars. Rsn: seen in captures; the pixel gate had passed all three. Gate: test/browser/style-pixels.js STYLE_PIXELS_OK (red first on all three)
-
-2026-12-23 Feat: HUD was a top bar, corner minimap and stat cards→MechCommander layout in a flat FUI style: map/DATA panel and command buttons top left, lance cells with wireframe damage diagrams bottom left (js/hud.js), callouts, brackets and target mark over muted terrain (js/marks.js; water repainted in full colour), same style on briefing, lab, pause and debrief; the lance sits beside the briefing column. Rsn: user wanted a military HUD near MechCommander; approved the mockup. Gate: test/hud.test.js, test/style.test.js, test/doll.test.js, STYLE_PIXELS_OK, DOLL_PIXELS_OK (old look: STYLE_PIXELS_FAIL no #cmds, #tasks)

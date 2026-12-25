@@ -112,7 +112,11 @@ function loadGame({ patch, storage = {}, width = 1280, height = 800, console = g
   const elements = {}, listeners = {};
   const sandbox = {
     document: { getElementById: id => (elements[id] ??= fakeElement(id)), createElement: () => fakeElement() },
-    localStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
+    localStorage: {
+      getItem: k => storage[k] ?? null,
+      setItem: (k, v) => { storage[k] = String(v); },
+      removeItem: k => { delete storage[k]; },
+    },
     innerWidth: width, innerHeight: height, devicePixelRatio: 1,
     addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
     requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },

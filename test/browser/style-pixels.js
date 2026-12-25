@@ -20,8 +20,95 @@
   const shown = el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden';
   const compact = matchMedia('(max-width: 700px), (max-height: 520px)').matches;
 
+  // Leave-screen buttons stay on screen: opening a tall lab/yard/refit/map must not
+  // hide Briefing / Lab / Yard / Deploy below the fold, and scrolling content must
+  // not take those buttons away.
+  const leaveNavInView = async what => {
+    const nav = dialog.querySelector('.screen-nav');
+    check(what + ' has leave-screen nav', !!nav);
+    if (!nav) return;
+    const buttons = [...nav.querySelectorAll('button')];
+    check(what + ' leave-screen nav has buttons', buttons.length > 0);
+    const inView = el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height >= 40 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5
+        && r.left >= -0.5 && r.right <= innerWidth + 0.5;
+    };
+    const clearOfOpt = el => {
+      const o = $('#options-button').getBoundingClientRect(), r = el.getBoundingClientRect();
+      return !(r.right > o.left && r.left < o.right && r.bottom > o.top && r.top < o.bottom);
+    };
+    overlay.scrollTop = 0;
+    await frame();
+    for (const b of buttons) {
+      const name = b.textContent.trim();
+      check(`${what} ${name} in view without scrolling`, inView(b));
+      check(`${what} ${name} clear of Options`, clearOfOpt(b));
+    }
+    if (overlay.scrollHeight > innerHeight + 8) {
+      overlay.scrollTop = overlay.scrollHeight;
+      await frame();
+      for (const b of buttons) {
+        check(`${what} ${b.textContent.trim()} stays in view after scroll`, inView(b));
+      }
+      overlay.scrollTop = 0;
+      await frame();
+    }
+  };
+
+  showModeSelect();
+  await frame();
+  check('mode select offers campaign and a contract run', dialog.textContent.includes('Campaign') && dialog.textContent.includes('Contract Run'));
+  for (const b of dialog.querySelectorAll('button')) {
+    const r = b.getBoundingClientRect();
+    if (r.width && r.height) check('mode button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
+  }
+  startRun(1);
+  await frame();
+  check('star map names the start world', dialog.textContent.includes('Ashfall'));
+  check('star map shows the ship strip', !!dialog.querySelector('.ship-strip .ship-hull'));
+  check('star map lists three contracts', dialog.querySelectorAll('[data-action="take"]').length === 3);
+  // A long employer (Glasswater Free Ports) wraps on a minimum-width card and must
+  // not shove that card's title, pay or button off the row the other two share.
+  {
+    const employers = ['orun', 'glasswater', 'sablewake'];
+    campaign.board.forEach((c, i) => { c.employer = employers[i]; });
+    showStarMap();
+    await frame();
+    const board = dialog.querySelector('.board');
+    const prev = board.style.cssText;
+    board.style.gridTemplateColumns = 'repeat(3, 220px)';
+    await frame();
+    const cards = [...board.querySelectorAll('.contract')];
+    const tops = sel => cards.map(card => card.querySelector(sel).getBoundingClientRect().top);
+    const spread = ys => Math.max(...ys) - Math.min(...ys);
+    const row = (what, sel) => {
+      const d = spread(tops(sel));
+      check(`contract ${what} aligned (${d.toFixed(1)}px)`, cards.length === 3 && d <= 1);
+    };
+    const wrapped = cards[1].querySelector('.kicker span').getBoundingClientRect().height
+      > cards[0].querySelector('.kicker span').getBoundingClientRect().height + 2;
+    check('long employer name wraps on a 220px card', wrapped);
+    row('employer labels', '.kicker em');
+    row('titles', 'h3');
+    row('pay', 'p:nth-of-type(3)');
+    row('buttons', '[data-action="take"]');
+    board.style.cssText = prev;
+    showStarMap();
+    await frame();
+  }
+  check(`star map plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
+  check('star map plate fills the screen height', dialog.offsetHeight >= innerHeight - 1);
+  await leaveNavInView('star map');
+  for (const b of dialog.querySelectorAll('button')) {
+    const r = b.getBoundingClientRect();
+    if (r.width && r.height) check('star map button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
+  }
+  enterCampaign();
   showBriefing();
   await frame(); await document.fonts.ready;
+  check('briefing shows the ship strip', !!dialog.querySelector('.ship-strip .ship-hull'));
+  check('briefing shows a lance chip per mech', dialog.querySelectorAll('.lance-strip .chip').length === ROSTER.length);
   check('UI face loaded', loaded('Saira') && getComputedStyle(document.body).fontFamily.startsWith('"Saira'));
   check('briefing flat: ' + unflat().join(','), !unflat().length);
   for (const s of HUD) check(s + ' hidden behind screens', getComputedStyle($(s)).visibility === 'hidden');
@@ -45,11 +132,13 @@
     }
   };
   clearOfOptions('briefing');
+  await leaveNavInView('briefing');
   for (const title of ['Mission complete', 'Campaign complete']) { showScreen(`<h1>${title}</h1>`); clearOfOptions('debrief'); }
 
   showLab(); // the tallest screen: its plate must reach as far as it scrolls
   check(`lab plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
   check('lab plate fills the screen height', dialog.offsetHeight >= innerHeight - 1);
+  await leaveNavInView('lab');
   check('lab offers a refit button per mech', dialog.querySelectorAll('[data-action="refit"]').length === ROSTER.length);
   for (const c of dialog.querySelectorAll('canvas.doll')) {
     const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
@@ -63,6 +152,7 @@
     const r = b.getBoundingClientRect();
     if (r.width && r.height) check('refit button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
   }
+  await leaveNavInView('refit');
   check('refit names the fitted gun', dialog.textContent.includes('Light machine gun'));
   check('refit hangar has a diagram', !!dialog.querySelector('canvas.doll[data-type="hare"]'));
   check('refit hangar has a mount bay per hare mount', dialog.querySelectorAll('[data-action="pick-mount"]').length === Object.keys(BODIES.hare.mounts).length);
@@ -84,6 +174,52 @@
     const r = pip.getBoundingClientRect();
     if (r.width <= r.height) { check('upgrade pips are bars, not boxes like a missing glyph', false); break; }
   }
+  showShipYard();
+  await frame();
+  check(`yard plate covers its content ${dialog.offsetHeight}/${dialog.scrollHeight}`, dialog.offsetHeight >= dialog.scrollHeight - 1);
+  await leaveNavInView('yard');
+  check('yard shows a hull diagram', !!dialog.querySelector('.ship-hull'));
+  check('yard has a mount bay per ship mount', dialog.querySelectorAll('[data-action="ship-mount"]').length === Object.keys(SHIPS.skiff.mounts).length);
+  check('yard offers hulls for sale', dialog.querySelectorAll('[data-action="buy-ship"]').length === Object.values(SHIPS).filter(s => s.price > 0).length);
+  const hullIds = Object.keys(SHIPS);
+  check('yard draws a diagram per hull', hullIds.every(id => dialog.querySelector(`.ship-hull[data-hull="${id}"]`)));
+  const ink = {};
+  for (const id of hullIds) {
+    const svg = dialog.querySelector(`.ship-hull[data-hull="${id}"]`);
+    if (!svg) continue;
+    const css = getComputedStyle(document.documentElement);
+    const paint = new XMLSerializer().serializeToString(svg)
+      .replace(/var\(--key\)/g, css.getPropertyValue('--key').trim())
+      .replace(/var\(--line\)/g, css.getPropertyValue('--line').trim())
+      .replace(/var\(--signal\)/g, css.getPropertyValue('--signal').trim())
+      .replace(/var\(--alert\)/g, css.getPropertyValue('--alert').trim())
+      .replace(/currentColor/g, getComputedStyle(svg).color);
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(paint);
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 56;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, 160, 56);
+    const { data } = ctx.getImageData(0, 0, 160, 56);
+    let bits = '';
+    for (let i = 3; i < data.length; i += 16) bits += data[i] > 40 ? '1' : '0';
+    ink[id] = bits;
+    const drawn = bits.replace(/0/g, '').length;
+    check(`yard hull ${id} drawn (${drawn} ink)`, drawn >= 28);
+  }
+  for (let i = 0; i < hullIds.length; i++) for (let j = i + 1; j < hullIds.length; j++) {
+    const a = hullIds[i], b = hullIds[j];
+    if (!ink[a] || !ink[b]) continue;
+    let diff = 0;
+    for (let k = 0; k < ink[a].length; k++) if (ink[a][k] !== ink[b][k]) diff++;
+    check(`hull ${a} looks unlike ${b} (${diff})`, diff >= 12);
+  }
+  for (const b of dialog.querySelectorAll('button')) {
+    const r = b.getBoundingClientRect();
+    if (r.width && r.height) check('yard button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
+  }
+  clearOfOptions('yard');
   overlay.scrollTop = overlay.scrollHeight; // leaving a scrolled screen
   showBriefing();
   check('briefing after a scrolled lab opens at its top', overlay.scrollTop === 0);

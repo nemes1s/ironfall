@@ -291,3 +291,60 @@ run(`{
   if (!JSON.parse(localStorage.getItem(SAVE_KEY)).mission) throw new Error('campaign not saved');
 }`);
 console.log('ok payout and save');
+
+// ---- Generated contracts ------------------------------------------------------------
+for (const seed of [1, 7, 21]) {
+  run(`{
+    startRun(${seed});
+    takeContract(campaign.board[0].id);
+    showBriefing();
+  }`);
+  const name = run('currentMission().name');
+  const unreachable = run(`{
+    const from = playerUnits()[0], bad = [];
+    const targets = units.filter(u => u.team !== PLAYER).map(u => [u.type + (u.tag ? '#' + u.tag : ''), u.x, u.y, statsOf(u).kind]);
+    for (const o of objectives) if (o.type === 'reach') targets.push(['reach', (o.at[0] + 0.5) * TILE, (o.at[1] + 0.5) * TILE, 'spot']);
+    for (const [label, x, y, kind] of targets) {
+      const p = findPath(from.x, from.y, x, y), end = p[p.length - 1];
+      const slack = kind === 'structure' ? 4 * TILE : 1.6 * TILE;
+      if (!end || Math.hypot(end[0] - x, end[1] - y) > slack) bad.push(label + ' at tile ' + Math.floor(x / TILE) + ',' + Math.floor(y / TILE));
+    }
+    bad;
+  }`);
+  if (unreachable.length) fail(name, 'unreachable:', unreachable.join('; '));
+  console.log('ok contract', name);
+}
+run(`{ mode = 'campaign'; campaign = newCampaign(); }`);
+
+// ---- Dropship yard ------------------------------------------------------------------
+run(`{
+  campaign = newCampaign();
+  showBriefing();
+  if (!dialog.innerHTML.includes('ship-strip')) throw new Error('briefing missing the ship strip');
+  showShipYard();
+  if (!dialog.innerHTML.includes('ship-hull') || !dialog.innerHTML.includes('buy-ship')) throw new Error('yard missing hull or buy');
+  if (!dialog.innerHTML.includes('data-hull="skiff"') || !dialog.innerHTML.includes('data-hull="hauler"')) throw new Error('yard hulls share one diagram');
+  const yardNav = dialog.innerHTML.indexOf('screen-nav'), yardHulls = dialog.innerHTML.indexOf('Hulls for sale');
+  if (yardNav < 0 || yardHulls < 0 || yardNav > yardHulls) throw new Error('yard leave-screen nav sits below the hulls');
+  showLab();
+  const labNav = dialog.innerHTML.indexOf('screen-nav'), labCards = dialog.innerHTML.indexOf('class="lab"');
+  if (labNav < 0 || labCards < 0 || labNav > labCards) throw new Error('lab leave-screen nav sits below the mech cards');
+  showRefit('hare');
+  const refitNav = dialog.innerHTML.indexOf('screen-nav'), hangar = dialog.innerHTML.indexOf('class="hangar"');
+  if (refitNav < 0 || hangar < 0 || refitNav > hangar) throw new Error('refit leave-screen nav sits below the hangar');
+  showBriefing();
+  if (dialog.innerHTML.indexOf('screen-nav') < 0) throw new Error('briefing missing leave-screen nav');
+  campaign.credits = 5000;
+  if (!buyShipItem('driveTuned')) throw new Error('could not buy a tuned drive');
+  if (!fitShipStore(campaign.shipStores[0].uid, 'drive')) throw new Error('could not fit the tuned drive');
+  if (!(jumpFee() < JUMP_FEE)) throw new Error('tuned drive did not cut the jump fee');
+  startRun(1);
+  if (!dialog.innerHTML.includes('ship-strip')) throw new Error('star map missing the ship strip');
+  const mapNav = dialog.innerHTML.indexOf('screen-nav'), mapBoard = dialog.innerHTML.indexOf('class="board"');
+  if (mapNav < 0 || mapBoard < 0 || mapNav > mapBoard) throw new Error('star map leave-screen nav sits below the contracts');
+  campaign.ship.hp = 0;
+  const hop = WORLDS.map(w => w.id).find(id => adjacent(campaign.world, id));
+  if (travelTo(hop)) throw new Error('a dead hull jumped');
+  mode = 'campaign'; campaign = newCampaign();
+}`);
+console.log('ok ship yard');

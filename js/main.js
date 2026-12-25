@@ -19,13 +19,17 @@ function gameLoop(now) {
 
 // When the page is updated while open, claude.ai hands back the last snapshot so
 // a battle in progress survives. SAVE_VERSION skips snapshots from older code.
-const SAVE_VERSION = 11;
+const SAVE_VERSION = 13;
 
 function start(saved) {
   resize();
   camera.zoom = startZoom();
-  if (saved?.version === SAVE_VERSION && saved.campaign) campaign = migrateCampaign(saved.campaign);
-  showBriefing();
+  if (saved?.version === SAVE_VERSION && saved.campaign) {
+    mode = saved.mode || 'campaign';
+    campaign = mode === 'run' ? migrateRun(saved.campaign) : migrateCampaign(saved.campaign);
+  }
+  if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) showBriefing();
+  else showModeSelect();
   if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) {
     ({ units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives } = saved);
     explored = Uint8Array.from(saved.explored);
@@ -42,7 +46,7 @@ function start(saved) {
 }
 
 window.claude?.hot?.snapshot?.(() => ({
-  version: SAVE_VERSION, phase, campaign, units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives,
+  version: SAVE_VERSION, phase, mode, campaign, units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives,
   explored: Array.from(explored || []), selected: [...selected],
   felled: trees.flatMap((t, i) => (t.hit ? [[i, t.fall, t.dir]] : [])),
 }));
