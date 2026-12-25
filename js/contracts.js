@@ -13,6 +13,23 @@ const hashSeed = (...parts) => {
 
 const START_TILES = [[5, 42], [7, 43], [4, 40], [8, 41]];
 
+// Map is 64×48, so only mirrors (and 180°) keep tiles on the grid.
+const flipTile = (x, y, flipX, flipY) => [flipX ? MAP_W - 1 - x : x, flipY ? MAP_H - 1 - y : y];
+
+function orientMission(mission, flipX, flipY) {
+  if (!flipX && !flipY) return mission;
+  const tile = ([x, y]) => flipTile(x, y, flipX, flipY);
+  mission.start = mission.start.map(tile);
+  mission.map.roads = mission.map.roads.map(([x1, y1, x2, y2]) => [...tile([x1, y1]), ...tile([x2, y2])]);
+  mission.map.clearings = mission.map.clearings.map(([x, y, r]) => [...tile([x, y]), r]);
+  mission.spawns = mission.spawns.map(s => {
+    const [tx, ty] = tile([s[1], s[2]]);
+    return [s[0], tx, ty, ...s.slice(3)];
+  });
+  for (const o of mission.objectives) if (o.at) o.at = tile(o.at);
+  return mission;
+}
+
 function generateMission({ seed, world, employer, enemy, template }) {
   const rand = seededRandom(hashSeed(seed, world, employer, enemy, template));
   const w = worldById(world), foe = FACTIONS[enemy], job = FACTIONS[employer];
@@ -88,11 +105,12 @@ function generateMission({ seed, world, employer, enemy, template }) {
   const standingPay = 1; // caller scales by standing
   const reward = Math.round((1100 + Math.floor(rand() * 500) + (job?.kind === 'house' ? 0 : 150)) * standingPay);
 
-  return {
+  const orient = hashSeed(seed, world, template, 'orient') % 4;
+  return orientMission({
     name, briefing, reward,
     conditions: { ...w.conditions },
     map: { seed: hashSeed(seed, world, template, 'map'), roads, clearings },
     start: START_TILES.map(t => t.slice()),
     spawns, objectives,
-  };
+  }, orient & 1, orient & 2);
 }

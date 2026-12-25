@@ -29,6 +29,26 @@ const checkMission = `m => {
   return bad;
 }`;
 
+test('same-template contracts do not share one drop, road net, or cache tile', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const starts = new Set(), roads = new Set(), caches = new Set(), quadrants = new Set();
+    for (let seed = 1; seed <= 24; seed++) {
+      const m = generateMission({ seed, world: START_WORLD, employer: 'unsworn', enemy: 'kade', template: 'cache' });
+      starts.add(JSON.stringify(m.start));
+      roads.add(JSON.stringify(m.map.roads));
+      const at = m.objectives.find(o => o.type === 'reach').at;
+      caches.add(at.join(','));
+      quadrants.add((m.start[0][0] < MAP_W / 2 ? 'W' : 'E') + (m.start[0][1] < MAP_H / 2 ? 'N' : 'S'));
+    }
+    return { starts: starts.size, roads: roads.size, caches: caches.size, quadrants: [...quadrants].sort() };
+  })()`);
+  assert.ok(got.starts > 1, 'cache drops stayed on one tile set: ' + JSON.stringify(got));
+  assert.ok(got.roads > 1, 'cache roads stayed on one layout: ' + JSON.stringify(got));
+  assert.ok(got.caches > 1, 'cache tiles stayed fixed: ' + JSON.stringify(got));
+  assert.ok(got.quadrants.length > 1, 'every cache drop landed in one quadrant: ' + JSON.stringify(got));
+});
+
 test('the same seed builds the same mission, and different seeds diverge', () => {
   const g = loadGame();
   const got = json(g, `(() => {
@@ -78,7 +98,7 @@ test('a generated map can be walked from the landing zone to every objective', (
   const g = loadGame();
   const unreachable = json(g, `(() => {
     const bad = [];
-    for (const seed of [1, 2, 11, 42, 99]) for (const template of CONTRACT_TEMPLATES) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 11, 42, 99]) for (const template of CONTRACT_TEMPLATES) {
       const m = generateMission({ seed, world: START_WORLD, employer: 'unsworn', enemy: 'brannoc', template });
       generateMap(m.map);
       const [sx, sy] = spawnPoint(...m.start[0]);
