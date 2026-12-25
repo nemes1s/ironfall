@@ -60,15 +60,15 @@ const audioNode = () => ({
 function hudLayout(w, h) {
   const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
   const none = box(0, 0, 0, 0); // display: contents or none
-  const narrow = w <= 700, short = !narrow && h <= 520; // the two compact @media layouts
+  const short = h <= 520, narrow = w <= 700 && !short; // the two compact @media layouts
   if (!narrow && !short) return {
     mfd: box(10, 10, 264, 313), status: box(10, 10, 264, 42), window: box(10, 58, 264, 168), cmds: box(10, 232, 264, 91),
     minimap: box(18, 65, 228, 114), tasks: box(w - 374, 10, 270, 110), 'options-button': box(w - 96, 10, 86, 44),
     lance: box(10, h - 176, 596, 18), cards: box(10, h - 154, 596, 144),
   };
-  const top = { mfd: none, lance: none, window: box(w - 178, 62, 170, 90), minimap: box(w - 173, 67, 160, 80), 'options-button': box(w - 104, 8, 96, 44) };
-  if (narrow) return { ...top, status: box(8, 8, w - 120, 42), tasks: box(8, 62, w - 194, 90), cmds: box(8, h - 99, w - 16, 91), cards: box(8, h - 271, w - 16, 166) };
-  return { ...top, status: box(8, 8, 270, 42), tasks: box(286, 8, 240, 90), cmds: box(w - 286, h - 99, 278, 91), cards: box(8, h - 126, 396, 118) };
+  const both = { mfd: none, lance: none, status: box(8, 8, 104, 44), window: box(w - 138, 58, 130, 70), minimap: box(w - 133, 63, 120, 60), 'options-button': box(w - 52, 8, 44, 44) };
+  if (narrow) return { ...both, tasks: box(116, 8, w - 172, 44), cmds: box(8, h - 52, w - 16, 44), cards: box(8, h - 151, w - 16, 94) };
+  return { ...both, tasks: box(116, 8, w <= 700 ? w - 172 : 240, 44), cmds: box(w - 170, h - 99, 162, 91), cards: box(8, h - 102, 364, 94) };
 }
 
 function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console } = {}) {

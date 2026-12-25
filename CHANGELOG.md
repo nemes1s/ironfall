@@ -1,9 +1,17 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-25 Tool: no way to try the game on a phone while editing→`npm run phone` / `phone:down` (`tools/serve.js`): background server for Wi-Fi and Tailscale, only game files readable, open pages reload on a code change and keep the battle. Rsn: user request. Gate: test/serve.test.js (red first), test/browser/reload.js RELOAD_OK
+
 2026-12-25 Fix: every contract of a template dropped southwest on one road net→seed mirrors the generated layout on x and/or y. Rsn: user asked whether roguelike maps all look the same. Gate: test/contracts.test.js same-template contracts (red: starts 1, roads 1, caches 1, quadrants WS)
 
 2026-12-25 Feat: contract cards named the job but not the drop→each `.contract` shows `mission.briefing`. Rsn: user asked to include mission summaries. Gate: test/run.test.js star map contract cards include each mission summary (red: summaries [])
+
+2026-12-24 Fix: a finger drag moved the map about twice as far as the finger, and a swipe glided 4x its length→the glide ran during the drag too, and its speed came from the last two events; it now starts at lift-off, averaged over 100 ms, capped and shorter (`flingOf` input.js). Rsn: user said map move by finger is too quick. Gate: test/camera.test.js "stays under the finger" / "a glide is short" (red: 380px for a 200px drag, 486px glide)
+
+2026-12-24 Feat: panels covered 56% of a portrait phone→one top strip, small map, short cells, one row of 6 orders (beside the cells on short windows); pinch and the cells replace zoom and centre buttons. Rsn: user said the phone UI is too cluttered. Gate: STYLE_PIXELS "panels leave" at --size 390x664 (red: 44%)
+
+2026-12-24 Feat: name callouts and four range rings overlapped on a phone, mechs drawn at 0.7x→numbers only, ring only for a single picked mech, start zoom 0.85 (`compactView`, `startZoom`). Rsn: user said things are hard to see. Gate: test/hud.test.js "on a phone the field is less busy" (red first); zoom: none, a look choice
 
 2026-12-24 Fix: a wrapped employer name shoved that contract card's title, pay and button down→`.board` cards share subgrid rows; kicker gap 10px. Rsn: user said the contract row had ugly alignment. Gate: STYLE_PIXELS contract titles aligned (red: 15.9px)
 
@@ -70,10 +78,3 @@
 2026-12-23 Ref: mech modules were chassis tables→`ITEMS` + `BODIES.mounts`; live defs on `u.body.defs` via `moduleOf`. Stock fits keep every playtest hash. Rsn: loadout needs swappable modules without moving seeded battles. Gate: test/loadout.test.js, playtest hashes vs `/tmp/ironfall-loadout/hashes-before.json` (105/105 identical)
 
 2026-12-23 Feat: no way to tune looks in play→debug menu (backquote, `?debug`, Options) built from the tuning registry plus this mission's grade; group and full reset, JSON copy, frame meter. Rsn: user asked for every new parameter exposed. Gate: test/debug.test.js 7 (red first), DEBUG_PIXELS_OK 12 at 1280 and 390 wide (fails on a widened row)
-
-2026-12-23 Feat: effects were flat circles→layered flashes, fire, shaded smoke that drifts with the mission wind, shock rings, scorch, craters, footprints; mortar/fuel/wreck/air blasts differ; MG bursts, rocket lanes, chaff foil, flares; no more draws from the battle's `random()`, so seeded battles play out differently. Rsn: user asked for realism, judged by independent agents (two fresh judges passed all 9 effects ≥ 7/10 from frame strips). Gate: test/fx.test.js 17, FX_MOTION_PIXELS_OK 9 (fails with particles frozen)
-
-2026-12-23 Feat: every mission looked alike→conditions per mission (hour, air) set the colour grade, haze, wind and dust, shown on the briefing. Rsn: user asked. Gate: test/grade.test.js, POST_PIXELS_OK "each mission tints the same grey its own way"
-
-2026-12-23 Feat: flat picture→WebGL 1 post pass: large-radius unsharp for lit rims, small-radius for detail, then the grade; 2D blend fallback. Rsn: user asked for a dual unsharp mask. Gate: test/browser/post-pixels.js POST_PIXELS_OK 12
-

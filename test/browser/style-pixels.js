@@ -289,7 +289,13 @@
   for (const [name, r] of boxes) check(name + ' inside the window', r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5);
   boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, q]) =>
     check(`${a} clear of ${b}`, r.right <= q.left + 0.5 || q.right <= r.left + 0.5 || r.bottom <= q.top + 0.5 || q.bottom <= r.top + 0.5)));
+  if (compact) { // a phone is mostly battlefield, not panels
+    const open = 1 - boxes.reduce((sum, [, r]) => sum + r.width * r.height, 0) / (innerWidth * innerHeight);
+    check(`panels leave ${Math.round(open * 100)}% of the screen to the battle`, open >= 0.6);
+    check('stop and pause stay on a phone', shown($('[data-cmd="stop"]')) && shown($('[data-cmd="pause"]')));
+  }
   for (const b of document.querySelectorAll('#cmds button')) {
+    if (compact && !shown(b)) continue; // pinch and the cards do these
     const r = b.getBoundingClientRect();
     check(b.dataset.cmd + ' button 40px+ and label fits', r.width >= 40 && r.height >= 40 && b.scrollWidth <= b.clientWidth);
     const range = document.createRange();

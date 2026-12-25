@@ -10,9 +10,16 @@ npm run playtest            # full matrix + balance → playtest/out/report.{md,
 npm run playtest -- --job <id> --trace   # replay one finding
 npm run mutants             # every oracle still catches its planted defect → MUTANTS_OK
 npm run check               # all of the above
+npm run phone               # serve to phones on Wi-Fi/Tailscale, reload on code change; phone:down stops it
 npm run autoloop -- --agent claude       # unattended fix loop (clean git tree, own branch)
 IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a test red with its fix reverted
 ```
+
+## Try it on a phone
+- `npm run phone` starts a background server (safe to repeat) and prints the addresses: give the user the Tailscale or local network one. `PORT=8081 npm run phone` if the port is taken; use the same `PORT` to stop it.
+- Edits to `index.html`, `style.css` or `js/` reload open pages by themselves and keep the battle; don't restart the server for them. Only a change to `tools/serve.js` needs `phone:down`, then `phone`.
+- It keeps running after your session. Leave it up if the user is playing; `npm run phone:down` stops it.
+- Changed `tools/serve.js` or the snapshot in `js/main.js`? Run `node test/browser/reload.js` → `RELOAD_OK`.
 
 ## Rules of the road
 - Red → green → refactor. A fix without a test that failed first is not done.
