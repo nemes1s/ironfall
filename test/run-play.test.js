@@ -80,7 +80,10 @@ test('tactician recovers the seed-1 hop-4 Ashfall cache after the tour lance is 
   const got = g.run(`({
     wins: campaign.contractsWon, name: currentMission()?.name, phase,
     reach: objectives.find(o => o.type === 'reach')?.status,
-    dist: playerUnits().length ? Math.min(...playerUnits().map(u => Math.hypot(u.x - 32.5 * TILE, u.y - 26.5 * TILE))) : null,
+    dist: playerUnits().length ? Math.min(...playerUnits().map(u => {
+      const at = objectives.find(o => o.type === 'reach')?.at;
+      return at ? Math.hypot(u.x - (at[0] + 0.5) * TILE, u.y - (at[1] + 0.5) * TILE) : null;
+    })) : null,
   })`);
   assert.ok(got.wins >= 5 || got.reach === 'done',
     `tour lance left the cache ${got.reach} at ${got.dist?.toFixed(0)}px after ${cacheTime.toFixed(0)}s, wins ${got.wins}, ${got.name}, phase ${got.phase}`);

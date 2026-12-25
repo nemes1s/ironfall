@@ -1,6 +1,10 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-25 Fix: every contract of a template dropped southwest on one road net→seed mirrors the generated layout on x and/or y. Rsn: user asked whether roguelike maps all look the same. Gate: test/contracts.test.js same-template contracts (red: starts 1, roads 1, caches 1, quadrants WS)
+
+2026-12-25 Feat: contract cards named the job but not the drop→each `.contract` shows `mission.briefing`. Rsn: user asked to include mission summaries. Gate: test/run.test.js star map contract cards include each mission summary (red: summaries [])
+
 2026-12-24 Fix: a wrapped employer name shoved that contract card's title, pay and button down→`.board` cards share subgrid rows; kicker gap 10px. Rsn: user said the contract row had ugly alignment. Gate: STYLE_PIXELS contract titles aligned (red: 15.9px)
 
 2026-12-24 Fix: a shot-out fitted module returned to stores at 0 when swapped→lost on the win, stock restored on that mount. Rsn: campaign-refitter-easy-s1 salvage oracle. Gate: test/loadout.test.js shot-out fitted (red: lightLaser stored at 0)
@@ -72,8 +76,4 @@
 2026-12-23 Feat: every mission looked alike→conditions per mission (hour, air) set the colour grade, haze, wind and dust, shown on the briefing. Rsn: user asked. Gate: test/grade.test.js, POST_PIXELS_OK "each mission tints the same grey its own way"
 
 2026-12-23 Feat: flat picture→WebGL 1 post pass: large-radius unsharp for lit rims, small-radius for detail, then the grade; 2D blend fallback. Rsn: user asked for a dual unsharp mask. Gate: test/browser/post-pixels.js POST_PIXELS_OK 12
-
-2026-12-23 Feat: orders and enemy aim were invisible→flowing lines to the target (yours and theirs) and route lines with a destination diamond, only from what your side sees. Rsn: user asked to telegraph targeting and movement. Gate: test/telegraph.test.js, FX_MOTION_PIXELS_OK "dashes run toward the target"
-
-2026-12-23 Feat: key colour teal→yellow over deep blue (UI, range rings, livery, beams); caution moved to orange, danger to red, one `PALETTE`. Rsn: user asked; yellow needed caution to move away from amber. Gate: test/style.test.js "no teal is left" (red first), STYLE_PIXELS_OK 91
 

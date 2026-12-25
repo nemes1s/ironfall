@@ -68,6 +68,12 @@
   check('star map names the start world', dialog.textContent.includes('Ashfall'));
   check('star map shows the ship strip', !!dialog.querySelector('.ship-strip .ship-hull'));
   check('star map lists three contracts', dialog.querySelectorAll('[data-action="take"]').length === 3);
+  {
+    const cards = [...dialog.querySelectorAll('.contract')];
+    const summaries = cards.map(card => (card.querySelector('.summary')?.textContent ?? '').trim());
+    const briefs = campaign.board.map(c => c.mission.briefing);
+    check('star map contract cards show mission summaries', summaries.length === 3 && summaries.every((s, i) => s === briefs[i] && s.length > 20));
+  }
   // A long employer (Glasswater Free Ports) wraps on a minimum-width card and must
   // not shove that card's title, pay or button off the row the other two share.
   {
@@ -91,7 +97,8 @@
     check('long employer name wraps on a 220px card', wrapped);
     row('employer labels', '.kicker em');
     row('titles', 'h3');
-    row('pay', 'p:nth-of-type(3)');
+    row('summaries', '.summary');
+    row('pay', '.pay');
     row('buttons', '[data-action="take"]');
     board.style.cssText = prev;
     showStarMap();

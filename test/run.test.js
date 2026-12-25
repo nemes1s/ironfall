@@ -282,6 +282,18 @@ test('mode select remembers the last command', () => {
   assert.equal(got.remembered, 'campaign');
 });
 
+test('star map contract cards include each mission summary', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(1);
+    showStarMap();
+    const summaries = [...dialog.innerHTML.matchAll(/<p class="summary">([^<]*)<\\/p>/g)].map(m => m[1]);
+    return { board: campaign.board.map(c => c.mission.briefing), summaries };
+  })()`);
+  assert.equal(got.summaries.length, 3, JSON.stringify(got));
+  assert.deepEqual(got.summaries, got.board);
+});
+
 test('the star map names every world and marks the lance’s current hold', () => {
   const g = loadGame();
   const got = json(g, `(() => {

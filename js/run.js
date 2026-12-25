@@ -315,7 +315,8 @@ function showStarMap() {
       <p class="kicker"><span>${FACTIONS[c.employer].name}</span><em>${c.template}</em></p>
       <h3>${c.mission.name}</h3>
       <p>vs ${FACTIONS[c.enemy].name}</p>
-      <p>Pay <b>${formatCredits(c.mission.reward)}</b></p>
+      <p class="summary">${c.mission.briefing}</p>
+      <p class="pay">Pay <b>${formatCredits(c.mission.reward)}</b></p>
       <button class="start-button" data-action="take" data-contract="${c.id}">Take contract</button>
     </article>`).join('');
   const locals = localPowers().map(id => `

@@ -1,6 +1,10 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Feat: orders and enemy aim were invisible→flowing lines to the target (yours and theirs) and route lines with a destination diamond, only from what your side sees. Rsn: user asked to telegraph targeting and movement. Gate: test/telegraph.test.js, FX_MOTION_PIXELS_OK "dashes run toward the target"
+
+2026-12-23 Feat: key colour teal→yellow over deep blue (UI, range rings, livery, beams); caution moved to orange, danger to red, one `PALETTE`. Rsn: user asked; yellow needed caution to move away from amber. Gate: test/style.test.js "no teal is left" (red first), STYLE_PIXELS_OK 91
+
 2026-12-23 Feat: upgrades and stats were text only→stat icons beside their names in the mech lab, stat grid and counters. Rsn: user asked. Gate: test/icons.test.js (red first)
 
 2026-12-23 Tool: browser gates needed a hand-driven tab→`node test/browser/run.js` runs them in headless Chrome; a tuning registry (`tuning.js`) holds every presentation number. Rsn: gates must run unattended; the debug menu needs one source. Gate: test/tuning.test.js, all `*_PIXELS_OK` through the runner
