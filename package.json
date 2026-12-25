@@ -10,6 +10,8 @@
     "playtest:quick": "node playtest/run.js --quick",
     "mutants": "node playtest/mutants.js",
     "check": "npm test && npm run playtest:quick && npm run mutants",
+    "phone": "node tools/serve.js up",
+    "phone:down": "node tools/serve.js down",
     "autoloop": "node playtest/autoloop.js",
     "autoloop:selftest": "node playtest/autoloop-selftest.js"
   }

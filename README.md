@@ -6,6 +6,8 @@ An original isometric squad tactics game: command a lance of four mechs through 
 
 Open `index.html` in a browser. There is no build step and nothing to install.
 
+To play on a phone, run `npm run phone` and open one of the addresses it prints (same Wi-Fi, or Tailscale). Open pages reload when code changes and keep the battle in progress. Anyone on those networks can open the game while it is up; `npm run phone:down` stops it.
+
 ## Test
 
 Needs Node 20+; nothing to install.
@@ -68,6 +70,7 @@ Tests and tooling, outside the game:
 | `test/harness.js` | Loads the real scripts headless in a VM; used by every test and the playtest |
 | `test/*.test.js` | Unit, content-validation and regression tests (`node --test`) |
 | `playtest/` | Autoplay: driver (player input), bots, oracles, metrics, balance targets, runner, mutation check, autoloop |
+| `tools/serve.js` | `npm run phone`: serves the game to phones, reloads open pages on code changes |
 | `docs/DESIGN.md`, `CHANGELOG.md` | What is true now, and why it changed; kept short for agents |
 
 The simulation is top-down (`x`, `y` on the ground, `z` up). Only drawing and mouse input go through the isometric projection in `iso.js`.

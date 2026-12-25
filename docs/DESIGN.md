@@ -142,7 +142,7 @@
 - side objectives: fuel depots done in 0% (Landfall) / 0% (Iron Gate) of wins (target ≥ 20%). Out of band. Run jobs: tactician normal 2/2 tours 8/8; bands unset.
 
 ## Gates
-- `npm test` unit+smoke (~7 min); CI smoke per campaign mission. Run jobs fly the star-map tour (`play.js`). `playtest:quick` / `playtest` → `PLAYTEST_OK`. `mutants` → `MUTANTS_OK`. browser `*_PIXELS_OK`. `npm run check`.
+- `npm test` unit+smoke (~7 min); CI smoke per campaign mission. Run jobs fly the star-map tour (`play.js`). `playtest:quick` / `playtest` → `PLAYTEST_OK`. `mutants` → `MUTANTS_OK`. browser `*_PIXELS_OK`. `npm run check`. `npm run phone` (tools/serve.js): serves index.html, style.css, js/ only; code change reloads open pages via the `claude.hot` snapshot (main.js), battle kept; stoppable only from this computer [serve.test.js; browser/reload.js `RELOAD_OK`].
 
 ## Open
 - Fuel depot side objectives rarely done: the tactician shoots primaries first and the bunker ends the battle in 1.2s, so depots only fall by accident. Bot priority or objective design? (design call)

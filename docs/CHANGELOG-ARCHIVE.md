@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Feat: effects were flat circles→layered flashes, fire, shaded smoke that drifts with the mission wind, shock rings, scorch, craters, footprints; mortar/fuel/wreck/air blasts differ; MG bursts, rocket lanes, chaff foil, flares; no more draws from the battle's `random()`, so seeded battles play out differently. Rsn: user asked for realism, judged by independent agents (two fresh judges passed all 9 effects ≥ 7/10 from frame strips). Gate: test/fx.test.js 17, FX_MOTION_PIXELS_OK 9 (fails with particles frozen)
+
 2026-12-23 Feat: every mission looked alike→conditions per mission (hour, air) set the colour grade, haze, wind and dust, shown on the briefing. Rsn: user asked. Gate: test/grade.test.js, POST_PIXELS_OK "each mission tints the same grey its own way"
 
 2026-12-23 Feat: flat picture→WebGL 1 post pass: large-radius unsharp for lit rims, small-radius for detail, then the grade; 2D blend fallback. Rsn: user asked for a dual unsharp mask. Gate: test/browser/post-pixels.js POST_PIXELS_OK 12
