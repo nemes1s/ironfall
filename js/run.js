@@ -273,7 +273,7 @@ function showModeSelect() {
         <p>Seeded tour. Wipe ends the run.</p>
         <button class="secondary" data-action="new-run"${mark('new-run')}>New Contract Run</button>
         ${savedRun ? `<button class="secondary" data-action="continue-run"${mark('continue-run')}>Continue run</button>` : ''}
-      </article>
+      </article>${coopCard()}
     </div>
     <details><summary>Controls</summary>${controlsHelp()}</details>`);
 }

@@ -21,7 +21,7 @@ const dollCanvas = attributes => `<canvas class="doll" width="${DOLL.w * 4}" hei
 function buildCards() {
   cardBar.innerHTML = ROSTER.map((type, i) => `
     <button class="card fr" data-slot="${i}">
-      <span class="head"><b>${i + 1}</b>${UNIT_TYPES[type].name}</span>
+      <span class="head"><b>${i + 1}</b>${UNIT_TYPES[type].name}<i class="who"></i></span>
       <span class="health"><i></i></span>
       ${dollCanvas('')}
       <span class="read"></span>
@@ -34,7 +34,8 @@ const heatShare = u => clamp(Math.max(0, ...[...Object.values(u.body.parts), ...
 // The figures beside a cell's diagram. "Core" is `u.hp`: the worse of torso and reactor.
 function cardReadout(u) {
   if (!u) return '<strong>LOST</strong>';
-  const flags = [u.heatOverride && '<span class="ovr">OVR</span>', u.silent && '<span class="sil">SIL</span>', threatened(u) && '<span class="lck">LOCK</span>',
+  const wait = Math.ceil(ultWait(u));
+  const flags = [ULTIMATES[u.type] && `<span${wait ? '' : ' class="ult"'}>PWR${wait ? ' ' + wait : ''}</span>`, u.heatOverride && '<span class="ovr">OVR</span>', u.silent && '<span class="sil">SIL</span>', threatened(u) && '<span class="lck">LOCK</span>',
     u.cmHold && modulesWith(u, 'cm').length && '<span class="ovr">HOLD</span>',
     ...chargesLeft(u).map(({ kind, ammo }) => `<span class="cm">${CM_FLAG[kind]} ${ammo}</span>`),
     launchersOf(u).length && `<span class="rkt">RKT ${roundsLeft(u)}</span>`].filter(Boolean).join('');
@@ -72,6 +73,15 @@ function updateData() {
   drawDoll(document.getElementById('data-doll'), u);
 }
 
+// A strip under the top: what an armed power is waiting for, or co-op news.
+const notePanel = document.getElementById('note');
+function updateNote() {
+  const u = phase === 'play' && liveUnit(aiming);
+  const text = u ? `${ULTIMATES[u.type].name}: pick a spot` : coopNote();
+  if (notePanel.textContent !== text) notePanel.textContent = text;
+  notePanel.hidden = !text;
+}
+
 let objectivesHtml = '';
 function updateHud() {
   statusPanel.innerHTML = [
@@ -93,6 +103,7 @@ function updateHud() {
 
   // Toggle buttons light up while every selected mech has the mode on.
   const picked = [...selected].map(liveUnit).filter(Boolean);
+  document.querySelector?.('[data-cmd="power"]')?.classList.toggle('on', picked.some(canUlt));
   for (const button of document.getElementById('cmds').querySelectorAll('[data-cmd]')) {
     const flag = { override: 'heatOverride', silent: 'silent', cm: 'cmHold' }[button.dataset.cmd];
     if (flag) button.classList.toggle('on', picked.length > 0 && picked.every(u => u[flag]));
@@ -100,6 +111,10 @@ function updateHud() {
 
   for (const card of cardBar.querySelectorAll('.card')) {
     const u = unitInSlot(+card.dataset.slot), share = u ? u.hp / statsOf(u).maxHp : 0;
+    const owner = owners?.[+card.dataset.slot];
+    card.classList.toggle('ally', !!owners && owner !== localPlayer);
+    card.querySelector('.who').textContent = owners ? `P${owner + 1}` : '';
+    if (owners) card.style.setProperty('--who', PLAYER_COLORS[owner]);
     card.classList.toggle('dead', !u);
     card.classList.toggle('selected', !!u && selected.has(u.id));
     card.classList.toggle('warn', !!u && wear(share) === 'warn');

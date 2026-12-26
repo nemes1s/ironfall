@@ -20,7 +20,7 @@ function muteTone(canvas) {
 }
 // Water keeps its colour, or it stops reading as water: paint it again over the muted ground.
 const CM_CALL = 1.2; // s a throw stays named over the mech
-const CM_NAME = { flare: 'FLARE', chaff: 'CHAFF', smoke: 'SMOKE' };
+const CM_NAME = { flare: 'FLARE', chaff: 'CHAFF', smoke: 'SMOKE', ...Object.fromEntries(Object.entries(ULTIMATES).map(([type, p]) => [type, p.name.toUpperCase()])) };
 let cmCalls = []; // { id, kind, until }
 on('missionStart', () => {
   muteTone(groundCanvas);
@@ -28,6 +28,7 @@ on('missionStart', () => {
   cmCalls = [];
 });
 on('countermeasure', ({ unit, kind }) => { cmCalls.push({ id: unit.id, kind, until: missionTime + CM_CALL }); });
+on('ultimate', ({ unit }) => { cmCalls.push({ id: unit.id, kind: unit.type, until: missionTime + CM_CALL }); });
 
 // Survey lines every `step` tiles, in ground coordinates.
 function drawGrid(c, step, color, width) {
@@ -52,6 +53,36 @@ function drawSelectionRing(x, y, r) {
     ctx.lineTo(x + cos * (r + 8), y + sin * (r + 8));
   }
   ctx.stroke();
+}
+
+// Where powers are at work, and where the one being aimed would go. Expects the ground transform.
+function drawPowerMarks() {
+  const ring = (x, y, r, color, dash = []) => {
+    ctx.strokeStyle = color;
+    ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * PI); ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineWidth = 2.5;
+  for (const u of playerUnits()) {
+    if (planted(u)) ring(u.x, u.y, ULTIMATES.bulwark.radius, PALETTE.key);
+    if (u.barrage) ring(u.barrage.x, u.barrage.y, ULTIMATES.mortar.radius, PALETTE.signal, [10, 6]);
+  }
+  const u = liveUnit(aiming), rules = u && ULTIMATES[u.type];
+  if (u) {
+    const reach = rules.range ?? statsOf(u).range * rules.reach;
+    ring(u.x, u.y, reach, PALETTE.key, [3, 9]);
+    if (mouse.inside) {
+      const spot = screenToGround(...fromClient(mouse.x, mouse.y)), [x, y] = withinReach(u, spot.x, spot.y, reach);
+      if (rules.range) ring(x, y, rules.radius ?? DRONES.overwatch.sight, PALETTE.signal, [10, 6]);
+      else {
+        const k = reach / (Math.hypot(spot.x - u.x, spot.y - u.y) || 1);
+        ctx.strokeStyle = PALETTE.signal; ctx.setLineDash([10, 6]);
+        ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(u.x + (spot.x - u.x) * k, u.y + (spot.y - u.y) * k); ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
 }
 
 // Above everything: our mechs named (picked) or numbered, hostiles bracketed, and a reticle
@@ -89,7 +120,7 @@ function drawUnitMarks(visibleUnits) {
         text(`${u.slot + 1}  ${UNIT_TYPES[u.type].name.toUpperCase()}`, x + 2 * px, y - 4 * px, PALETTE.bone);
         bar(x + 2 * px, y + 4 * px, 54 * px, share, color);
       } else {
-        text(String(u.slot + 1), sx - 3 * px, top - 10 * px, PALETTE.key);
+        text(String(u.slot + 1), sx - 3 * px, top - 10 * px, owners ? PLAYER_COLORS[owners[u.slot]] : PALETTE.key);
         if (share < 1) bar(sx - 14 * px, top - 6 * px, 28 * px, share, color);
       }
       continue;

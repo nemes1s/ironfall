@@ -1,0 +1,362 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func TestMain(m *testing.M) {
+	turnTime, handOver, resyncPause = 5*time.Millisecond, 100*time.Millisecond, 50*time.Millisecond
+	os.Exit(m.Run())
+}
+
+func serve(t *testing.T) (*server, string) {
+	t.Helper()
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "js"), 0o755)
+	for name, body := range map[string]string{"index.html": "<html><head></head></html>", "style.css": "a{}", "js/main.js": "1", "secret.txt": "no"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := newServer(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := httptest.NewServer(s.handler())
+	t.Cleanup(web.Close)
+	return s, web.URL
+}
+
+type page struct {
+	t    *testing.T
+	conn *websocket.Conn
+	key  string
+}
+
+func (p *page) send(m message) {
+	p.t.Helper()
+	if err := p.conn.Write(context.Background(), websocket.MessageText, encode(m)); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// until reads on to the first message that passes.
+func (p *page) until(what string, ok func(message) bool) message {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	for {
+		_, data, err := p.conn.Read(ctx)
+		if err != nil {
+			p.t.Fatalf("waiting for %s: %v", what, err)
+		}
+		var m message
+		if err := json.Unmarshal(data, &m); err != nil {
+			p.t.Fatal(err)
+		}
+		if ok(m) {
+			return m
+		}
+	}
+}
+func (p *page) kind(kind string) message {
+	p.t.Helper()
+	return p.until(kind, func(m message) bool { return m.T == kind })
+}
+
+func open(t *testing.T, s *server, url, token, key string) *page {
+	t.Helper()
+	conn, _, err := websocket.Dial(context.Background(), strings.Replace(url, "http", "ws", 1)+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadLimit(1 << 20)
+	t.Cleanup(func() { conn.CloseNow() })
+	p := &page{t: t, conn: conn}
+	p.send(message{T: "hello", Token: token, SeatKey: key, Build: s.build})
+	return p
+}
+func join(t *testing.T, s *server, url, token, key string) *page {
+	t.Helper()
+	p := open(t, s, url, token, key)
+	p.key = p.kind("seat").SeatKey
+	return p
+}
+func create(t *testing.T, url string) (token, key string) {
+	t.Helper()
+	res, err := http.Post(url+"/rooms", "", nil)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatal(err, res)
+	}
+	defer res.Body.Close()
+	var got struct{ Token, SeatKey string }
+	json.NewDecoder(res.Body).Decode(&got)
+	return got.Token, got.SeatKey
+}
+
+func battle(t *testing.T, n int) (*server, string, string, []*page) {
+	t.Helper()
+	s, url := serve(t)
+	token, key := create(t, url)
+	pages := []*page{join(t, s, url, token, key)}
+	for len(pages) < n {
+		p := join(t, s, url, token, "")
+		p.send(message{T: "ready"})
+		pages = append(pages, p)
+	}
+	pages[0].until("everyone ready", func(m message) bool {
+		ready := 0
+		for _, p := range m.Players {
+			if p.Ready {
+				ready++
+			}
+		}
+		return ready == n-1
+	})
+	pages[0].send(message{T: "start", Mission: 1, Difficulty: "hard"})
+	for _, p := range pages {
+		if b := p.kind("begin"); b.Seed <= 0 || b.Mission != 1 || b.Difficulty != "hard" || len(b.Owners) != 4 {
+			t.Fatalf("begin %+v", b)
+		}
+	}
+	return s, url, token, pages
+}
+
+func TestLinkCannotBeGuessed(t *testing.T) {
+	s, url := serve(t)
+	a, keyA := create(t, url)
+	b, _ := create(t, url)
+	if a == b || len(a) != 22 || a == keyA {
+		t.Fatalf("tokens %q %q, key %q", a, b, keyA)
+	}
+	if m := open(t, s, url, "wrong", "").kind("error"); m.Code != "gone" {
+		t.Fatal(m)
+	}
+	for i := 0; i < failsPerMin; i++ {
+		open(t, s, url, "wrong", "").kind("error")
+	}
+	if m := open(t, s, url, a, "").kind("error"); m.Code != "gone" {
+		t.Fatal("still answering after too many wrong links")
+	}
+}
+
+func TestRoomCreationIsLimited(t *testing.T) {
+	_, url := serve(t)
+	for i := 0; i < createsPerMin; i++ {
+		create(t, url)
+	}
+	res, err := http.Post(url+"/rooms", "", nil)
+	if err != nil || res.StatusCode != http.StatusTooManyRequests {
+		t.Fatal(err, res.StatusCode)
+	}
+}
+
+func TestMechsAreSharedOut(t *testing.T) {
+	for n, want := range map[int][]int{2: {0, 1, 0, 1}, 3: {0, 1, 0, 2}, 4: {0, 1, 2, 3}} {
+		r := newRoom("k")
+		for i := 1; i < n; i++ {
+			r.players[i] = &player{}
+		}
+		r.deal()
+		for m := range want {
+			if r.owners[m] != want[m] {
+				t.Errorf("%d players: %v, want %v", n, r.owners, want)
+				break
+			}
+		}
+	}
+}
+
+func TestSwapKeepsEveryonesCount(t *testing.T) {
+	s, url := serve(t)
+	token, key := create(t, url)
+	a, b := join(t, s, url, token, key), join(t, s, url, token, "")
+	a.until("two players", func(m message) bool { return len(m.Players) == 2 })
+	b.send(message{T: "swap", Mech: 2})
+	got := a.until("swap", func(m message) bool { return m.T == "room" && m.Owners[2] == 1 }).Owners
+	if n := got[0] + got[1] + got[2] + got[3]; n != 2 {
+		t.Fatalf("owners %v", got)
+	}
+}
+
+func TestStartNeedsLeaderAndEveryoneReady(t *testing.T) {
+	s, url := serve(t)
+	token, key := create(t, url)
+	a, b := join(t, s, url, token, key), join(t, s, url, token, "")
+	a.send(message{T: "start", Difficulty: "easy"}) // b is not ready
+	b.send(message{T: "start", Difficulty: "easy"}) // b does not lead
+	b.send(message{T: "ready"})
+	m := a.until("ready", func(m message) bool { return len(m.Players) == 2 && m.Players[1].Ready })
+	if m.Phase != "lobby" {
+		t.Fatal("started too early")
+	}
+	a.send(message{T: "start", Difficulty: "nightmare"})
+	a.send(message{T: "start", Difficulty: "easy"})
+	if b := b.kind("begin"); b.Difficulty != "easy" {
+		t.Fatal(b)
+	}
+}
+
+func TestEveryoneGetsTheSameTurnsAndSendersCannotBeFaked(t *testing.T) {
+	_, _, _, pages := battle(t, 4)
+	for i, p := range pages {
+		p.send(message{T: "cmd", Order: json.RawMessage(`{"kind":"stop","player":0,"ids":[` + string(rune('0'+i)) + `]}`)})
+	}
+	var logs []string
+	for _, p := range pages {
+		got, last, log := 0, 0, ""
+		for got < 4 {
+			m := p.kind("turn")
+			if m.N != last+1 {
+				t.Fatalf("turn %d after %d", m.N, last)
+			}
+			last = m.N
+			for _, c := range m.Cmds {
+				got++
+				if want := `"ids":[` + string(rune('0'+c.Player)) + `]`; !strings.Contains(string(c.Order), want) {
+					t.Fatalf("player %d is credited with %s", c.Player, c.Order)
+				}
+				log += string(encode(message{T: "x", N: m.N, Cmds: []command{c}}))
+			}
+		}
+		logs = append(logs, log)
+	}
+	for _, l := range logs {
+		if l != logs[0] {
+			t.Fatalf("orders differ:\n%s\n%s", l, logs[0])
+		}
+	}
+}
+
+func TestStartedRoomIsLockedButSeatsReturn(t *testing.T) {
+	s, url, token, pages := battle(t, 2)
+	if m := open(t, s, url, token, "").kind("error"); m.Code != "started" {
+		t.Fatal(m)
+	}
+	a, b := pages[0], pages[1]
+	a.until("turn 100", func(m message) bool { return m.N >= 100 })
+	a.send(message{T: "snap", Turn: 100, State: "leader"})
+	b.send(message{T: "snap", Turn: 101, State: "not the leader"})
+	time.Sleep(50 * time.Millisecond)
+	b.conn.CloseNow()
+	// Its mechs pass on, inside a turn.
+	a.until("handover", func(m message) bool {
+		return len(m.Cmds) > 0 && m.Cmds[0].Player == -1 && strings.Contains(string(m.Cmds[0].Order), "[0,0,0,0]")
+	})
+	back := join(t, s, url, token, b.key)
+	m := back.kind("begin")
+	if m.State != "leader" || m.Turn != 100 || len(m.Turns) == 0 || m.Turns[0].N != 101 {
+		t.Fatalf("sync: state %q turn %d, %d turns", m.State, m.Turn, len(m.Turns))
+	}
+	next := back.kind("turn")
+	if last := m.Turns[len(m.Turns)-1].N; next.N != last+1 {
+		t.Fatalf("live turn %d after synced %d", next.N, last)
+	}
+	a.until("mechs back", func(m message) bool {
+		return len(m.Cmds) > 0 && strings.Contains(string(m.Cmds[0].Order), "[0,1,0,1]")
+	})
+}
+
+func TestBattleWaitsWhenEveryoneIsGone(t *testing.T) {
+	s, url, token, pages := battle(t, 2)
+	pages[0].until("turn 5", func(m message) bool { return m.N == 5 })
+	pages[0].conn.CloseNow()
+	pages[1].conn.CloseNow()
+	time.Sleep(60 * time.Millisecond)
+	s.mu.Lock()
+	r := s.rooms[token]
+	s.mu.Unlock()
+	r.mu.Lock()
+	stopped := r.turn
+	r.mu.Unlock()
+	time.Sleep(60 * time.Millisecond)
+	m := join(t, s, url, token, pages[1].key).kind("begin")
+	if len(m.Turns) != stopped {
+		t.Fatalf("%d turns, stopped at %d", len(m.Turns), stopped)
+	}
+	if r.abandoned(time.Now().Add(2 * roomTTL)) {
+		t.Fatal("abandoned with a player in it")
+	}
+}
+
+func TestOddOneOutIsRepaired(t *testing.T) {
+	_, _, _, pages := battle(t, 3)
+	pages[2].until("turn 60", func(m message) bool { return m.N >= 60 })
+	time.Sleep(resyncPause)
+	for i, h := range []string{"aa", "aa", "bb"} {
+		pages[i].send(message{T: "hash", Turn: 50, Hash: h})
+	}
+	pages[2].kind("begin")
+	pages[1].until("a later turn", func(m message) bool {
+		if m.T == "begin" {
+			t.Fatal("a page in step was reset")
+		}
+		return m.N > 80
+	})
+}
+
+func TestEndOpensTheLobbyAgain(t *testing.T) {
+	s, url, token, pages := battle(t, 2)
+	pages[1].until("turn 3", func(m message) bool { return m.N == 3 })
+	pages[1].send(message{T: "end", Turn: 3}) // not the leader: its battle may have come to differ
+	pages[0].until("turn 20", func(m message) bool {
+		if m.T == "room" {
+			t.Fatal("ended by a player who does not lead")
+		}
+		return m.N >= 20
+	})
+	pages[0].send(message{T: "end", Turn: 20})
+	pages[0].until("lobby", func(m message) bool { return m.Phase == "lobby" })
+	join(t, s, url, token, "")
+}
+
+func TestOrdersAreLimited(t *testing.T) {
+	_, _, _, pages := battle(t, 2)
+	for i := 0; i < 500; i++ {
+		pages[1].send(message{T: "cmd", Order: json.RawMessage(`{}`)})
+	}
+	n := 0
+	pages[0].until("turn 60", func(m message) bool { n += len(m.Cmds); return m.N >= 60 })
+	if n == 0 || n > 4*ordersPerS {
+		t.Fatalf("%d orders got through", n)
+	}
+}
+
+func TestOnlyGameFilesAreServed(t *testing.T) {
+	s, url := serve(t)
+	for path, want := range map[string]int{"/": 200, "/index.html": 200, "/js/main.js": 200, "/style.css": 200, "/secret.txt": 404, "/js/../secret.txt": 404, "/js/": 404} {
+		res, err := http.Get(url + path)
+		if err != nil || res.StatusCode != want {
+			t.Errorf("%s: %v %v", path, res.StatusCode, err)
+		}
+		res.Body.Close()
+	}
+	if !strings.Contains(s.files["/"].body, s.build) {
+		t.Error("the page does not know its build")
+	}
+}
+
+func TestOldPagesAndOtherSitesAreRefused(t *testing.T) {
+	s, url := serve(t)
+	token, key := create(t, url)
+	old := &server{build: "old"}
+	if m := open(t, old, url, token, key).kind("error"); m.Code != "reload" {
+		t.Fatal(m)
+	}
+	ws := strings.Replace(url, "http", "ws", 1) + "/ws"
+	_, _, err := websocket.Dial(context.Background(), ws, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {"https://evil.example"}}})
+	if err == nil {
+		t.Fatal("another site's page got a socket")
+	}
+	_ = s
+}

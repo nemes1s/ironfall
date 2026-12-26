@@ -11,6 +11,9 @@ npm run playtest -- --job <id> --trace   # replay one finding
 npm run mutants             # every oracle still catches its planted defect → MUTANTS_OK
 npm run check               # all of the above
 npm run phone               # serve to phones on Wi-Fi/Tailscale, reload on code change; phone:down stops it
+npm run coop                # co-op server (Go) on port 8090; prints addresses, Ctrl-C stops, restart after edits
+npm run test:server         # its tests, race detector on
+npm run test:coop-browser   # two real Chromes play one battle → COOP_OK
 npm run autoloop -- --agent claude       # unattended fix loop (clean git tree, own branch)
 IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a test red with its fix reverted
 ```

@@ -154,7 +154,24 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card.crit .head { background: var(--alert); color: var(--black); }
 .card.crit .health i { background: var(--alert); }
 .card.crit strong { color: var(--alert); }
+.card .ult { color: var(--black); background: var(--key); border-color: var(--key); }
+.card .who { margin-left: auto; font-style: normal; font-weight: 600; color: var(--who); }
+.card.selected .who { color: inherit; }
+.card.ally .head b { background: var(--who); color: var(--black); }
 .card.dead { opacity: .45; cursor: default; }
+
+/* What an armed power is waiting for, or co-op news. */
+#note { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 6px 14px; background: var(--glass); border: 1px solid var(--key); font: 600 13px var(--ui); white-space: nowrap; pointer-events: none; }
+#note[hidden] { display: none; }
+
+/* ---- Co-op lobby (coop.js) -------------------------------------------- */
+.player, .objectives .player { color: var(--who); font-weight: 600; }
+.invite { display: flex; gap: 6px; }
+.invite input { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; background: var(--black); color: var(--text); border: 1px solid var(--line); font: 13px var(--ui); user-select: text; -webkit-user-select: text; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices select { min-height: 44px; padding: 0 10px; background: var(--black); color: var(--text); border: 1px solid var(--line); }
+.lance-strip .chip :is(.player, small) { grid-column: 2; font-size: 11px; }
+.lance-strip .chip:has(.player) .doll { grid-row: 1 / 4; }
 
 /* ---- Screens: one column on the right, battlefield stays visible ------ */
 #overlay { position: fixed; inset: 0; display: grid; place-items: stretch end; background: rgba(6, 8, 18, .42); overflow: auto; }
@@ -331,7 +348,8 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
   #window { position: fixed; right: 8px; top: 58px; width: 130px; height: 70px; grid-template-columns: 1fr; }
   #screen { padding: 5px; }
   #minimap { width: 120px; height: 60px; }
-  #cmds { position: fixed; bottom: 8px; right: 8px; grid-template-columns: repeat(6, 1fr); }
+  #cmds { position: fixed; bottom: 8px; right: 8px; grid-template-columns: repeat(7, 1fr); }
+  #note { top: 134px; max-width: calc(100vw - 16px); }
   .cmd:is([data-cmd="centre"], [data-cmd="zoomIn"], [data-cmd="zoomOut"]) { display: none; } /* pinch, and a tap on a picked cell */
   .cmd kbd { display: none; }
   #options-button { top: 8px; right: 8px; width: 44px; font-size: 0; background: linear-gradient(var(--text) 0 2px, transparent 2px 7px, var(--text) 7px 9px, transparent 9px 14px, var(--text) 14px) center / 18px 16px no-repeat var(--glass); }
@@ -367,5 +385,6 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
   .card { flex: 1; width: auto; }
 }
 @media (max-height: 520px) {
-  #cmds { width: 162px; grid-template-columns: repeat(3, 1fr); }
+  #cmds { width: 186px; grid-template-columns: repeat(4, 1fr); }
+  .cmd { font-size: 9px; letter-spacing: 0; }
 }

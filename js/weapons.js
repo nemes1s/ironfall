@@ -77,6 +77,7 @@ const CLUTTER = 0.3;
 const DRONES = {
   recon:  { sensors: ['optics', 'ir'], sight: 220, speed: 90,  life: 45, hp: 20, orbit: 150, cooldown: 5 },
   loiter: { sensors: ['optics', 'ir'], sight: 130, speed: 110, life: 18, hp: 15, orbit: 60,  cooldown: 8, range: 500, warhead: 'loiterCharge' },
+  overwatch: { sensors: ['optics', 'ir'], sight: 220, speed: 220, life: 15, hp: 40, orbit: 60, cooldown: 0, lases: true }, // the Hare's ultimate (powers.js)
   strike: { sensors: [],               sight: 0,   speed: 130, life: 20, hp: 20, orbit: 0,   cooldown: 8, range: 400, link: 500, warhead: 'strikeCharge' },
 };
 const DRONE_HEIGHT = 80;
