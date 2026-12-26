@@ -1,0 +1,157 @@
+# Co-op multiplayer: design
+
+Built: `server/` (Go), `js/coop.js`, `js/orders.js`, `js/portable-math.js`, `js/powers.js`. Internet hosting is built (`server/cloudflare/`), not deployed.
+
+One lance of 4 mechs, shared by 2–4 players against the AI. A small Go server orders commands; every browser runs the same battle.
+
+## Decisions
+| Question | Choice | Why |
+|---|---|---|
+| Who simulates? | Every browser, in lockstep | The sim is ~2,300 lines of seeded JS. A Go or Rust copy would have to match it forever. |
+| What does the server do? | Rooms, seats, command order, clock, relaying snapshots | It never knows what a mech is, so new content needs no server change. |
+| Go or Rust? | Go | The server is small and mostly waits on sockets; `net/http` and `crypto/rand` cover all but WebSocket. |
+| Dependencies | One: `github.com/coder/websocket` | Go's standard library has no WebSocket. |
+| Storage | Memory only | A battle lasts 5–10 minutes. A server restart ends running battles. |
+| Link or PIN? | Unguessable link, no PIN | Either meets the requirement; the link is one step fewer for guests. |
+
+Rejected: host's browser as the authority (a locked phone would freeze everyone); running the JS sim inside Go (slow, and still a second runtime to keep in step).
+
+## Measured (2026-12-25, throwaway test on the current code)
+| Check | Result |
+|---|---|
+| Two headless games, same commands, different window, graphics, sound, camera and selection | Identical state in all 3 missions (284 s, 297 s, 600 s of battle) |
+| Safari's engine vs Chrome's, 200,000 inputs per function | `sin cos atan2 acos hypot` differ; `sqrt` and `** 2` match |
+| `sin` off by one last digit in one of two games | Battle state differs within 40 ticks (0.7 s) |
+| Own versions of those five, built from `+ - * / sqrt` only | Same bits in both engines, within 5e-13 of native |
+| Snapshot at 90 s loaded into a fresh game, then 60 s more | Identical in all 3 missions; 48–63 KB, 7–9 KB gzipped |
+| Cost of a tick on this Mac | 0.4–0.9 ms average, 26 ms worst; budget is 16.7 ms |
+
+Not measured: a whole battle in real Safari or Firefox, and tick cost on a phone.
+
+## Player flow
+1. Menu → new **Co-op** card → pick mission and difficulty → **Create**.
+2. Lobby shows the link with Copy / Share (`navigator.share` on phones), the players, and who has which mech.
+3. Guests open the link and land in the lobby. No account, no name: players are "Player 1–4", each with a colour.
+4. Tap any mech to swap it with one of yours. Everyone presses Ready; the creator presses Start.
+5. After the battle: result, then **Again** or **Next mission** in the same room, same link.
+
+| Players | Mechs |
+|---|---|
+| 2 | 2 each: Hare + Lancer / Bulwark + Mortar |
+| 3 | Creator has 2, the others 1 each |
+| 4 | 1 each |
+
+First version uses the three campaign missions with stock mechs. It never reads or writes the solo campaign or Contract Run saves.
+
+### In battle
+- You select and order only your mechs. All four cells stay on screen; tapping a teammate's cell moves the view there.
+- Sight is shared, as it is now for the lance. Friendly fire stays on.
+- Anyone can pause or resume; the screen says who did.
+- Player leaves: their mechs hold position and return fire. After 15 s they pass to the player with the fewest; they go back on return.
+
+## Link and access
+- Link: `https://<host>/#coop=<token>`. Token: 128 random bits from `crypto/rand` (22 characters).
+- It sits after `#`, so it never reaches access logs or Referer headers. The page sends it as its first WebSocket message.
+- Each player also gets a private seat key (`sessionStorage`), so a reload returns to the same seat and nobody else can take it.
+- The room locks at Start: the link alone no longer gets anyone in. Closed 10 minutes after the last player leaves: sending the link from a phone suspends the page.
+- Limits: 10 new rooms per minute per address, 10 failed joins per minute per address, 200 rooms, 20 commands/s per player, 4 KB per message (256 KB for a snapshot), same-origin sockets only.
+- A PIN would only help if the link itself leaks before Start. Add one if that turns out to matter.
+
+## Protocol (JSON over one WebSocket, `/ws`)
+| Client → server | |
+|---|---|
+| `hello {token, seatKey?, build}` | join or return; a different `build` is told to reload |
+| `swap {mech}` · `ready` · `start {mission, difficulty}` | lobby; `start` from the leader only: the first player still there |
+| `cmd {order}` | one player order |
+| `hash {turn, h}` | state hash, every 50 turns |
+| `snap {turn, state}` | the leader's battle, every 100 turns |
+| `end {turn}` | the leader's battle is over: back to the lobby |
+
+| Server → client | |
+|---|---|
+| `seat {seatKey}` | this page's private key |
+| `room {you, leader, players, owners, phase}` | after any lobby or connection change |
+| `begin {seed, mission, difficulty, owners, turn, state, turns}` | everyone builds the same battle; the last three only when rejoining |
+| `turn {n, cmds: [{player, order}]}` | every 100 ms, also when empty: this is the clock |
+| `error {code}` | `gone`, `full`, `started`, `moved`, `reload` |
+
+Rooms are created with `POST /rooms` → `{token, seatKey}`.
+
+### Turns
+- 1 turn = 6 ticks of `update(1/60)`. A client runs turn `n` only once it has it.
+- The server never waits for a slow player. A client that falls behind runs extra ticks per frame until it catches up.
+- Order delay ≈ ping + up to 100 ms + one buffered turn: about 150–250 ms at 60 ms ping. The order marker and sound play at once.
+- Hidden tab: `requestAnimationFrame` stops, so turns are run as messages arrive.
+
+### Rejoin and repair
+1. The leader's browser sends its state every 10 s. The server keeps the latest, plus every turn since.
+2. A returning player gets both and runs forward to now. This works even if everyone dropped out: the battle waits.
+3. The same path repairs a hash mismatch: a browser that differs from the leader's loads the leader's state. Each one is logged with mission, seed and turn.
+
+### Trust
+- The server stamps `player` on each order; a client cannot set it.
+- Every client ignores an order for a mech its sender does not own, an unknown kind, or non-finite numbers, and clamps positions to the map.
+- HUD text is written with `innerHTML`, so a snapshot holding `<`, `>`, `&` or a backslash is refused. Objective texts come from the local mission, never the snapshot.
+- Cheating is not prevented beyond that: it is a private game among friends against the AI.
+
+## Ultimates
+One per mech, in solo and co-op alike, so the playtest bots can check them. 100 s recharge; first ready 30 s into a battle. Needs a working reactor. Enemies have none.
+
+| Mech | Power | Effect | Built on |
+|---|---|---|---|
+| Hare | **Overwatch** | Sends a drone to a chosen spot for 12 s. It sees over rock, and enemies it sees count as lased. | recon drone, laser designator |
+| Bulwark | **Bastion** | Plants for 8 s: cannot walk; it and squadmates within 100 px take half damage. | `damage()` |
+| Lancer | **Overcharge** | One beam toward a chosen point: 8× damage, 1.5× range, goes through every unit in line. Rock stops it. Rifle overheats. | `flyThrough`, heat |
+| Mortar | **Barrage** | 12 shells over 4 s on a 90 px circle up to 500 px away, after a 1.5 s warning ring. | lobbed shells |
+
+- They combine across players: the Hare's drone marks targets for the Mortar's laser rockets; Bastion covers a push; Barrage and Overcharge can hit friends, and all players see the ring and the aim line.
+- Use: `F` or the Power button, then tap the target (Bastion fires at once, when the Bulwark alone is picked). With several mechs picked, `F` again goes to the next ready one. `Esc` cancels.
+- Data: one `ULTIMATES` table in `config.js`; numbers above are starting values, to be tuned against `playtest/targets.js`.
+
+## Code changes
+| Where | Change |
+|---|---|
+| `js/orders.js` (new) | `applyOrder(order, player)`: the one place that changes a mech on a player's behalf. Orders carry unit ids and final values (`silent: true`), never "the selection" or "toggle". |
+| `js/input.js` | Move, attack, stop and modes build orders. Solo applies them at once; co-op sends them. |
+| `js/coop.js` (new) | Socket, lobby, turn queue, hash, snapshot. |
+| `js/portable-math.js` (new) | The five functions. Installed over `Math` only when a co-op battle begins, so solo battles do not change. |
+| `js/game.js` | Difficulty comes from the battle, not `option('difficulty')`. Ultimates. |
+| `js/main.js` | Co-op branch in `gameLoop`: fixed ticks from the turn queue. |
+| `js/run.js`, `js/campaign.js`, `js/hud.js` | Menu card, co-op debrief that banks nothing, player colours and ultimate button on cells. |
+| `server/` (new) | Go module: `main.go`, `room.go`, `room_test.go`. Also serves `index.html`, `style.css`, `js/`, so page and socket share one origin and one build. |
+
+The Co-op card appears only on pages served by this server. The claude.ai and Cloudflare copies stay solo.
+
+## Hosting: Cloudflare Containers (`server/cloudflare/`; not deployed yet)
+| Direction | Allowed |
+|---|---|
+| In | `gate.mjs` only: game files, `POST /rooms` with the creator password, same-site `/ws`. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
+| Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
+| Inside | `FROM scratch`: the binary and the game, no shell, user 65532, SSH off. The password stays in the Worker. |
+| In the page | Content-Security-Policy from the Go server: own scripts only; Google Fonts is the one outside host. |
+
+- One instance (rooms live in memory). A deploy that changes the image ends running battles. It sleeps 10 min after the last visit; the next visit starts it. Cloudflare's docs disagree on whether an open socket counts as a visit, so every co-op page asks for a file each 4 min; a forgotten open tab therefore keeps the server running.
+- The Worker's object sleeps and wakes during a battle. It keeps its own note of the image it started, and restarts the container only when a deploy changed it.
+- No password of 16+ characters set → no rooms at all.
+- Checked in Cloudflare's local runtime with Podman: page, rooms and a two-browser battle work through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail, and work once `enableInternet` is true. Not checked on Cloudflare itself.
+- `npm run coop` has no gate and no password: for your own network only.
+- `wrangler.jsonc` in the project root is the old static hosting; it cannot run co-op.
+
+First deploy (needs Podman or Docker running, the Workers Paid plan, and a domain on Cloudflare), from `server/cloudflare/`:
+0. Podman only: `export WRANGLER_DOCKER_BIN="$PWD/podman.sh" DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`
+1. Put the domain in `routes` in `wrangler.jsonc`.
+2. `npx wrangler login`
+3. `npx wrangler deploy`, and `npx wrangler secret put CREATOR_PASSWORD` if it asks for the secret first.
+4. Turn on two-factor sign-in for the Cloudflare account: whoever has it has the server.
+
+## Build order
+| Step | Done when |
+|---|---|
+| 1. Orders seam, fixed ticks, portable math | Two headless games with different screens stay identical over all missions; existing suite green |
+| 2. Ultimates | A red-first test per power; win-rate bands still met; a mutant for recharge (ownership only exists in co-op: orders.test.js) |
+| 3. Go server | `go test -race`: join, lock, seat return, limits, turn order |
+| 4. Lobby and co-op play | 2 and 4 headless games through the real server finish a mission in sync, including one dropped and rejoined |
+| 5. Real devices, then hosting | iPhone Safari + desktop Chrome finish a mission with no hash mismatch |
+
+## Left out of the first version
+Player names, chat, public matchmaking, co-op campaign progress and credits, Contract Run co-op, spectators, versus mode. Versus needs more than this: in lockstep every browser holds the whole battle, so a modified client could see through fog.

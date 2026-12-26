@@ -49,6 +49,7 @@ function drawGroundLayer() {
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true; // blurs the one-pixel-per-tile fog into soft edges
   ctx.drawImage(fogCanvas, 0, 0, MAP_W, MAP_H, 0, 0, WORLD_W, WORLD_H);
+  drawPowerMarks();
   if (option('showRange')) drawRangeRings(); // over the fog: long guns outrange their own sight
   ctx.restore();
 }

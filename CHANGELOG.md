@@ -1,6 +1,18 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-25 Feat: co-op had no internet host→Cloudflare container with no way out behind a Worker door (`server/cloudflare/`), creator password, CSP from the Go server. Rsn: user wants nothing in or out but the game. Gate: test/gate.test.js; container run locally with Podman: battle plays, nothing gets out
+
+2026-12-25 Feat: no multiplayer→co-op for 2–4 over a link: lockstep in the browsers (`coop.js`), Go server orders turns and keeps a snapshot (`server/`), portable trig, mechs shared out, pause/rejoin/repair; a page that missed the leader's win is sent back to the lobby. Rsn: user asked for co-op. Gate: test/coop.test.js, server/room_test.go, browser/coop.js COOP_OK
+
+2026-12-25 Feat: mechs had no strong move of their own→one ultimate each (`ULTIMATES`, powers.js), `F` / Power button, PWR on cells; bots use them; recharge 100s, as 75s won 87% on hard (band 30–85). Rsn: user asked to spice up controlling a mech. Gate: test/powers.test.js, playtest:power + mutant
+
+2026-12-25 Ref: input changed units directly→`applyOrder` (orders.js), the one door for player actions; `fogTimer` reset per battle, or two players' last battles would split co-op. Rsn: co-op sends orders. Gate: test/orders.test.js (red first)
+
+2026-12-25 Tool: every headless game took 1.8 s to start→`clamp` binds min/max once, same results, about 1 s. Rsn: user said commands are slow. Gate: none, speed only
+
+2026-12-25 Doc: no plan for co-op or per-mech powers→`docs/MULTIPLAYER.md`: lockstep in the browsers, Go server for rooms and command order, one ultimate per mech. Rsn: user asked for a multiplayer design. Gate: none, nothing built yet
+
 2026-12-25 Tool: no way to try the game on a phone while editing→`npm run phone` / `phone:down` (`tools/serve.js`): background server for Wi-Fi and Tailscale, only game files readable, open pages reload on a code change and keep the battle. Rsn: user request. Gate: test/serve.test.js (red first), test/browser/reload.js RELOAD_OK
 
 2026-12-25 Fix: every contract of a template dropped southwest on one road net→seed mirrors the generated layout on x and/or y. Rsn: user asked whether roguelike maps all look the same. Gate: test/contracts.test.js same-template contracts (red: starts 1, roads 1, caches 1, quadrants WS)
@@ -66,15 +78,3 @@
 2026-12-23 Feat: fitted guns were invisible→arms draw the fitted kind (`drawFittedGuns`); DATA tab and fire sounds use the item. Rsn: mixed loadouts must read at a glance. Gate: test/loadout.test.js HUD names + mixed gun kinds (red first)
 
 2026-12-23 Feat: no way to swap a module between missions→lab Refit per mech (mounts, stores, shop, repairs, power) and a debrief salvage list. Rsn: loadout is the between-mission loop. Gate: test/loadout.test.js refit + debrief (red first), STYLE_PIXELS_OK 111
-
-2026-12-23 Feat: enemy wrecks paid only credits→on a win, modules with hp left go to `campaign.stores`; shop sells basics; surplus sells at half; old saves load as stock (`SAVE_VERSION` 11); kill credits renamed `bounty`. Rsn: salvage is the main source of modules. Gate: test/loadout.test.js salvage/shop/fit/migration (red first)
-
-2026-12-23 Fix: review of the new presentation code: saved tuning like `1` stopped the game loading; enemy routes (opt-in) ran into the fog; barrages evicted wreck fires first; `mediump` shaders coarse on wide phones; lab icon sliders stole focus; grade sliders stayed on the last mission; line and counter-icon sizes not in the menu→all fixed. Rsn: independent diff review. Gate: 8 tests in tuning/debug/telegraph/icons/fx/grade (red first)
-
-2026-12-23 Feat: battle wear vanished between missions→part/armor damage snapshots on a win, free field repair to 50%, credits buy the rest; stock modules never carry damage. Rsn: loadout needs persistent condition. Gate: test/loadout.test.js wear/repair (red first)
-
-2026-12-23 Feat: mixed guns shared one chassis cooldown and range→identical items fire as a group with their own reload and reach; the mech closes to the highest-DPS group. Rsn: each mount is independent. Gate: test/loadout.test.js mixed range/reload/close (red first)
-
-2026-12-23 Ref: mech modules were chassis tables→`ITEMS` + `BODIES.mounts`; live defs on `u.body.defs` via `moduleOf`. Stock fits keep every playtest hash. Rsn: loadout needs swappable modules without moving seeded battles. Gate: test/loadout.test.js, playtest hashes vs `/tmp/ironfall-loadout/hashes-before.json` (105/105 identical)
-
-2026-12-23 Feat: no way to tune looks in play→debug menu (backquote, `?debug`, Options) built from the tuning registry plus this mission's grade; group and full reset, JSON copy, frame meter. Rsn: user asked for every new parameter exposed. Gate: test/debug.test.js 7 (red first), DEBUG_PIXELS_OK 12 at 1280 and 390 wide (fails on a widened row)

@@ -189,6 +189,10 @@ const SOUNDS = {
   // Interface sounds, not tied to a place.
   moveOrder() { tone('sine', 1200, 1200, { volume: 0.4, duration: 0.07 }); },
   attackOrder() { tone('sine', 800, 800, { volume: 0.45, duration: 0.09 }); },
+  power(at) {
+    tone('sawtooth', 160, 640, { at, volume: 0.3, duration: 0.35 });
+    tone('sine', 640, 960, { at, volume: 0.3, duration: 0.25, delay: 0.2 });
+  },
   victory() { [262, 330, 392, 523].forEach((f, i) => tone('triangle', f, f, { volume: 0.35, duration: i === 3 ? 0.9 : 0.25, delay: i * 0.14 })); },
   defeat() { [440, 349, 294, 220].forEach((f, i) => tone('triangle', f, f, { volume: 0.35, duration: i === 3 ? 1.1 : 0.35, delay: i * 0.24 })); },
 };

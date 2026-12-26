@@ -18,7 +18,7 @@ test('the command panel holds the map and a button per order; objectives sit apa
   const panel = html.slice(html.indexOf('id="mfd"'), html.indexOf('id="tasks"'));
   for (const id of ['status', 'minimap', 'data', 'cmds']) assert.match(panel, new RegExp(`id="${id}"`), id + ' not in the panel');
   assert.deepEqual([...panel.matchAll(/data-cmd="(\w+)"/g)].map(m => m[1]),
-    ['all', 'stop', 'override', 'silent', 'cm', 'centre', 'zoomIn', 'zoomOut', 'pause']);
+    ['all', 'stop', 'override', 'silent', 'cm', 'power', 'centre', 'zoomIn', 'zoomOut', 'pause']);
   assert.match(html, /id="tasks"[\s\S]*id="objective"/);
   assert.doesNotMatch(html, /id="top-bar"/);
 });

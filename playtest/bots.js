@@ -101,6 +101,22 @@ const tactician = () => ({
     const enemies = v.seen.filter(e => e.team === ENEMY);
     const shooters = enemies.filter(e => e.weapon && e.kind !== 'structure' && dist(e, center) < 480);
 
+    // Powers, one a decision: shells and the beam into the fight, cover once the shooting is close,
+    // the drone at whatever blip or enemy is nearest.
+    const armed = enemies.filter(e => e.weapon), ready = type => v.mine.find(m => m.type === type && m.power);
+    const clearOf = (e, r) => v.mine.every(m => dist(m, e) > r);
+    const use = (m, at) => { d.power(m.id, v, at.x, at.y); this.intent = null; };
+    const [hare, bulwark, lancer, mortar] = ['hare', 'bulwark', 'lancer', 'mortar'].map(ready);
+    const near = m => nearest(armed.filter(e => dist(e, m) < 460), m);
+    if (mortar && armed.some(e => dist(e, mortar) < 480 && clearOf(e, 160))) return use(mortar, nearest(armed.filter(e => dist(e, mortar) < 480 && clearOf(e, 160)), mortar));
+    if (lancer && near(lancer)) { // not through a friend
+      const e = near(lancer), len = dist(e, lancer) || 1, off = m => Math.abs((m.x - lancer.x) * (e.y - lancer.y) - (m.y - lancer.y) * (e.x - lancer.x)) / len;
+      if (v.mine.every(m => m === lancer || off(m) > 30)) return use(lancer, e);
+    }
+    if (bulwark && armed.filter(e => dist(e, bulwark) < 260).length >= 2) return use(bulwark, bulwark);
+    const blip = hare && nearest([...v.contacts, ...armed].filter(e => dist(e, hare) < 600), hare);
+    if (blip) return use(hare, blip);
+
     // Fire through the heat limit while fighting; back to holding once any mech shows a hot module.
     const fighting = shooters.length > 0 || enemies.some(e => e.weapon && e.kind === 'structure' && dist(e, center) < 520);
     const surge = fighting && !v.mine.some(m => m.hot);
@@ -199,6 +215,7 @@ const monkey = () => ({
       [2, () => d.stop()],
       [1, () => d.silent()],
       [1, () => d.countermeasures()],
+      [1, () => { d.key('f'); if (r() < 0.8) d.leftClick(point()); }],
       [1, () => d.key(' ')],
       [2, () => d.key('wasd'[Math.floor(r() * 4)])],
       [2, () => d.lookAt(r() * 2048, r() * 1536)],

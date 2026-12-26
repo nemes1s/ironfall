@@ -14,6 +14,8 @@ let savedOptions = {};
 try { savedOptions = JSON.parse(localStorage.getItem(OPTIONS_KEY)) || {}; } catch {}
 
 const option = key => savedOptions[key] ?? OPTIONS[key].default;
+let battleDifficulty = null; // set in co-op, where everyone must play the same one
+const difficulty = () => DIFFICULTY[battleDifficulty ?? option('difficulty')];
 const graphics = () => GRAPHICS[option('graphics')] ?? GRAPHICS.high;
 function setOption(key, value) {
   savedOptions[key] = value;

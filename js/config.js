@@ -54,6 +54,16 @@ const UNIT_TYPES = {
 // The player's lance, in card order (keys 1–4).
 const ROSTER = ['hare', 'bulwark', 'lancer', 'mortar'];
 
+// One ultimate per lance mech (powers.js). Seconds into the battle until the first use, and between uses.
+const ULTIMATE = { first: 30, recharge: 100 };
+//   aim: the player picks a spot; range: px it can be from the mech; needsGun: only with a working gun
+const ULTIMATES = {
+  hare:    { name: 'Overwatch',  effect: 'A drone sees over rock at a spot and marks targets for laser rockets', aim: true, range: 600 },
+  bulwark: { name: 'Bastion',    effect: 'Stands fast: it and mechs near it take half damage', aim: false, time: 8, radius: 100, takes: 0.5 },
+  lancer:  { name: 'Overcharge', effect: 'One beam through everything in line, then a hot rifle', aim: true, needsGun: true, damage: 8, reach: 1.5, pen: 140, height: 8, heat: 1.15 },
+  mortar:  { name: 'Barrage',    effect: 'Shells rain on a spot, friend or foe', aim: true, needsGun: true, range: 500, radius: 90, shells: 12, time: 4, flight: 1.5, splash: 55 },
+};
+
 const PLAYER = 0;
 const ENEMY = 1;
 const NEUTRAL = 2;
