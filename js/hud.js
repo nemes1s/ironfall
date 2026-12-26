@@ -77,9 +77,9 @@ function updateData() {
 const notePanel = document.getElementById('note');
 function updateNote() {
   const u = phase === 'play' && liveUnit(aiming);
-  const text = u ? `${ULTIMATES[u.type].name}: pick a spot` : coopNote();
+  const text = [u && `${ULTIMATES[u.type].name}: pick a spot`, coopNote()].filter(Boolean).join(' · ');
   if (notePanel.textContent !== text) notePanel.textContent = text;
-  notePanel.hidden = !text;
+  notePanel.hidden = !text || !overlay.hidden; // it would cover a screen's words
 }
 
 let objectivesHtml = '';

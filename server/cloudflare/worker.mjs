@@ -17,11 +17,13 @@ export class CoopServer extends DurableObject {
     // note of what was started decides, as inspect() can spell the same image differently.
     if (container.running && await storage.get('image') !== image) await container.destroy();
     if (!container.running) {
-      await storage.put('image', image);
-      container.start({ image, instance: 'lite', enableInternet: false });
+      const key = await storage.get('key') ?? crypto.randomUUID() + crypto.randomUUID(); // signs seats, so battles outlive a restart
+      await storage.put({ image, key });
+      container.start({ image, instance: 'lite', enableInternet: false, env: { COOP_KEY: key } });
     }
     await container.setInactivityTimeout(IDLE_MS);
     for (let tries = 0; ; tries++) {
+      if (!container.running) throw new Error('the server stopped'); // the next request starts another
       try {
         const answer = await container.getTcpPort(PORT).fetch('http://ironfall.internal/style.css', { signal: AbortSignal.timeout(1000) });
         await answer.body?.cancel();

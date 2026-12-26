@@ -56,7 +56,7 @@ function drawGroundLayer() {
 
 // Dashed circle at each selected mech's weapon range. Expects the ground transform.
 function drawRangeRings() {
-  if (compactView() && selected.size > 1) return; // four rings fill a phone's screen
+  if (compactView() && selected.size > 2) return; // more rings fill a phone's screen; two are a co-op player's own
   ctx.save();
   ctx.setLineDash([3, 9]); // dotted and quiet, so it isn't read as a targeting line
   ctx.lineWidth = 1.6;

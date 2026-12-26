@@ -1,6 +1,12 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-23 Feat: reactors, sensors, sinks and actuators were chassis constants→core items (`reactorHeavy`, `sensorSuite`, `sensorLight`, `sinkDeep`, `actuatorFast`); Dry Crossing brutes carry the salvage-only ones; hawk/nest wrecks yield strike/loiter bays. Rsn: cores must be swappable, and every catalog item must be obtainable. Gate: test/loadout.test.js heavy reactor / sensor suite / actuators / catalog (red first)
+
+2026-12-23 Feat: fitted guns were invisible→arms draw the fitted kind (`drawFittedGuns`); DATA tab and fire sounds use the item. Rsn: mixed loadouts must read at a glance. Gate: test/loadout.test.js HUD names + mixed gun kinds (red first)
+
+2026-12-23 Feat: no way to swap a module between missions→lab Refit per mech (mounts, stores, shop, repairs, power) and a debrief salvage list. Rsn: loadout is the between-mission loop. Gate: test/loadout.test.js refit + debrief (red first), STYLE_PIXELS_OK 111
+
 2026-12-23 Feat: enemy wrecks paid only credits→on a win, modules with hp left go to `campaign.stores`; shop sells basics; surplus sells at half; old saves load as stock (`SAVE_VERSION` 11); kill credits renamed `bounty`. Rsn: salvage is the main source of modules. Gate: test/loadout.test.js salvage/shop/fit/migration (red first)
 
 2026-12-23 Fix: review of the new presentation code: saved tuning like `1` stopped the game loading; enemy routes (opt-in) ran into the fog; barrages evicted wreck fires first; `mediump` shaders coarse on wide phones; lab icon sliders stole focus; grade sliders stayed on the last mission; line and counter-icon sizes not in the menu→all fixed. Rsn: independent diff review. Gate: 8 tests in tuning/debug/telegraph/icons/fx/grade (red first)

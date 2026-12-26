@@ -5,3 +5,5 @@ playtest/out/
 .wrangler/
 # local copy of the co-op creator password
 .dev.vars*
+# signs co-op seat keys (npm run coop)
+server/.coop-key

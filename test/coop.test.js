@@ -7,7 +7,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), net = requ
 const { loadGame, root } = require('./harness');
 
 const skip = spawnSync('go', ['version']).status !== 0 && 'Go is not installed';
-let base, server, dir;
+let base, server, dir, startServer;
 const pages = [];
 
 before(async () => {
@@ -16,11 +16,14 @@ before(async () => {
   const bin = path.join(dir, 'server'), built = spawnSync('go', ['build', '-o', bin, '.'], { cwd: path.join(root, 'server') });
   assert.equal(built.status, 0, String(built.stderr));
   const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
-  server = spawn(bin, ['-root', root, '-addr', `127.0.0.1:${port}`]);
-  server.log = '';
-  server.stderr.on('data', d => { server.log += d; });
   base = `http://127.0.0.1:${port}`;
-  for (let i = 0; !await fetch(base).then(r => r.ok, () => false); i++) { assert.ok(i < 100, 'server did not start: ' + server.log); await sleep(50); }
+  startServer = async () => {
+    server = spawn(bin, ['-root', root, '-addr', `127.0.0.1:${port}`], { env: { ...process.env, COOP_KEY: 'k'.repeat(32) } });
+    server.log = '';
+    server.stderr.on('data', d => { server.log += d; });
+    for (let i = 0; !await fetch(base).then(r => r.ok, () => false); i++) { assert.ok(i < 100, 'server did not start: ' + server.log); await sleep(50); }
+  };
+  await startServer();
 });
 after(() => { for (const p of pages) p.close(); server?.kill(); if (dir) fs.rmSync(dir, { recursive: true }); });
 
@@ -135,6 +138,94 @@ test('a player who drops out comes back to the same battle, even after a reload'
   const from = back.run('coop.turn');
   await until('more turns', () => [a, back].every(p => p.run('coop.turn') > from + 105), 30000);
   compare([a, back], 2);
+});
+
+// The page's way to the server: `down` makes every new socket fail, as with no network.
+const network = (p, down) => p.run(down ? `realSocket ??= WebSocket; WebSocket = class { constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 3; this.onclose?.(); }, 5); } close() {} send() {} }; 1` : `WebSocket = realSocket; 1`);
+
+test('a connection that dies without a word is noticed, shown, retried, and the battle goes on', { skip }, async () => {
+  const [a, b] = await battle(2);
+  b.run('realSocket = null; 1');
+  network(b, true);
+  b.run('coop.socket.onmessage = null; 1'); // nothing arrives any more, and no close event either
+  await until('the lost screen', () => /Connection lost/.test(b.run('dialog.innerHTML')) && !b.run('overlay.hidden'), 12000);
+  assert.match(b.run('dialog.innerHTML'), /coop-retry[^]*coop-leave/);
+  await until('the other is told', () => /Player 2 lost connection/.test(a.run('coop.notice?.text ?? ""')));
+  assert.ok(b.run('coop.tries') >= 2);
+  a.run('coop.notice = null; 1'); // the news is over, the player still missing
+  assert.match(a.run('coopNote()'), /Player 2 lost connection\. Their mechs pass on in (5|10|15) s/);
+  a.run('owners = owners.map(() => 0); 1');
+  assert.match(a.run('coopNote()'), /Player 2 is away/);
+  a.run('owners = [0, 1, 0, 1]; 1');
+  network(b, false);
+  b.press('coop-retry');
+  await until('back in', () => b.run('!!coop.socket && coop.tries === 0 && coop.turns.length < 4 && overlay.hidden && phase === "play"'), 5000);
+  const from = b.run('coop.turn');
+  await until('later hashes', () => [a, b].every(p => p.run('coop.turn') > from + 55), 30000);
+  compare([a, b], 1);
+});
+
+test('retries slow down, and coming back online retries at once', { skip }, async () => {
+  const [a, b] = await lobby(2);
+  b.run('realSocket = null; 1');
+  network(b, true);
+  assert.ok(b.run('RETRY_MS.every((ms, i) => !i || ms > RETRY_MS[i - 1]) && RETRY_MS.at(-1) <= 10000'));
+  b.run('coop.socket.close(); 1');
+  await until('a few tries', () => b.run('coop.tries') >= 3);
+  network(b, false);
+  for (const f of b.g.listeners.online) f();
+  await until('back in the lobby', () => /Lobby/.test(b.run('dialog.innerHTML')) && b.run('coop.tries') === 0, 1500);
+  await until('seen', () => a.run('coop.room.players.every(p => p.here)'));
+});
+
+test('leaving a battle asks first, unpauses it, and hands the mechs over at once', { skip }, async () => {
+  const [a, b] = await battle(2);
+  b.run('togglePause()');
+  await until('paused', () => [a, b].every(p => p.run('phase') === 'paused'));
+  b.press('coop-quit');
+  assert.match(b.run('dialog.innerHTML'), /Leave the battle\?[^]*can.t come back/);
+  b.press('coop-stay');
+  assert.match(b.run('dialog.innerHTML'), /Paused/);
+  b.press('coop-quit'); b.press('coop-leave');
+  assert.equal(b.run('coop'), null);
+  await until('mechs handed over and running', () => a.run('phase === "play" && myUnits().length === 4'), 3000);
+  assert.match(a.run('coopNote()'), /Player 2 left the battle\. You now command Bulwark, Mortar/);
+  assert.equal(a.run('coop.room.players.length'), 1);
+});
+
+test('a tab closed by mistake gets its seat back from the link', { skip }, async () => {
+  const [a, b] = await battle(2);
+  b.close();
+  const back = await tab(a.location.hash, { storage: b.g.storage }); // same browser, new tab: no session
+  await until('back in', () => back.run('!!coop?.begun'));
+  assert.equal(back.run('localPlayer'), 1);
+});
+
+test('the battle outlives a crash of the server', { skip }, async () => {
+  for (const p of pages.splice(0)) p.close();
+  const [a, b] = await battle(2);
+  order(b, `{ kind: 'move', ids: myUnits().map(u => u.id), x: 800, y: 1000 }`);
+  await until('under way', () => a.run('coop.turn') >= 60 && b.run('coop.turn') >= 60);
+  const was = a.run('missionTime'), seed = a.run('coop.begun.seed');
+  server.kill('SIGKILL');
+  await until('noticed', () => [a, b].every(p => p.run('coop.tries') > 0));
+  await startServer();
+  await until('running again', () => [a, b].every(p => p.run('coop.tries === 0 && overlay.hidden && phase === "play" && !!coop.room && coop.room.phase === "battle"') && p.run('missionTime') > was + 1));
+  assert.deepEqual([a, b].map(p => p.run('coop.begun.seed')), [seed, seed]);
+  assert.deepEqual([a, b].map(p => p.run('myUnits().length')), [2, 2]);
+  assert.ok(a.run(`playerUnits().filter(u => u.order === 'move' || Math.hypot(u.x - 800, u.y - 1000) < 200).length`) >= 2, 'the order given before the crash still stands');
+  const from = a.run('coop.turn');
+  await until('later hashes', () => [a, b].every(p => p.run('coop.turn') > from + 105), 30000);
+  compare([a, b], 2);
+  assert.doesNotMatch(server.log, /out of sync/);
+  assert.doesNotMatch(a.run('coop.notice?.text ?? ""'), /left the battle/);
+});
+
+test('a hiccup does not leave the battle running late for good', { skip }, async () => {
+  const [, b] = await battle(2);
+  // Two turns in hand are 200 ms of needless delay: 4 ticks' time runs 5.
+  assert.equal(b.run(`coop.tick = 1; coop.time = 0; coop.turns = [{ n: 900 }, { n: 901 }]; coopFrame(4.01 / 60); coop.tick`), 0);
+  assert.equal(b.run(`coop.tick = 1; coop.time = 0; coop.turns = [{ n: 900 }]; coopFrame(4.01 / 60); coop.tick`), 5);
 });
 
 test('a battle that came to differ is put right', { skip }, async () => {

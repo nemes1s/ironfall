@@ -10,9 +10,13 @@ const { openBrowser, sleep } = require('./run');
   const root = path.join(__dirname, '../..'), shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-coop-')), bin = path.join(dir, 'server');
   if (spawnSync('go', ['build', '-o', bin, '.'], { cwd: path.join(root, 'server'), stdio: 'inherit' }).status) process.exit(1);
   const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
-  const server = spawn(bin, ['-root', root, '-addr', `127.0.0.1:${port}`]);
-  let log = '', failed = null;
-  server.stderr.on('data', d => { log += d; });
+  let log = '', failed = null, server;
+  const serve = () => {
+    server = spawn(bin, ['-root', root, '-addr', `127.0.0.1:${port}`], { env: { ...process.env, COOP_KEY: 'k'.repeat(32) } });
+    server.stderr.on('data', d => { log += d; });
+  };
+  const crash = async () => { server.kill('SIGKILL'); await sleep(2500); serve(); };
+  serve();
   const [a, b] = await Promise.all([openBrowser({ width: 1280, height: 800 }), openBrowser({ width: 390, height: 664 })]);
   const until = async (what, page, code, tries = 200) => {
     for (let i = 0; !await page.evaluate(code).catch(() => false); i++) {
@@ -60,6 +64,31 @@ const { openBrowser, sleep } = require('./run');
     await until('the same hashes', a, `coop.turn > ${await b.evaluate('coop.turn')}`);
     const [ha, hb] = [await a.evaluate('JSON.stringify(seen)'), await b.evaluate('JSON.stringify(seen)')].map(JSON.parse), both = Object.keys(hb).filter(t => t in ha);
     if (!both.length || both.some(t => ha[t] !== hb[t]) || /out of sync/.test(log)) throw new Error(`battles differ: ${JSON.stringify([ha, hb])} ${log}`);
+    // The server dies and comes back: the browsers bring the battle back.
+    const was = await a.evaluate('coop.turn');
+    await crash();
+    for (const p of [a, b]) await until('the battle after a crash', p, `coop.tries === 0 && coop.room.phase === 'battle' && overlay.hidden && phase === 'play' && coop.turn > ${was} + 20`);
+    // The phone's line dies without a word: it says so, tries again, and gets back in.
+    await b.evaluate(`window.Real = WebSocket; WebSocket = class { constructor() { this.readyState = 0; setTimeout(() => this.onclose?.(), 50); } close() {} }; coop.socket.onmessage = null; 1`);
+    await until('the lost screen', b, `!overlay.hidden && /Connection lost/.test(document.querySelector('#dialog').textContent)`);
+    await until('the other is told', a, `/Player 2 lost connection/.test(document.querySelector('#note').textContent)`);
+    if (!await b.evaluate(fits)) throw new Error('the lost screen does not fit on a phone');
+    if (await b.evaluate(`document.querySelector('#note').offsetWidth > 0`)) throw new Error('the strip covers the lost screen');
+    await shot(b, 'lost-phone'); await shot(a, 'lost-other');
+    await b.evaluate(`WebSocket = Real; 1`);
+    await press(b, 'coop-retry');
+    await until('back after a lost line', b, `overlay.hidden && phase === 'play' && coop.tries === 0 && coop.turns.length < 4`);
+    // It leaves for good: asked first, then the other has all four mechs.
+    await b.evaluate(`togglePause(); 1`);
+    await until('paused', b, `phase === 'paused' && !!document.querySelector('[data-action="coop-quit"]')`);
+    await press(b, 'coop-quit');
+    if (!await b.evaluate(fits)) throw new Error('the leave question does not fit on a phone');
+    await shot(b, 'leave-phone');
+    await press(b, 'coop-leave');
+    await until('all mechs', a, `phase === 'play' && myUnits().length === playerUnits().length`);
+    await sleep(100);
+    if (!await a.evaluate(`/Player 2 left the battle. You now command/.test(document.querySelector('#note').textContent)`)) throw new Error('nobody said the player left');
+    await shot(a, 'left-other');
     if (a.errors.length || b.errors.length) throw new Error([...a.errors, ...b.errors].join('; '));
   } catch (e) { failed = e; }
   if (failed) { await shot(a, 'failed-a').catch(() => {}); await shot(b, 'failed-b').catch(() => {}); }

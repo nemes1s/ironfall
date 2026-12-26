@@ -47,12 +47,13 @@ First version uses the three campaign missions with stock mechs. It never reads 
 - You select and order only your mechs. All four cells stay on screen; tapping a teammate's cell moves the view there.
 - Sight is shared, as it is now for the lance. Friendly fire stays on.
 - Anyone can pause or resume; the screen says who did.
-- Player leaves: their mechs hold position and return fire. After 15 s they pass to the player with the fewest; they go back on return.
+- Lost connection: the mechs hold position and return fire. After 15 s they pass to the player with the fewest; they go back on return. The others see who is missing, with the time left, until they are back.
+- Leaving (pause screen, asked first): the seat is given up and the mechs pass on the next turn. The leaver's own pause is lifted.
 
 ## Link and access
 - Link: `https://<host>/#coop=<token>`. Token: 128 random bits from `crypto/rand` (22 characters).
 - It sits after `#`, so it never reaches access logs or Referer headers. The page sends it as its first WebSocket message.
-- Each player also gets a private seat key (`sessionStorage`), so a reload returns to the same seat and nobody else can take it.
+- Each player also gets a private seat key (`sessionStorage`, with a copy in `localStorage` for a tab closed by mistake), so a reload returns to the same seat and nobody else can take it.
 - The room locks at Start: the link alone no longer gets anyone in. Closed 10 minutes after the last player leaves: sending the link from a phone suspends the page.
 - Limits: 10 new rooms per minute per address, 10 failed joins per minute per address, 200 rooms, 20 commands/s per player, 4 KB per message (256 KB for a snapshot), same-origin sockets only.
 - A PIN would only help if the link itself leaks before Start. Add one if that turns out to matter.
@@ -81,14 +82,24 @@ Rooms are created with `POST /rooms` → `{token, seatKey}`.
 - 1 turn = 6 ticks of `update(1/60)`. A client runs turn `n` only once it has it.
 - The server never waits for a slow player. A client that falls behind runs extra ticks per frame until it catches up.
 - Order delay ≈ ping + up to 100 ms + one buffered turn: about 150–250 ms at 60 ms ping. The order marker and sound play at once.
+- With 2–3 turns in hand it runs at 1.25× until it has one again; otherwise a hiccup's delay would stay.
 - Hidden tab: `requestAnimationFrame` stops, so turns are run as messages arrive.
 
 ### Rejoin and repair
+0. A line is dead after 5 s of silence in battle, 25 s in the lobby (the server sends `beat` every 10 s). Tries after 0.5, 1, 2, 4, then every 8 s, and at once when the browser says it is online. After 2 s a screen says so, with Try now and Leave.
 1. The leader's browser sends its state every 10 s. The server keeps the latest, plus every turn since.
 2. A returning player gets both and runs forward to now. This works even if everyone dropped out: the battle waits.
 3. The same path repairs a hash mismatch: a browser that differs from the leader's loads the leader's state. Each one is logged with mission, seed and turn.
 
+### The server restarts
+1. A seat key is signed (HMAC over room, seat and time; good for 12 h), so a server that forgot the room still knows whose seat it is. The link alone brings nothing back.
+2. Each returning browser is sent `recover` and answers `restore` with its copy, run up to its last turn. When all who were there have answered, or after 5 s, the furthest copy goes to everyone and turns go on from it.
+3. Later arrivals get their seat back as after any lost connection. An ended battle, or a lobby someone new has joined, takes no copies.
+4. The signing key: `server/.coop-key` for `npm run coop`; on Cloudflare the Worker makes it and keeps it in the Durable Object, and passes it as `COOP_KEY`. Lose it and running battles end at the next restart.
+5. Changed game files: pages reload, the battle is gone, everyone lands in the same lobby. Update when nobody plays.
+
 ### Trust
+- After a restart the server takes any seated player's copy of the battle, as it takes the leader's snapshots before one.
 - The server stamps `player` on each order; a client cannot set it.
 - Every client ignores an order for a mech its sender does not own, an unknown kind, or non-finite numbers, and clamps positions to the map.
 - HUD text is written with `innerHTML`, so a snapshot holding `<`, `>`, `&` or a backslash is refused. Objective texts come from the local mission, never the snapshot.
@@ -130,7 +141,7 @@ The Co-op card appears only on pages served by this server. The claude.ai and Cl
 | Inside | `FROM scratch`: the binary and the game, no shell, user 65532, SSH off. The password stays in the Worker. |
 | In the page | Content-Security-Policy from the Go server: own scripts only; Google Fonts is the one outside host. |
 
-- One instance (rooms live in memory). A deploy that changes the image ends running battles. It sleeps 10 min after the last visit; the next visit starts it. Cloudflare's docs disagree on whether an open socket counts as a visit, so every co-op page asks for a file each 4 min; a forgotten open tab therefore keeps the server running.
+- One instance (rooms live in memory). A crash or restart keeps battles (see The server restarts); a deploy that changes the game ends them. It sleeps 10 min after the last visit; the next visit starts it. Cloudflare's docs disagree on whether an open socket counts as a visit, so every co-op page asks for a file each 4 min; a forgotten open tab therefore keeps the server running.
 - The Worker's object sleeps and wakes during a battle. It keeps its own note of the image it started, and restarts the container only when a deploy changed it.
 - No password of 16+ characters set → no rooms at all.
 - Checked in Cloudflare's local runtime with Podman: page, rooms and a two-browser battle work through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail, and work once `enableInternet` is true. Not checked on Cloudflare itself.

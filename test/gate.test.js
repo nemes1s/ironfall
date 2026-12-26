@@ -99,6 +99,7 @@ test('nothing in the container setup opens a way in or out', () => {
   assert.equal(config.preview_urls, false);
   assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD']);
   assert.match(worker, /enableInternet: false/);
+  assert.match(worker, /env: { COOP_KEY: key }/); // or a crash would end running battles
   assert.doesNotMatch(worker, /interceptOutbound|enableInternet: true/);
   assert.doesNotMatch(worker, /inspect\(\)[^']*\.image/, 'a differently spelled image name once ended running battles');
   assert.match(fs.readFileSync(path.join(root, 'server/cloudflare/Dockerfile'), 'utf8'), /FROM scratch[^]*USER 65532/);

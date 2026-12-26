@@ -28,7 +28,7 @@ func serve(t *testing.T) (*server, string) {
 			t.Fatal(err)
 		}
 	}
-	s, err := newServer(dir)
+	s, err := newServer(dir, []byte("a signing key for the tests, 32+ bytes"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestRoomCreationIsLimited(t *testing.T) {
 
 func TestMechsAreSharedOut(t *testing.T) {
 	for n, want := range map[int][]int{2: {0, 1, 0, 1}, 3: {0, 1, 0, 2}, 4: {0, 1, 2, 3}} {
-		r := newRoom("k")
+		r := &room{players: [seats]*player{{}}}
 		for i := 1; i < n; i++ {
 			r.players[i] = &player{}
 		}
@@ -265,6 +265,196 @@ func TestStartedRoomIsLockedButSeatsReturn(t *testing.T) {
 	a.until("mechs back", func(m message) bool {
 		return len(m.Cmds) > 0 && strings.Contains(string(m.Cmds[0].Order), "[0,1,0,1]")
 	})
+}
+
+func TestLeavingHandsTheMechsOverAtOnceAndGivesUpTheSeat(t *testing.T) {
+	handOver = time.Hour // only a lost connection waits
+	defer func() { handOver = 100 * time.Millisecond }()
+	s, url, token, pages := battle(t, 2)
+	pages[1].send(message{T: "leave"})
+	pages[0].until("handover", func(m message) bool {
+		return len(m.Cmds) > 0 && strings.Contains(string(m.Cmds[0].Order), "[0,0,0,0]")
+	})
+	if m := open(t, s, url, token, pages[1].key).kind("error"); m.Code != "started" {
+		t.Fatal(m)
+	}
+	// Whoever is left when the last one here leaves for good finds the mechs waiting.
+	s, url, token, pages = battle(t, 3)
+	pages[2].conn.CloseNow()
+	pages[0].until("one away", func(m message) bool { return m.T == "room" && len(m.Players) == 3 && !m.Players[2].Here })
+	pages[0].send(message{T: "leave"})
+	pages[1].send(message{T: "leave"})
+	time.Sleep(50 * time.Millisecond)
+	join(t, s, url, token, pages[2].key).until("all mechs", func(m message) bool {
+		return strings.Contains(string(encode(m)), `"kind":"owners","owners":[2,2,2,2]`)
+	})
+}
+
+func TestLeavingTheLobbyFreesThePlace(t *testing.T) {
+	s, url := serve(t)
+	token, key := create(t, url)
+	a := join(t, s, url, token, key)
+	b := join(t, s, url, token, "")
+	b.send(message{T: "leave"})
+	a.until("alone with all mechs", func(m message) bool {
+		return m.T == "room" && len(m.Players) == 1 && m.Owners[1] == 0
+	})
+	a.send(message{T: "leave"}) // nobody left: must not divide the mechs among none
+	time.Sleep(20 * time.Millisecond)
+	if m := join(t, s, url, token, "").kind("room"); len(m.Players) != 1 || m.Owners[3] != *m.You {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestAQuietConnectionStillHearsFromTheServer(t *testing.T) {
+	pingEvery = 20 * time.Millisecond
+	defer func() { pingEvery = 10 * time.Second }()
+	s, url := serve(t)
+	token, key := create(t, url)
+	join(t, s, url, token, key).kind("beat")
+}
+
+// restart is the same server after a crash: same key and game, no rooms.
+func restart(t *testing.T, s *server) (*server, string) {
+	fresh := &server{key: s.key, build: s.build, files: s.files, rooms: map[string]*room{}, counts: map[string]int{}}
+	web := httptest.NewServer(fresh.handler())
+	t.Cleanup(web.Close)
+	return fresh, web.URL
+}
+
+var both = []status{{Seat: 0, Here: true}, {Seat: 1, Here: true}}
+
+func copyAt(turn int, state string) message {
+	return message{T: "restore", Turn: turn, State: state, Seed: 7, Mission: 1, Difficulty: "hard", Owners: []int{0, 1, 0, 1}, Home: []int{0, 1, 0, 1}, Players: both}
+}
+
+func TestBattleOutlivesTheServer(t *testing.T) {
+	s, _, token, pages := battle(t, 2)
+	s, url := restart(t, s)
+	b := join(t, s, url, token, pages[1].key)
+	b.kind("recover")
+	b.send(copyAt(400, "behind"))
+	if m := open(t, s, url, token, ""); true { // a stranger with the link gets no seat meanwhile
+		ctx, done := context.WithTimeout(context.Background(), time.Second)
+		if _, _, err := m.conn.Read(ctx); err == nil {
+			t.Fatal("a stranger was answered")
+		}
+		done()
+	}
+	a := join(t, s, url, token, pages[0].key)
+	a.kind("recover")
+	a.send(copyAt(420, "ahead"))
+	for seat, p := range []*page{a, b} {
+		m := p.kind("begin")
+		if m.State != "ahead" || m.Turn != 420 || m.Seed != 7 || m.Mission != 1 {
+			t.Fatalf("seat %d got %+v", seat, m)
+		}
+		if n := p.kind("turn"); n.N != 421 {
+			t.Fatal("turns go on from", n.N)
+		}
+	}
+	if m := open(t, s, url, token, "").kind("error"); m.Code != "started" {
+		t.Fatal(m)
+	}
+}
+
+func TestRestoredBattleDoesNotWaitForever(t *testing.T) {
+	regroup = 150 * time.Millisecond
+	defer func() { regroup = 5 * time.Second }()
+	s, _, token, pages := battle(t, 2)
+	s, url := restart(t, s)
+	a := join(t, s, url, token, pages[0].key)
+	a.send(copyAt(50, "x"))
+	a.kind("begin")
+	a.until("the missing one's mechs", func(m message) bool { return strings.Contains(string(encode(m)), `"owners":[0,0,0,0]`) })
+	b := join(t, s, url, token, pages[1].key) // late, and it still has its seat
+	if m := b.kind("begin"); m.Turn != 50 {
+		t.Fatal(m)
+	}
+	a.until("mechs back", func(m message) bool { return strings.Contains(string(encode(m)), `"kind":"owners","owners":[0,1,0,1]`) })
+}
+
+func TestReloadedPageFindsTheLobbyAndALaterCopyStillCounts(t *testing.T) {
+	regroup = 50 * time.Millisecond
+	defer func() { regroup = 5 * time.Second }()
+	s, _, token, pages := battle(t, 2)
+	s, url := restart(t, s)
+	b := join(t, s, url, token, pages[1].key)
+	b.send(message{T: "restore"})
+	b.until("the lobby", func(m message) bool { return m.T == "room" && m.Phase == "lobby" })
+	a := join(t, s, url, token, pages[0].key)
+	a.kind("recover")
+	a.send(copyAt(9, "x"))
+	if m := b.kind("begin"); m.Turn != 9 {
+		t.Fatal(m)
+	}
+}
+
+func TestSomeoneAwayBeforeTheRestartKeepsTheSeatAndAnEndedBattleStaysEnded(t *testing.T) {
+	s, _, token, pages := battle(t, 2)
+	s, url := restart(t, s)
+	a := join(t, s, url, token, pages[0].key)
+	m := copyAt(30, "x")
+	m.Owners, m.Players = []int{0, 0, 0, 0}, []status{{Seat: 0, Here: true}, {Seat: 1}} // seat 1 was gone, its mechs passed on
+	a.send(m)
+	a.kind("begin")
+	b := join(t, s, url, token, pages[1].key)
+	b.kind("begin")
+	a.send(message{T: "end", Turn: 30})
+	a.until("the lobby", func(m message) bool { return m.T == "room" && m.Phase == "lobby" })
+	b.conn.CloseNow()
+	late := join(t, s, url, token, pages[1].key)
+	late.send(copyAt(99, "old"))
+	time.Sleep(30 * time.Millisecond)
+	s.mu.Lock()
+	r := s.rooms[token]
+	s.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.battle {
+		t.Fatal("an ended battle came back")
+	}
+}
+
+func TestOnlyASignedSeatBringsARoomBack(t *testing.T) {
+	s, _, token, pages := battle(t, 2)
+	old := s.seatKey(token, 1, time.Now().Add(-seatKeyLife-time.Minute))
+	s, url := restart(t, s)
+	key := pages[1].key
+	forged := key[:len(key)-3] + "AAA"
+	for name, try := range map[string][2]string{"no key": {token, ""}, "forged": {token, forged}, "another room": {secret(), key}, "expired": {token, old}} {
+		if m := open(t, s, url, try[0], try[1]).kind("error"); m.Code != "gone" {
+			t.Fatal(name, m)
+		}
+	}
+	if len(s.rooms) != 0 {
+		t.Fatal("a room was made")
+	}
+	p := join(t, s, url, token, key)
+	for _, bad := range []func(*message){
+		func(m *message) { m.Owners = []int{0, 1, 0, 9} },
+		func(m *message) { m.Home = []int{-1, 0, 0, 0} },
+		func(m *message) { m.Home = nil },
+		func(m *message) { m.Difficulty = "x" },
+		func(m *message) { m.Seed = 0 },
+		func(m *message) { m.Turn = -1 },
+	} {
+		m := copyAt(5, "x")
+		bad(&m)
+		if m.fits() {
+			t.Fatalf("accepted %+v", m)
+		}
+		p.send(m)
+	}
+	time.Sleep(30 * time.Millisecond)
+	s.mu.Lock()
+	r := s.rooms[token]
+	s.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.battle || r.best != nil {
+		t.Fatal("a broken copy was taken")
+	}
 }
 
 func TestBattleWaitsWhenEveryoneIsGone(t *testing.T) {

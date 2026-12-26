@@ -2,14 +2,17 @@
 //
 //	go run . -root .. -addr :8090
 //
-// Rooms live in memory, so run one instance. Put HTTPS in front of it on the internet.
+// Rooms live in memory, so run one instance. After a restart the browsers bring their battle
+// back (room.go), if the signing key is the same: COOP_KEY, or -key-file. Put HTTPS in front of it on the internet.
 package main
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -35,14 +38,63 @@ const (
 	maxSnapshot   = 256 << 10
 	helloTimeout  = 10 * time.Second
 	writeTimeout  = 10 * time.Second
-	pingEvery     = 10 * time.Second
+	seatKeyLife   = 12 * time.Hour // how long a seat key can bring a lost room back
 )
 
-// secret is 128 random bits, 22 characters: a room link or a seat key.
+var pingEvery = 10 * time.Second // a variable so the tests don't have to wait
+
+// secret is 128 random bits, 22 characters: a room link.
 func secret() string {
 	b := make([]byte, 16)
 	rand.Read(b) // never fails on supported systems (it aborts the program instead)
 	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// A seat key is random bits, when it was made, which seat, and a signature over those and the
+// room, so a server that has forgotten the room still knows whose seat it was.
+const seatKeyBody = 16 + 8 + 1
+
+func (s *server) signature(token string, body []byte) []byte {
+	h := hmac.New(sha256.New, s.key)
+	h.Write([]byte(token))
+	h.Write(body)
+	return h.Sum(nil)
+}
+func (s *server) seatKey(token string, seat int, now time.Time) string {
+	b := make([]byte, 16, seatKeyBody)
+	rand.Read(b)
+	b = append(binary.BigEndian.AppendUint64(b, uint64(now.Unix())), byte(seat))
+	return base64.RawURLEncoding.EncodeToString(append(b, s.signature(token, b)...))
+}
+
+// seatOf reads a seat key we signed for this room in the last hours; -1 for any other.
+func (s *server) seatOf(token, key string, now time.Time) int {
+	b, err := base64.RawURLEncoding.DecodeString(key)
+	if err != nil || len(b) != seatKeyBody+sha256.Size || !hmac.Equal(b[seatKeyBody:], s.signature(token, b[:seatKeyBody])) {
+		return -1
+	}
+	if age := now.Sub(time.Unix(int64(binary.BigEndian.Uint64(b[16:])), 0)); age > seatKeyLife || int(b[24]) >= seats {
+		return -1
+	}
+	return int(b[24])
+}
+
+// signingKey comes from the environment, else from a file made on the first run; with neither,
+// battles don't outlive the server.
+func signingKey(path string) ([]byte, error) {
+	if v := os.Getenv("COOP_KEY"); len(v) >= 32 {
+		return []byte(v), nil
+	}
+	if path != "" {
+		if b, err := os.ReadFile(path); err == nil && len(b) >= 32 {
+			return b, nil
+		}
+	}
+	key := []byte(secret() + secret())
+	if path == "" {
+		return key, nil
+	}
+	return key, os.WriteFile(path, key, 0o600)
 }
 
 type file struct{ kind, body string }
@@ -52,6 +104,7 @@ type server struct {
 	files    map[string]file
 	rules    string // Content-Security-Policy: what a page may load and run
 	ipHeader string
+	key      []byte // signs seat keys
 
 	mu     sync.Mutex
 	rooms  map[string]*room
@@ -94,12 +147,12 @@ func loadGame(root string) (map[string]file, string, string, error) {
 	return files, build, rules, nil
 }
 
-func newServer(root string) (*server, error) {
+func newServer(root string, key []byte) (*server, error) {
 	files, build, rules, err := loadGame(root)
 	if err != nil {
 		return nil, err
 	}
-	return &server{build: build, files: files, rules: rules, rooms: map[string]*room{}, counts: map[string]int{}}, nil
+	return &server{key: key, build: build, files: files, rules: rules, rooms: map[string]*room{}, counts: map[string]int{}}, nil
 }
 
 func (s *server) handler() http.Handler {
@@ -150,11 +203,19 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "busy", http.StatusTooManyRequests)
 		return
 	}
-	token, key := secret(), secret()
-	s.rooms[token] = newRoom(key)
+	token := secret()
+	room := s.newRoom(token)
+	room.players[0] = &player{key: room.newKey(0)}
+	room.deal()
+	s.rooms[token] = room
+	key := room.players[0].key
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(map[string]string{"token": token, "seatKey": key})
+}
+
+func (s *server) newRoom(token string) *room {
+	return &room{emptyAt: time.Now(), newKey: func(seat int) string { return s.seatKey(token, seat, time.Now()) }}
 }
 
 // sweep forgets rooms nobody is in.
@@ -198,7 +259,12 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := s.address(r)
 	s.mu.Lock()
-	room, blocked := s.rooms[hello.Token], s.tally("fail "+ip, 0) >= failsPerMin
+	room, blocked, seat := s.rooms[hello.Token], s.tally("fail "+ip, 0) >= failsPerMin, s.seatOf(hello.Token, hello.SeatKey, time.Now())
+	if room == nil && seat >= 0 && len(s.rooms) < maxRooms { // ours, from before a restart
+		room = s.newRoom(hello.Token)
+		room.revive()
+		s.rooms[hello.Token] = room
+	}
 	if room == nil {
 		s.tally("fail "+ip, 1)
 	}
@@ -209,7 +275,10 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := &client{out: make(chan []byte, 512), drop: cancel}
-	if code := room.join(c, hello.SeatKey); code != "" {
+	if code := room.join(c, hello.SeatKey, seat); code != "" {
+		if code == "later" { // hang up without a word: the page tries again
+			return
+		}
 		refuse(ctx, conn, code)
 		return
 	}
@@ -229,7 +298,9 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 				err = conn.Write(wctx, websocket.MessageText, b)
 			case <-ping.C: // notices a phone that went away without a word
 				wctx, done = context.WithTimeout(ctx, writeTimeout)
-				err = conn.Ping(wctx)
+				if err = conn.Ping(wctx); err == nil { // a page can't see pings: tell it the line is alive
+					err = conn.Write(wctx, websocket.MessageText, encode(message{T: "beat"}))
+				}
 			}
 			done()
 			if err != nil {
@@ -243,7 +314,7 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var m message
-		if json.Unmarshal(data, &m) != nil || (m.T != "snap" && len(data) > maxMessage) || len(m.State) > maxSnapshot {
+		if json.Unmarshal(data, &m) != nil || (m.T != "snap" && m.T != "restore" && len(data) > maxMessage) || len(m.State) > maxSnapshot {
 			return
 		}
 		if !room.receive(c, m) {
@@ -272,8 +343,13 @@ func main() {
 	root := flag.String("root", "..", "folder holding index.html, style.css and js/")
 	addr := flag.String("addr", ":8090", "address to listen on")
 	ipHeader := flag.String("ip-header", "", "header your proxy puts the player's address in; only set it behind that proxy")
+	keyFile := flag.String("key-file", "", "keeps the key that lets battles survive a restart; made if missing (or set COOP_KEY)")
 	flag.Parse()
-	s, err := newServer(*root)
+	key, err := signingKey(*keyFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := newServer(*root, key)
 	if err != nil {
 		log.Fatal(err)
 	}

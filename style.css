@@ -161,7 +161,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 .card.dead { opacity: .45; cursor: default; }
 
 /* What an armed power is waiting for, or co-op news. */
-#note { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 6px 14px; background: var(--glass); border: 1px solid var(--key); font: 600 13px var(--ui); white-space: nowrap; pointer-events: none; }
+#note { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 6px 14px; background: var(--glass); border: 1px solid var(--key); font: 600 13px var(--ui); width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box; text-align: center; pointer-events: none; }
 #note[hidden] { display: none; }
 
 /* ---- Co-op lobby (coop.js) -------------------------------------------- */
@@ -349,7 +349,7 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
   #screen { padding: 5px; }
   #minimap { width: 120px; height: 60px; }
   #cmds { position: fixed; bottom: 8px; right: 8px; grid-template-columns: repeat(7, 1fr); }
-  #note { top: 134px; max-width: calc(100vw - 16px); }
+  #note { top: 134px; }
   .cmd:is([data-cmd="centre"], [data-cmd="zoomIn"], [data-cmd="zoomOut"]) { display: none; } /* pinch, and a tap on a picked cell */
   .cmd kbd { display: none; }
   #options-button { top: 8px; right: 8px; width: 44px; font-size: 0; background: linear-gradient(var(--text) 0 2px, transparent 2px 7px, var(--text) 7px 9px, transparent 9px 14px, var(--text) 14px) center / 18px 16px no-repeat var(--glass); }

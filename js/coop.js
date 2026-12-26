@@ -7,6 +7,11 @@ const COOP_KEY = 'ironfall-coop'; // this tab's seat: { token, seatKey }
 const COOP_TICK = 1 / 60, TICKS_PER_TURN = 6;
 const SNAP_TURNS = 100, HASH_TURNS = 50;
 const AWAKE_MS = 4 * 60 * 1000; // the hosted server sleeps 10 min after the last request; an open socket may not count
+const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // waits between tries; the last one repeats
+const QUIET_MS = { connecting: 15000, battle: 5000, lobby: 25000 }; // silence that means the line is dead: turns come 10 times a second, beats every 10 s
+const HANDOVER_MS = 15000; // `handOver` in server/room.go
+const LOST_MS = 2000; // a shorter gap gets no screen, only the note
+const CATCH_UP = 1.25; // speed with 2 or 3 turns in hand, so a hiccup's delay does not stay
 const SPRINT_MS = 12; // time a frame may spend catching up
 const PLAYER_COLORS = ['#ffd62e', '#ff9ad5', '#a5e06a', '#cdb0ff'];
 const COOP_ERRORS = {
@@ -16,7 +21,7 @@ const COOP_ERRORS = {
   moved: 'You opened this battle in another tab or window.',
 };
 
-let coop = null; // { token, socket, room, turns, turn, tick, time, begun, mission, difficulty, note, over }
+let coop = null; // { token, socket, room, turns, turn, tick, time, begun, mission, difficulty, note, over, tries, heard, lostAt, lost, away }
 
 const coopOffered = () => !!globalThis.COOP_BUILD; // only pages from the co-op server have one
 const playerName = seat => `Player ${seat + 1}${seat === localPlayer ? ' (you)' : ''}`;
@@ -31,6 +36,10 @@ function savedSeat() {
 }
 function saveSeat(seat) {
   try { sessionStorage.setItem(COOP_KEY, JSON.stringify(seat)); } catch {}
+  try { localStorage.setItem(COOP_KEY, JSON.stringify(seat)); } catch {} // for a tab closed by mistake
+}
+function keptSeat() {
+  try { return JSON.parse(localStorage.getItem(COOP_KEY)) ?? {}; } catch { return {}; }
 }
 const linkedRoom = () => /^#coop=([\w-]{22})$/.exec(globalThis.location?.hash ?? '')?.[1];
 const coopLink = () => `${location.origin}${location.pathname}#coop=${coop.token}`;
@@ -60,7 +69,7 @@ function askCoopPassword(wrong) {
 }
 
 function enterCoop(token) {
-  coop = { token, socket: null, room: null, turns: [], turn: 0, tick: 0, time: 0, begun: null, mission: 0, difficulty: option('difficulty'), note: '', over: false };
+  coop = { token, socket: null, room: null, turns: [], turn: 0, tick: 0, time: 0, begun: null, mission: 0, difficulty: option('difficulty'), note: '', over: false, tries: 0, lost: false, away: {} };
   if (!explored) startMission(MISSIONS[0], upgradedStats); // opened by a link: a field to show behind the lobby
   mode = 'coop';
   phase = 'brief';
@@ -81,15 +90,44 @@ function openCoopLink() {
 }
 
 function connectCoop() {
-  const mine = coop, saved = savedSeat();
+  const mine = coop, saved = savedSeat(), old = coop.socket;
+  coop.socket = null; old?.close();
+  coop.heard = performance.now();
   const socket = coop.socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: mine.token, build: COOP_BUILD, seatKey: saved.token === mine.token ? saved.seatKey : '' }));
-  socket.onmessage = e => { if (coop?.socket === socket) COOP_MESSAGES[JSON.parse(e.data).t]?.(JSON.parse(e.data)); };
-  socket.onclose = () => {
-    if (coop?.socket !== socket) return;
-    coop.note = 'Connection lost. Reconnecting…';
-    setTimeout(() => { if (coop === mine && coop.socket === socket) connectCoop(); }, 1000);
-  };
+  socket.onmessage = e => { if (coop?.socket !== socket) return; coop.heard = performance.now(); COOP_MESSAGES[JSON.parse(e.data).t]?.(JSON.parse(e.data)); };
+  socket.onclose = () => { if (coop?.socket === socket) lostCoop(); };
+}
+
+// The line is gone: let go of it and try again, a little later each time, until it works or the player leaves.
+function lostCoop() {
+  const mine = coop, socket = coop.socket, tries = ++coop.tries;
+  coop.socket = null; socket?.close();
+  coop.note = 'Connection lost. Reconnecting…';
+  if (tries === 1) coop.lostAt = performance.now();
+  setTimeout(() => { if (coop === mine && !coop.socket && coop.tries === tries) connectCoop(); }, RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]);
+}
+
+// Each frame: a phone that changed networks or woke up may never be told its connection died.
+function watchCoopLine() {
+  const now = performance.now(), { socket, room, begun, over } = coop;
+  if (socket && now - coop.heard > QUIET_MS[socket.readyState === 0 ? 'connecting' : begun && !over && room?.phase === 'battle' ? 'battle' : 'lobby']) lostCoop();
+  if (!coop.tries || coop.lost || now - coop.lostAt < LOST_MS) return;
+  coop.lost = true;
+  drag = null;
+  showScreen(`<h1>Connection lost</h1><p>Trying to reconnect by itself.${begun && !over ? ' The others fight on. After 15 seconds your mechs pass to them, and you get them back when you return.' : ''}</p>
+    <div class="actions"><button class="start-button" data-action="coop-retry" data-focus>Try now</button>
+    <button class="secondary" data-action="coop-leave">Leave</button></div>`);
+}
+globalThis.addEventListener?.('online', () => { if (coop?.tries) connectCoop(); });
+
+// Leaving on purpose: the seat is given up, so the others get the mechs at once.
+function quitCoop() {
+  if (phase === 'paused' && coop.pausedBy === localPlayer) giveOrder({ kind: 'pause', on: false }); // or it stays paused for them
+  coopSend({ t: 'leave' });
+  try { localStorage.removeItem(COOP_KEY); } catch {}
+  leaveCoop();
+  showModeSelect();
 }
 
 function leaveCoop() {
@@ -113,18 +151,29 @@ function showCoopError(text) {
 // ---- From the server --------------------------------------------------------------------
 
 const COOP_MESSAGES = {
-  seat({ seatKey }) { saveSeat({ token: coop.token, seatKey }); coop.note = ''; },
+  seat({ seatKey }) { saveSeat({ token: coop.token, seatKey }); coop.note = ''; coop.tries = 0; },
+  // The server restarted and forgot us: hand it our copy of the battle, run up to the last turn we have.
+  recover() {
+    if (coop.begun && !coop.over) coopFrame(0, true);
+    if (!coop) return;
+    const { begun, turn, room } = coop, copy = begun && !coop.over && { turn, state: battleState(), seed: begun.seed, mission: begun.mission ?? 0, difficulty: begun.difficulty, home: begun.owners, owners };
+    coopSend({ t: 'restore', players: room?.players, ...copy });
+  },
   room(m) {
     const before = coop.room;
     coop.room = m;
+    coop.note = m.phase === 'recover' ? 'The server restarted. Bringing the battle back…' : '';
     localPlayer = m.you;
     if (!coop.begun) { owners = null; showLobby(); return; }
-    if (coop.lobby) showLobby();
+    if (coop.lobby || (coop.lost && coop.over)) showLobby();
+    coop.lost = false;
+    coop.away = Object.fromEntries(m.players.filter(p => !p.here).map(p => [p.seat, coop.away[p.seat] ?? performance.now()]));
     if (coop.over && m.phase === 'battle' && isLeader()) coopSend({ t: 'end', turn: coop.turn });
     for (const p of m.players) {
       const was = before?.players.find(q => q.seat === p.seat);
-      if (was && was.here !== p.here && !coop.over) coopNotice(`${playerName(p.seat)} ${p.here ? 'is back' : 'left'}`);
+      if (was && was.here !== p.here && !coop.over) coopNotice(`${playerName(p.seat)} ${p.here ? 'is back' : 'lost connection'}`);
     }
+    if (m.phase !== 'recover') for (const q of before?.players ?? []) if (!coop.over && !m.players.some(p => p.seat === q.seat)) coopNotice(`${playerName(q.seat)} left the battle`);
   },
   begin(m) { beginCoopBattle(m); },
   turn({ n, cmds }) {
@@ -133,6 +182,9 @@ const COOP_MESSAGES = {
     if (document.hidden) coopFrame(0, true); // no frames in a hidden tab, but the battle goes on
   },
   error({ code }) {
+    const kept = keptSeat();
+    if (code === 'started' && kept.token === coop.token && kept.seatKey !== savedSeat().seatKey) { saveSeat(kept); connectCoop(); return; }
+    if (code === 'gone' && coop.room) { showCoopError('The server no longer has this battle. Start a new one.'); return; }
     if (code !== 'reload') { showCoopError(COOP_ERRORS[code] ?? 'The server closed this battle.'); return; }
     if (savedSeat().reloaded) { showCoopError('This page is out of date. Close it and open the link again.'); return; }
     saveSeat({ ...savedSeat(), token: coop.token, reloaded: true });
@@ -148,7 +200,13 @@ function coopNote() {
   if (!coop) return '';
   if (coop.note) return coop.note;
   if (coop.turns.length > 20) return 'Catching up…';
-  return coop.notice && performance.now() < coop.notice.until ? coop.notice.text : '';
+  if (coop.notice && performance.now() < coop.notice.until) return coop.notice.text;
+  if (!coop.begun || coop.over) return '';
+  return Object.entries(coop.away).map(([seat, since]) => { // for as long as they are missing
+    if (!owners.includes(+seat)) return `${playerName(+seat)} is away`;
+    const left = Math.max(5, 5 * Math.ceil((HANDOVER_MS - performance.now() + since) / 5000)); // by fives: read aloud on each change
+    return `${playerName(+seat)} lost connection. Their mechs pass on in ${left} s`;
+  }).join('. ');
 }
 
 // ---- The battle ---------------------------------------------------------------------------
@@ -177,9 +235,10 @@ function beginCoopBattle(m) {
 
 // Runs as many ticks as the time calls for and the turns in hand allow; faster when behind.
 function coopFrame(dt, all = false) {
+  watchCoopLine();
   if (!coop.begun) return;
   const from = performance.now(), sprint = all || coop.turns.length > 3;
-  coop.time += dt;
+  coop.time += dt * (coop.turns.length > 1 ? CATCH_UP : 1);
   while (coop && (coop.time >= COOP_TICK || (sprint && (all || coop.turns.length > 1) && (all || performance.now() - from < SPRINT_MS)))) {
     if (!coopTick()) { if (coop) coop.time = 0; return; } // nothing to run yet: wait for the server
     coop.time = Math.max(0, coop.time - COOP_TICK);
@@ -189,7 +248,7 @@ function coopFrame(dt, all = false) {
 function coopTick() {
   if (coop.tick === 0) {
     const next = coop.turns.shift();
-    if (!next) { if (!coop.over && coop.room.phase !== 'battle') missedCoopEnd(); return false; }
+    if (!next) { if (!coop.over && coop.room.phase === 'lobby') missedCoopEnd(); return false; }
     if (next.n !== coop.turn + 1) { coop.socket.close(); return false; } // a gap: come back and sync
     coop.turn = next.n;
     for (const { player, order } of next.cmds ?? []) runCoopOrder(order, player);
@@ -207,7 +266,9 @@ function runCoopOrder(order, player) {
   if (coop.over) return;
   if (player === -1) { // the server: a player left or came back
     if (order.kind !== 'owners') return;
+    const gained = ROSTER.filter((type, i) => order.owners[i] === localPlayer && owners[i] !== localPlayer).map(type => UNIT_TYPES[type].name);
     owners = [...order.owners];
+    if (gained.length) coopNotice(`${coop.notice && performance.now() < coop.notice.until ? coop.notice.text + '. ' : ''}You now command ${gained.join(', ')}`);
     selected = new Set([...selected].filter(id => { const u = liveUnit(id); return u && isMine(u); }));
     if (!selected.has(aiming)) aiming = -1;
     updateHud();
@@ -222,7 +283,12 @@ function showCoopPause() {
   drag = null;
   showScreen(`<h1>Paused</h1>${coop.pausedBy === undefined ? '' : `<p>by ${playerTag(coop.pausedBy)}</p>`}${controlsHelp()}
     <div class="actions"><button class="start-button" data-action="resume" data-focus>Resume for everyone</button>
-    <button class="secondary" data-action="coop-leave">Leave</button></div>`);
+    <button class="secondary" data-action="coop-quit">Leave</button></div>`);
+}
+function askCoopQuit() {
+  showScreen(`<h1>Leave the battle?</h1><p>Your mechs pass to the others, and you can't come back to this battle.</p>
+    <div class="actions"><button class="start-button" data-action="coop-stay" data-focus>Stay</button>
+    <button class="secondary" data-action="coop-leave">Leave the battle</button></div>`);
 }
 
 // From endMission: nothing is banked, everyone goes back to the same lobby.
@@ -300,7 +366,7 @@ function showLobby() {
   showScreen(`
     <p class="kicker"><span>Co-op</span><em>${here.length} of 4 here</em></p>
     <h1>Lobby</h1>
-    ${screenNav(`${at === 'battle' ? '<button class="start-button" disabled>Others are still fighting</button>' : isLeader()
+    ${screenNav(`${at === 'recover' ? '<button class="start-button" disabled>Restoring…</button>' : at === 'battle' ? '<button class="start-button" disabled>Others are still fighting</button>' : isLeader()
       ? `<button class="start-button" data-action="coop-start" ${waiting ? 'disabled' : 'data-focus'}>Start</button>`
       : `<button class="start-button" data-action="coop-ready" data-focus>${me?.ready ? 'Not ready' : 'Ready'}</button>`}
       <button class="secondary" data-action="coop-leave">Leave</button>`)}
@@ -327,7 +393,10 @@ function showLobby() {
 
 const COOP_ACTIONS = {
   'coop-create': () => createCoop(dialog.querySelector('#coop-password')?.value),
-  'coop-leave': () => { leaveCoop(); showModeSelect(); },
+  'coop-leave': quitCoop,
+  'coop-quit': askCoopQuit,
+  'coop-stay': showCoopPause,
+  'coop-retry': connectCoop,
   'coop-lobby': showLobby,
   'coop-ready': () => coopSend({ t: 'ready' }),
   'coop-swap': button => coopSend({ t: 'swap', mech: +button.dataset.slot }),
