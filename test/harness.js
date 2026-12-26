@@ -68,10 +68,10 @@ function hudLayout(w, h) {
   };
   const both = { mfd: none, lance: none, status: box(8, 8, 104, 44), window: box(w - 138, 58, 130, 70), minimap: box(w - 133, 63, 120, 60), 'options-button': box(w - 52, 8, 44, 44) };
   if (narrow) return { ...both, tasks: box(116, 8, w - 172, 44), cmds: box(8, h - 52, w - 16, 44), cards: box(8, h - 151, w - 16, 94) };
-  return { ...both, tasks: box(116, 8, w <= 700 ? w - 172 : 240, 44), cmds: box(w - 170, h - 99, 162, 91), cards: box(8, h - 102, 364, 94) };
+  return { ...both, tasks: box(116, 8, w <= 700 ? w - 172 : 240, 44), cmds: box(w - 194, h - 99, 186, 91), cards: box(8, h - 102, 364, 94) };
 }
 
-function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console } = {}) {
+function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console, globals = {} } = {}) {
   if (envPatch) patch = { ...envPatch, ...patch };
   let now = 0, frames = [];
 
@@ -110,7 +110,7 @@ function loadGame({ patch, storage = {}, width = 1280, height = 800, console = g
     return el;
   };
   const elements = {}, listeners = {};
-  const sandbox = {
+  const sandbox = { // Math is left out: each game gets its own, since co-op replaces parts of it
     document: { getElementById: id => (elements[id] ??= fakeElement(id)), createElement: () => fakeElement() },
     localStorage: {
       getItem: k => storage[k] ?? null,
@@ -121,7 +121,8 @@ function loadGame({ patch, storage = {}, width = 1280, height = 800, console = g
     addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
     requestAnimationFrame: fn => frames.push(fn), performance: { now: () => now },
     AudioContext: FakeAudioContext,
-    console, Math, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
+    console, Map, Set, Array, Object, JSON, Uint8Array, Uint8ClampedArray, Float32Array, Int32Array, Proxy, Error, Number, String,
+    ...globals,
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);

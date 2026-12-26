@@ -55,6 +55,7 @@ function startMission(mission, statsFor) {
   paintGround(mission.map.seed);
   units = []; shots = []; missiles = []; clouds = []; drones = []; beams = []; particles = []; crates = []; pings = []; debris = [];
   nextId = 1; kills = 0; missionTime = 0; bounty = 0; winCountdown = -1; strandedTimer = STRANDED_GRACE;
+  fogTimer = 0; // or the last battle would shift this one
   explored = new Uint8Array(MAP_W * MAP_H);
   visible = new Uint8Array(MAP_W * MAP_H);
   tracks = [new Map(), new Map()];
@@ -68,7 +69,7 @@ function startMission(mission, statsFor) {
     spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
 
   objectives = mission.objectives.map(o => ({ ...o, status: 'open', total: countLeft(o) }));
-  selected = new Set(playerUnits().map(u => u.id));
+  selected = new Set(myUnits().map(u => u.id));
   updateFog();
   updateSenses(PLAYER, true);
   updateSenses(ENEMY, true);
@@ -280,8 +281,9 @@ function resolveShot(s, unit, at) {
 function damage(target, amount, source, { types = WEAPON_DAMAGE.mg, from = source, at = null, burn = false, ray = null, face = undefined, pen = null, sure = false, round = undefined } = {}) {
   if (target.hp <= 0) return;
   if (target.type === 'bunker' && target.hp === statsOf(target).maxHp) SOUNDS.alarm(target); // first hit
-  const { playerTakes, enemyTakes } = DIFFICULTY[option('difficulty')];
-  const multiplier = target.team === PLAYER ? playerTakes : target.team === ENEMY ? enemyTakes : 1, taken = amount * multiplier;
+  const { playerTakes, enemyTakes } = difficulty();
+  const shield = !burn && target.team === PLAYER && shielded(target) ? ULTIMATES.bulwark.takes : 1; // Bastion
+  const multiplier = (target.team === PLAYER ? playerTakes : target.team === ENEMY ? enemyTakes : 1) * shield, taken = amount * multiplier;
   let hit = null;
   if (pen !== null && !at) hit = strike(target, taken, types, { ray, from, face, pen, sure });
   else if (target.body) hit = at ? applyHit(target, at.part, at.module, taken, types, !burn) : hitBody(target, taken, types, from);
@@ -455,7 +457,7 @@ function thinkEnemy(u, stats, dt) {
 // A mech without working legs keeps its route; it walks on if they come back (a reactor cools).
 function followPath(u, stats, dt) {
   const legs = mobility(u);
-  if (!u.path.length || !stats.speed || !legs) return;
+  if (!u.path.length || !stats.speed || !legs || planted(u)) return;
   const [px, py] = u.path[0], dx = px - u.x, dy = py - u.y, d = Math.hypot(dx, dy);
   // A waypoint can be taken by a squadmate (formation slots squeeze together at walls,
   // squads share route corners); pushing for it would last forever. Then stopping beside
@@ -571,6 +573,7 @@ function update(dt) {
   updateDrones(dt);
   updateDefenses(dt);
   updateMissiles(dt);
+  updatePowers();
   updateDebris(dt);
 
   for (const b of beams) b.life -= dt;

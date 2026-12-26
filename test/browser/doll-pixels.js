@@ -77,7 +77,7 @@
     ['actR hot pip', near(at(...pip('legR', 0)), rgb(DOLL.hot))],
     ['jammed pip', near(at(...pip('legL', 0)), rgb(DOLL.jammed))],
     ['no crit flash', !scan('torso', px => near(px, rgb(DOLL.crit), 12))],
-    ['OVR, SIL and flare flags', [...card.querySelectorAll('.flags span')].map(s => s.textContent).join() === `OVR,SIL,FLR ${u.body.modules.flares.ammo}`],
+    ['OVR, SIL and flare flags', [...card.querySelectorAll('.flags span')].map(s => s.textContent).join() === `PWR ${Math.ceil(ultWait(u))},OVR,SIL,FLR ${u.body.modules.flares.ammo}`],
   ];
   const within = (a, r) => a.left >= r.left - 0.5 && a.right <= r.right + 0.5 && a.top >= r.top - 0.5 && a.bottom <= r.bottom + 0.5;
   for (const c of document.querySelectorAll('#cards .card')) {

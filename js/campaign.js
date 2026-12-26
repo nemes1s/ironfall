@@ -25,6 +25,7 @@ function loadCampaign() {
   return newCampaign();
 }
 function saveCampaign() {
+  if (mode === 'coop') return;
   if (mode === 'run') { saveRun(); return; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(campaign)); } catch {}
 }
@@ -310,6 +311,7 @@ function showRefit(type) {
 }
 
 function togglePause() {
+  if (mode === 'coop') { coopTogglePause(); return; }
   if (phase === 'paused') { phase = 'play'; overlay.hidden = true; return; }
   if (phase !== 'play') return;
   phase = 'paused';
@@ -327,6 +329,7 @@ function endMission(won) {
   if (won) SOUNDS.victory(); else SOUNDS.defeat();
   const m = currentMission(), time = formatTime(missionTime);
   if (won) settleObjectives();
+  if (mode === 'coop') { emit('missionEnd', { mission: m, won }); endCoopBattle(won); return; }
   if (won) { snapshotLance(); recoverSalvage(); wearShip('battle'); }
   emit('missionEnd', { mission: m, won });
   if (!won) {
@@ -401,7 +404,8 @@ dialog.addEventListener('click', e => {
   if (!button || button.disabled) return;
   const { action, mech, upgrade } = button.dataset;
 
-  if (action === 'deploy') { phase = 'play'; overlay.hidden = true; centerCameraOn([...selected]); }
+  if (Object.hasOwn(COOP_ACTIONS, action)) COOP_ACTIONS[action](button);
+  else if (action === 'deploy') { phase = 'play'; overlay.hidden = true; centerCameraOn([...selected]); }
   else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();
   else if (action === 'lab') showLab();

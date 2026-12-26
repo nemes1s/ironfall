@@ -1,0 +1,26 @@
+{
+  // The co-op server on Cloudflare: gate.mjs is the only way in, and there is no way out.
+  // How to deploy: docs/MULTIPLAYER.md, Hosting. Nothing is reachable until "routes" names a domain.
+  "name": "ironfall-coop",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": false,
+  "preview_urls": false,
+  // "routes": [{ "pattern": "play.your-domain", "custom_domain": true }],
+  "secrets": { "required": ["CREATOR_PASSWORD"] },
+  "containers": [{
+    "class_name": "CoopServer",
+    "scheduling_policy": "durable_object", // cannot be changed after the first deploy
+    "images": { "game": { "dockerfile": "./Dockerfile", "build_context": "../.." } },
+    "ssh": { "enabled": false }
+  }],
+  "durable_objects": { "bindings": [{ "name": "COOP", "class_name": "CoopServer" }] },
+  "exports": { "CoopServer": { "type": "durable-object", "storage": "sqlite" } },
+  // Per address and minute. A page is about 50 files; a page that lost its connection retries every second.
+  "ratelimits": [
+    { "name": "VISITS", "namespace_id": "4101", "simple": { "limit": 600, "period": 60 } },
+    { "name": "JOINS", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } },
+    { "name": "CREATES", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

@@ -30,12 +30,14 @@ const roundsLeft = u => launchersOf(u).reduce((n, id) => n + u.body.modules[id].
 
 const designatorsOf = team => units.filter(u => u.team === team && u.hp > 0 && u.body && powered(u)
   && modulesWith(u, 'designator').some(id => isWorking(u, id)));
+// Drones that mark what they see for laser rockets, from above the rock.
+const lasedFromAbove = (team, target) => drones.some(d => d.team === team && DRONES[d.kind].lases && distance(d, target) <= DRONES[d.kind].sight && smokeStop([d.x, d.y], [target.x, target.y]) === 1);
 const sightLine = (a, b) => sightThrough([a.x, a.y], [b.x, b.y]);
 
 // What keeps a guided missile on `target`: a friend lasing it (laser), or its shooter still
 // tracking and seeing it (wire, and seekers before launch).
 function hasContact(guidance, team, shooter, target) {
-  if (guidance === 'laser') return designatorsOf(team).some(d => !d.silent && distance(d, target) <= MODULE_ROLES.designator.range && sightLine(d, target));
+  if (guidance === 'laser') return designatorsOf(team).some(d => !d.silent && distance(d, target) <= MODULE_ROLES.designator.range && sightLine(d, target)) || lasedFromAbove(team, target);
   const t = trackOf(team, target);
   if (!shooter || !powered(shooter) || t?.age !== 0 || t.level < 2) return false;
   const bare = lineOfSight([shooter.x, shooter.y], [target.x, target.y]); // radio gets through smoke
@@ -86,7 +88,7 @@ function tryLaunch(u, target, dt = 0) {
     if (!m.ammo || d > def.range || d < def.minRange) continue;
     if (clearShot(u, target, def.spread, 0) || clearShot(u, target, def.spread, def.splash)) continue;
     // With no designator left on the team, a laser pod fires unguided.
-    const guidance = def.guidance === 'laser' && !designatorsOf(u.team).length ? null : def.guidance ?? null;
+    const guidance = def.guidance === 'laser' && !designatorsOf(u.team).length && !lasedFromAbove(u.team, target) ? null : def.guidance ?? null;
     if (guidance && !holdLock(u, target, guidance, def.lockTime, dt)) continue;
     if (missionTime < (m.readyAt ?? 0) || (u.body && !(u.heatOverride || belowHold(u, id)))) continue;
     const n = Math.min(pod.salvo, m.ammo), from = [u.x, u.y, unitTop(u) * 0.85];
@@ -341,7 +343,8 @@ function flyDrone(d, dt) {
   if (d.kind === 'recon') {
     if (carrier) d.spot = { x: carrier.x, y: carrier.y };
     circle(d, d.spot, spec.orbit, spec.speed, dt);
-  } else if (d.kind === 'loiter') {
+  } else if (d.kind === 'overwatch') circle(d, d.spot, spec.orbit, spec.speed, dt);
+  else if (d.kind === 'loiter') {
     const target = liveUnit(d.targetId ?? -1) ?? spotted(d);
     d.targetId = target?.id ?? null;
     if (target) return !dive(d, target, spec.speed, dt);

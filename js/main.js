@@ -8,10 +8,12 @@ let hudTimer = 0;
 function gameLoop(now) {
   const dt = Math.min(MAX_FRAME_TIME, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (coop) coopFrame(dt);
   if (phase === 'play') {
-    update(dt);
+    if (!coop) update(dt);
     if ((hudTimer -= dt) <= 0) { hudTimer = HUD_INTERVAL; updateHud(); }
   }
+  updateNote();
   updateCamera(dt);
   render();
   requestAnimationFrame(gameLoop);
@@ -29,7 +31,7 @@ function start(saved) {
     campaign = mode === 'run' ? migrateRun(saved.campaign) : migrateCampaign(saved.campaign);
   }
   if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) showBriefing();
-  else showModeSelect();
+  else if (!openCoopLink()) showModeSelect();
   if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) {
     ({ units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives } = saved);
     explored = Uint8Array.from(saved.explored);

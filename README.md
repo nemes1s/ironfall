@@ -8,14 +8,20 @@ Open `index.html` in a browser. There is no build step and nothing to install.
 
 To play on a phone, run `npm run phone` and open one of the addresses it prints (same Wi-Fi, or Tailscale). Open pages reload when code changes and keep the battle in progress. Anyone on those networks can open the game while it is up; `npm run phone:down` stops it.
 
+### Co-op
+
+`npm run coop` (needs Go 1.23+) starts the co-op server and prints its addresses. Open one, choose **New co-op battle**, and send the link to one to three friends who can reach that address. How it works: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+
 ## Test
 
-Needs Node 20+; nothing to install.
+Needs Node 22+; the co-op tests also need Go and are skipped without it.
 
 ```sh
 npm test                  # unit tests + smoke test
 npm run playtest          # bots play every mission; bugs, edge cases and balance → playtest/out/report.md
 npm run check             # tests, quick playtest, and the mutation check of the playtest itself
+npm run test:server       # the co-op server's own tests
+npm run test:coop-browser # two Chrome windows play one co-op battle
 node test/browser/run.js  # pixel gates in headless Chrome (CHROME=<path> if not the macOS default)
 ```
 
@@ -32,6 +38,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | File | What it holds |
 |---|---|
 | `js/config.js` | Every tunable number: unit stats, model proportions, upgrade costs and power |
+| `js/portable-math.js` | Trig that gives the same bits in every browser, for co-op |
 | `js/util.js` | Seeded random, angles, 3D vector helpers |
 | `js/events.js` | Event bus (`on`, `off`, `emit`): mission start/end, fire, damage, destroy, objective |
 | `js/tuning.js` | Registry of every look-and-feel parameter, edited in the debug menu |
@@ -47,6 +54,9 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/audio.js` | Sound effects, synthesised with Web Audio; no audio files |
 | `js/effects.js` | Particles: muzzle flashes, smoke, sparks, explosions, dust; plays their sounds |
 | `js/game.js` | Game state, fog of war, combat, explosives, AI, movement, the update tick |
+| `js/powers.js` | The four ultimates |
+| `js/orders.js` | The one door for everything a player does to a battle |
+| `js/coop.js` | Co-op: lobby, turns, snapshots; its server is `server/` |
 | `js/post.js` | WebGL post pass: two unsharp masks and the colour grade |
 | `js/render.js` | Drawing the world and the minimap |
 | `js/marks.js` | What the HUD draws on the field (callouts, brackets, target) and the muted terrain |

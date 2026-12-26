@@ -77,6 +77,7 @@ const SNAPSHOT = `JSON.stringify((() => {
   for (const what of globalThis.__badSalvage?.splice(0) ?? []) bad.push(['salvage', what]);
   for (const s of campaign.stores || []) if (!(s.condition > 0) || !ITEMS[s.item]) bad.push(['salvage', 'store ' + s.item + ' at ' + s.condition]);
   for (const what of globalThis.__badArmor?.splice(0) ?? []) bad.push(['armor', what]);
+  for (const what of globalThis.__badPower?.splice(0) ?? []) bad.push(['power', what]);
   for (const what of globalThis.__badSteer?.splice(0) ?? []) bad.push(['missile', what]);
   for (const what of globalThis.__badIntercept?.splice(0) ?? []) bad.push(['point-defense', what]);
   for (const d of drones) if (![d.x, d.y, d.z, d.life, d.hp].every(Number.isFinite) || d.life > DRONES[d.kind].life || !inBounds(Math.floor(d.x / TILE), Math.floor(d.y / TILE)))
@@ -105,7 +106,7 @@ const SNAPSHOT = `JSON.stringify((() => {
   return {
     bad, t: missionTime, phase, battle: __battle,
     primariesDone: objectives.length > 0 && objectives.filter(o => o.primary).every(o => o.status === 'done'),
-    movers: units.filter(u => statsOf(u).speed > 0).map(u => [u.id, name(u), u.team, u.x, u.y, u.path.length, u.order, u.path.at(-1) ?? null, mobility(u) > 0]),
+    movers: units.filter(u => statsOf(u).speed > 0).map(u => [u.id, name(u), u.team, u.x, u.y, u.path.length, u.order, u.path.at(-1) ?? null, mobility(u) > 0 && !planted(u)]),
   };
 })())`;
 
@@ -160,10 +161,19 @@ class Watcher {
       const open = (a, b) => hasClearPath([a.x, a.y], [b.x, b.y], (x, y) => !isRock(x, y) || (x === Math.floor(b.x / TILE) && y === Math.floor(b.y / TILE)));
       const s = units.find(o => o.id === m.sourceId);
       const ok = !!t && (how === 'laser'
-        ? units.some(d => d.team === m.team && d.hp > 0 && !d.silent && d.body?.modules.designator?.hp > 0 && distance(d, t) <= MODULE_ROLES.designator.range && open(d, t))
+        ? units.some(d => d.team === m.team && d.hp > 0 && !d.silent && d.body?.modules.designator?.hp > 0 && distance(d, t) <= MODULE_ROLES.designator.range && open(d, t)) || drones.some(d => d.team === m.team && d.kind === 'overwatch' && distance(d, t) <= DRONES.overwatch.sight)
         : !!s && s.hp > 0 && open(s, t) && tracks[m.team].get(t.id)?.age === 0);
       if (!ok) __badSteer.push(m.weapon + ' from ' + m.sourceId + ' steered with no ' + how + ' contact');
     });`);
+    // An ultimate only from a live lance mech with its reactor up, and never before its recharge is over.
+    game.run(`globalThis.__badPower = []; { let last = new Map();
+      on('missionStart', () => { last = new Map(); });
+      on('ultimate', ({ unit }) => {
+        const before = last.get(unit.id), r = unit.body.modules.reactor;
+        if (before === undefined ? missionTime < ULTIMATE.first : missionTime - before < ULTIMATE.recharge) __badPower.push(unit.type + ' used its power early, at ' + missionTime.toFixed(1));
+        if (unit.team !== PLAYER || unit.hp <= 0 || r.hp <= 0 || r.hot) __badPower.push(unit.type + ' used its power while out of action');
+        last.set(unit.id, missionTime);
+      }); }`);
     // Only a weapon module that is alive, on an intact part, not overheated, with a working
     // reactor may fire. Checked from raw state, not the game's own isWorking().
     // Salvage only on a win, and never a module shot to zero. Counted from wrecks, not recoverWreck.
@@ -262,7 +272,7 @@ class Watcher {
 
 // Bugs fail the run. UX findings (clicks that didn't do what a player meant) and
 // balance findings are warnings unless --strict.
-const BUG_KINDS = new Set(['crash', 'nan', 'hp-overflow', 'body', 'debris', 'fired-module', 'shot-accounting', 'armor', 'damage-conservation', 'perception', 'missile', 'drone', 'point-defense', 'bounds', 'unwalkable', 'selection', 'economy', 'sound', 'leak',
+const BUG_KINDS = new Set(['crash', 'power', 'nan', 'hp-overflow', 'body', 'debris', 'fired-module', 'shot-accounting', 'armor', 'damage-conservation', 'perception', 'missile', 'drone', 'point-defense', 'bounds', 'unwalkable', 'selection', 'economy', 'sound', 'leak',
   'objective', 'phase', 'overlay', 'pause', 'stuck', 'stuck-enemy', 'order-dropped', 'softlock', 'listener-error', 'nondeterminism', 'illegal-fit', 'salvage']);
 const UX_KINDS = new Set(['misclick', 'hud-blocked']);
 const severityOf = kind => BUG_KINDS.has(kind) ? 'bug' : UX_KINDS.has(kind) ? 'ux' : 'balance';

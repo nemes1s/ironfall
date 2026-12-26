@@ -23,6 +23,7 @@ const pointers = new Map();
 let gesture = null;
 let fling = { x: 0, y: 0 }; // screen pixels per second
 let lastPick = { key: '', t: -Infinity }; // the last mech number pressed, and when
+let aiming = -1; // id of the mech whose power the next click aims
 let follow = -1; // id of the mech the camera keeps centred
 
 const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
@@ -149,32 +150,44 @@ function unitUnderPointer(e) {
 
 // Order the selection to attack the enemy or object under the pointer, or move there in formation.
 function issueOrder(e) {
-  if (!selected.size) return;
-  const group = [...selected].map(liveUnit).filter(Boolean);
+  const ids = [...selected].filter(liveUnit);
+  if (!ids.length) return;
   const target = unitUnderPointer(e);
   if (target && target.team !== PLAYER) {
-    for (const u of group) { u.order = 'attack'; u.targetId = target.id; u.repathTimer = 0; }
+    giveOrder({ kind: 'attack', ids, target: target.id });
     SOUNDS.attackOrder();
     pings.push({ x: target.x, y: target.y, life: 0.6, color: PALETTE.alert });
     return;
   }
-  const dest = groundUnderPointer(e);
-  const cols = Math.ceil(Math.sqrt(group.length)), rows = Math.ceil(group.length / cols);
-  group.forEach((u, i) => {
-    const ox = (i % cols - (cols - 1) / 2) * FORMATION_SPACING;
-    const oy = (Math.floor(i / cols) - (rows - 1) / 2) * FORMATION_SPACING;
-    u.order = 'move';
-    u.targetId = -1;
-    u.path = findPath(u.x, u.y, dest.x + ox, dest.y + oy);
-  });
+  const { x, y } = groundUnderPointer(e);
+  giveOrder({ kind: 'move', ids, x, y });
   SOUNDS.moveOrder();
-  pings.push({ x: dest.x, y: dest.y, life: 0.6, color: PALETTE.key });
+  pings.push({ x, y, life: 0.6, color: PALETTE.key });
+}
+
+// An armed power takes the next click. True if this was it.
+function aimPower(e) {
+  const u = liveUnit(aiming);
+  aiming = -1;
+  if (!u) return false;
+  giveOrder({ kind: 'power', ids: [u.id], ...groundUnderPointer(e) });
+  return true;
+}
+
+// Arms the next picked mech whose power is ready, or puts it away after the last. Bastion needs
+// no spot; it goes off at once, but only when picked alone, never by leafing through the lance.
+function armPower() {
+  const ready = selectedMechs().filter(canUlt).sort((a, b) => a.slot - b.slot), now = ready.filter(u => !ULTIMATES[u.type].aim), aimed = ready.filter(u => ULTIMATES[u.type].aim);
+  if (now.length && selected.size === 1) { giveOrder({ kind: 'power', ids: [now[0].id], x: now[0].x, y: now[0].y }); return; }
+  aiming = aimed[aimed.findIndex(u => u.id === aiming) + 1]?.id ?? -1;
 }
 
 // Left click: select own unit (shift toggles), otherwise give an order.
 function handleClick(e) {
+  if (aimPower(e)) return;
   const u = unitUnderPointer(e);
   if (u && u.team === PLAYER) {
+    if (!isMine(u)) return; // a teammate's
     if (!e.shiftKey) selected = new Set([u.id]);
     else if (selected.has(u.id)) selected.delete(u.id);
     else selected.add(u.id);
@@ -187,7 +200,7 @@ function selectInBox(box, additive) {
   const [left, top] = fromClient(Math.min(box.x, box.startX), Math.min(box.y, box.startY));
   const [right, bottom] = fromClient(Math.max(box.x, box.startX), Math.max(box.y, box.startY));
   if (!additive) selected = new Set();
-  for (const u of playerUnits()) {
+  for (const u of myUnits()) {
     const [sx, sy] = toScreen(u.x, u.y, unitTop(u) * 0.5);
     if (sx >= left && sx <= right && sy >= top && sy <= bottom) selected.add(u.id);
   }
@@ -246,7 +259,7 @@ canvas.addEventListener('pointerdown', e => {
   fling = { x: 0, y: 0 };
   canvas.setPointerCapture(e.pointerId);
   if (isTouch(e) || e.button === 1) { pressPointer(e); return; }
-  if (e.button === 2 || e.ctrlKey) { issueOrder(e); return; } // right click, or ctrl-click on a Mac
+  if (e.button === 2 || e.ctrlKey) { if (!aimPower(e)) issueOrder(e); return; } // right click, or ctrl-click on a Mac
   if (e.button === 0) drag = { startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointermove', e => {
@@ -304,6 +317,7 @@ cardBar.addEventListener('click', e => {
   const card = e.target.closest('.card');
   const u = card && unitInSlot(+card.dataset.slot);
   if (!u) return;
+  if (!isMine(u)) { follow = -1; fling = { x: 0, y: 0 }; centerCameraOn([u.id]); return; } // a teammate's: just look
   if (e.shiftKey) selected.add(u.id);
   else if (selected.size === 1 && selected.has(u.id)) { follow = u.id; fling = { x: 0, y: 0 }; } // clicked again: follow it
   else selected = new Set([u.id]);
@@ -313,8 +327,8 @@ cardBar.addEventListener('click', e => {
 const selectedMechs = () => [...selected].map(liveUnit).filter(u => u?.team === PLAYER && u.body);
 // A mode goes on for the selection unless every selected mech already has it.
 function toggleMode(flag) {
-  const mechs = selectedMechs(), on = !mechs.every(u => u[flag]);
-  for (const u of mechs) u[flag] = on;
+  const mechs = selectedMechs();
+  giveOrder({ kind: 'mode', ids: mechs.map(u => u.id), flag, on: !mechs.every(u => u[flag]) });
 }
 function zoomBy(factor) {
   const centre = { x: viewW / 2, y: viewH / 2 };
@@ -323,17 +337,18 @@ function zoomBy(factor) {
 
 // Orders that don't need a point on the ground: by key, and by button (#cmds).
 const COMMANDS = {
-  all: () => { selected = new Set(playerUnits().map(u => u.id)); },
-  stop: () => { for (const u of selectedMechs()) { u.path = []; u.order = null; } },
+  all: () => { selected = new Set(myUnits().map(u => u.id)); },
+  stop: () => giveOrder({ kind: 'stop', ids: selectedMechs().map(u => u.id) }),
   override: () => toggleMode('heatOverride'),
   silent: () => toggleMode('silent'),
   cm: () => toggleMode('cmHold'),
+  power: armPower,
   centre: () => centerCameraOn([...selected]),
   zoomIn: () => zoomBy(1.2),
   zoomOut: () => zoomBy(1 / 1.2),
   pause: () => togglePause(),
 };
-const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', ' ': 'centre' };
+const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', f: 'power', ' ': 'centre' };
 
 document.getElementById('cmds').addEventListener('click', e => {
   const button = e.target.closest('[data-cmd]');
@@ -349,6 +364,7 @@ addEventListener('keydown', e => {
   if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs')) return; // Space works the controls there
   if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
   if (key === 'escape') { // with the Options panel open, Esc only closes that
+    if (phase === 'play' && liveUnit(aiming)) { aiming = -1; return; }
     if (!e.repeat && !optionsPanel.matches(':popover-open')) togglePause();
     return;
   }
@@ -358,14 +374,14 @@ addEventListener('keydown', e => {
 
   if (['1', '2', '3', '4'].includes(key)) {
     const u = unitInSlot(+key - 1);
-    if (u) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
+    if (u && isMine(u)) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
     if (!e.repeat) {
       const now = performance.now();
       if (u && lastPick.key === key && now - lastPick.t <= DOUBLE_PRESS_MS) { follow = -1; fling = { x: 0, y: 0 }; centerCameraOn([u.id]); }
       lastPick = { key, t: now };
     }
   }
-  if (key in KEY_COMMANDS && !(e.repeat && ['h', 'e', 'c'].includes(key))) COMMANDS[KEY_COMMANDS[key]]();
+  if (key in KEY_COMMANDS && !(e.repeat && ['h', 'e', 'c', 'f'].includes(key))) COMMANDS[KEY_COMMANDS[key]]();
 });
 addEventListener('keyup', e => keysDown.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keysDown.clear());

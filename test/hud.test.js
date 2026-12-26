@@ -18,7 +18,7 @@ test('the command panel holds the map and a button per order; objectives sit apa
   const panel = html.slice(html.indexOf('id="mfd"'), html.indexOf('id="tasks"'));
   for (const id of ['status', 'minimap', 'data', 'cmds']) assert.match(panel, new RegExp(`id="${id}"`), id + ' not in the panel');
   assert.deepEqual([...panel.matchAll(/data-cmd="(\w+)"/g)].map(m => m[1]),
-    ['all', 'stop', 'override', 'silent', 'cm', 'centre', 'zoomIn', 'zoomOut', 'pause']);
+    ['all', 'stop', 'override', 'silent', 'cm', 'power', 'centre', 'zoomIn', 'zoomOut', 'pause']);
   assert.match(html, /id="tasks"[\s\S]*id="objective"/);
   assert.doesNotMatch(html, /id="top-bar"/);
 });
@@ -105,21 +105,21 @@ test('on the field: our picked mech is named, the ordered target marked, hostile
   assert.ok(got.theirs.includes(got.PALETTE.alert) && got.theirs.includes(got.PALETTE.signal) && !got.theirs.includes(got.PALETTE.key), 'theirs ' + got.theirs);
 });
 
-test('on a phone the field is less busy: picked mechs are numbered, range rings only for one mech', () => {
+test('on a phone the field is less busy: picked mechs are numbered, range rings for up to two mechs', () => {
   const marks = size => JSON.parse(loadGame(size).run(`{
     showBriefing(); phase = 'play'; overlay.hidden = true;
     const texts = [], real = { fillText: ctx.fillText, arc: ctx.arc };
     let arcs = 0;
     ctx.fillText = t => texts.push(t); ctx.arc = () => arcs++;
     const rings = ids => { selected = new Set(ids); arcs = 0; drawRangeRings(); return arcs; };
-    const all = playerUnits().map(u => u.id), four = rings(all), one = rings(all.slice(0, 1));
+    const all = playerUnits().map(u => u.id), four = rings(all), two = rings(all.slice(0, 2)), one = rings(all.slice(0, 1));
     drawUnitMarks(playerUnits().slice(0, 1));
     Object.assign(ctx, real);
-    JSON.stringify({ texts, four, one });
+    JSON.stringify({ texts, four, two, one });
   }`));
   const desk = marks({}), phone = marks({ width: 390, height: 664 });
   assert.ok(desk.four > desk.one && desk.one > 0 && desk.texts[0].includes('HARE'), JSON.stringify(desk));
-  assert.deepEqual(phone, { texts: ['1'], four: 0, one: desk.one });
+  assert.deepEqual(phone, { texts: ['1'], four: 0, two: desk.two, one: desk.one });
 });
 
 test('a tap on the objectives unfolds the list', () => {

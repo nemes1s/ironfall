@@ -22,6 +22,7 @@ const VIEW = `JSON.stringify({
     id: u.id, slot: u.slot, type: u.type, x: u.x, y: u.y, hp: u.hp, maxHp: s.maxHp, range: s.range,
     sight: s.sight, weapon: s.weapon, size: s.size, top: unitTop(u), selected: selected.has(u.id),
     override: !!u.heatOverride, hot: Object.values(u.body.modules).some(m => m.hot), // OVR, hot pips on its card
+    power: canUlt(u), // PWR lit on its card
     disarmed: disarmed(u), silent: !!u.silent, cmHold: !!u.cmHold, locked: warnedOf(u),
     cm: Object.fromEntries(modulesWith(u, 'cm').map(id => [moduleOf(u, id).kind, u.body.modules[id].ammo])) }; }), // no lit gun pip; SIL on the doll
   seen: units.filter(u => u.team !== PLAYER && u.hp > 0 && canSee(PLAYER, u)).map(u => { const s = statsOf(u); return {
@@ -181,6 +182,17 @@ class Driver {
   heatOverride() { this.key('h'); } // toggles it for the selection
   silent() { this.key('e'); } // toggles silent running for the selection
   countermeasures() { this.key('c'); } // toggles holding countermeasures for the selection
+  // Use mech `id`'s power, on the spot (x, y) if it needs one.
+  power(id, view, x, y) {
+    this.select([id], view);
+    this.key('f');
+    if (this.g.run('aiming') < 0) return true; // needs no spot: gone off
+    const p = this.aimAt(x, y);
+    if (!p) { this.key('Escape'); return false; }
+    this.leftClick(p);
+    this.log(`power ${view.mine.find(m => m.id === id).type} at (${Math.round(x)},${Math.round(y)})`);
+    return true;
+  }
   pause() { this.key('Escape'); }
 
   // ---- Screens and options ------------------------------------------------------

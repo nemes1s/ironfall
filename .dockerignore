@@ -1,0 +1,8 @@
+# Nothing else in the project is even sent to the image builder.
+*
+!index.html
+!style.css
+!js
+!server/go.mod
+!server/go.sum
+!server/*.go
