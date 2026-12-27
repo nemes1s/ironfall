@@ -300,6 +300,30 @@ test('the lab opens a refit hangar with a diagram, mount bays and shop cards', (
   assert.doesNotMatch(html, /<ul class="mounts">/);
 });
 
+test('a drone bay only fits kinds that mount allows', () => {
+  const g = setup();
+  const got = json(g, `(() => {
+    campaign = newCampaign();
+    campaign.credits = 9000;
+    addStore('strikeBay', 1); addStore('spotterBay', 1); addStore('picketBay', 1); addStore('reconBay', 1); addStore('reconBay', 1);
+    const uid = item => campaign.stores.find(s => s.item === item).uid;
+    return {
+      hareStrike: fitStore('hare', 'bay', uid('strikeBay')),
+      hareSpot: fitStore('hare', 'bay', uid('spotterBay')),
+      hareRecon: fitStore('hare', 'bay', uid('reconBay')),
+      mortarStrike: fitStore('mortar', 'bay', uid('strikeBay')),
+      lancerRecon: fitStore('lancer', 'bay', uid('reconBay')),
+      lancerSpot: fitStore('lancer', 'bay', uid('spotterBay')),
+    };
+  })()`);
+  assert.equal(got.hareStrike, false);
+  assert.equal(got.hareSpot, false);
+  assert.equal(got.hareRecon, true);
+  assert.equal(got.mortarStrike, true);
+  assert.equal(got.lancerRecon, false);
+  assert.equal(got.lancerSpot, true);
+});
+
 test('a store card offers Fit only for the selected mount', () => {
   const g = loadGame();
   g.run(`campaign = newCampaign(); addStore('lightLaser', 1); addStore('reconBay', 1); showRefit('hare')`);

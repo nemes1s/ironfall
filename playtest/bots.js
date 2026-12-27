@@ -12,8 +12,9 @@ const centroid = units => ({ x: units.reduce((s, u) => s + u.x, 0) / units.lengt
 const nearest = (list, from) => list.reduce((best, o) => (!best || dist(o, from) < dist(best, from) ? o : best), null);
 const button = (v, action) => v.buttons.find(b => b.action === action && !b.disabled);
 const takeJob = v => v.buttons.find(b => b.action === 'take' && !b.disabled);
+const talkPick = v => v.buttons.find(b => b.action === 'talk-choice' && !b.disabled && b.choice !== 'talk-leave');
 const onStarMap = v => !!takeJob(v) || v.buttons.some(b => b.action === 'travel' || b.action === 'petition');
-const leaveScreen = v => button(v, 'deploy') ?? button(v, 'starmap') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume') ?? takeJob(v);
+const leaveScreen = v => button(v, 'deploy') ?? button(v, 'starmap') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume') ?? talkPick(v) ?? takeJob(v);
 
 // Upgrade wish list for a careful player: armour the tank, then sharpen the damage dealers.
 const LAB_PLAN = [
@@ -45,17 +46,55 @@ const tactician = () => ({
   thinkEvery: 0.5,
   explorer: new Explorer(),
   intent: null,
+  hung: false,
+  crewed: false,
+  seated: false,
+  dressed: false,
   healing: new Map(), // mech id -> crate it is walking to
   crates: [],         // every crate seen and not yet walked over
 
   screen(d, v) {
+    if (talkPick(v)) { d.press(talkPick(v)); return; }
+    const onHangar = v.buttons.some(b => b.action === 'deploy-mech');
+    const onStore = v.buttons.some(b => b.action === 'buy-skin' || b.action === 'buy-holo' || b.action === 'wear-skin');
+    const onCrew = !onStore && !onStarMap(v) && button(v, 'starmap') && !button(v, 'lab') && !button(v, 'deploy')
+      && !v.buttons.some(b => b.action === 'buy');
+    if (onHangar) {
+      const deploy = v.buttons.find(b => b.action === 'deploy-mech' && /deploy/i.test(b.label) && !b.disabled);
+      if (deploy) { d.press(deploy); return; }
+      const buy = v.buttons.find(b => b.action === 'buy-mech' && !b.disabled);
+      if (buy) { d.press(buy); return; }
+      d.press(button(v, 'starmap'));
+      return;
+    }
+    if (onCrew) {
+      const hire = v.buttons.find(b => b.action === 'hire-crew' && !b.disabled);
+      if (hire) { d.press(hire); return; }
+      const seat = v.buttons.find(b => b.action === 'assign-pilot' && !b.disabled);
+      if (seat && !this.seated) { this.seated = true; d.press(seat); return; }
+      d.press(button(v, 'starmap'));
+      return;
+    }
+    if (onStore) {
+      const skin = v.buttons.find(b => b.action === 'buy-skin' && !b.disabled);
+      if (skin) { d.press(skin); return; }
+      d.press(button(v, 'starmap') ?? button(v, 'brief') ?? button(v, 'modes'));
+      return;
+    }
     if (onStarMap(v)) {
+      const buy = v.buttons.find(b => b.action === 'buy-mech' && !b.disabled);
+      if (buy) { d.press(buy); return; }
+      if (button(v, 'hangar') && !this.hung) { this.hung = true; d.press(button(v, 'hangar')); return; }
+      if (button(v, 'crew') && !this.crewed) { this.crewed = true; d.press(button(v, 'crew')); return; }
       if (!this.shopped && button(v, 'lab')) { this.shopped = true; d.press(button(v, 'lab')); return; }
       const job = takeJob(v);
       if (job) { d.press(job); return; }
     }
-    if (button(v, 'starmap') && !button(v, 'deploy') && !onStarMap(v) && !v.buttons.some(b => b.action === 'buy' || b.action === 'refit')) {
-      this.shopped = false; d.press(button(v, 'starmap')); return;
+    if (button(v, 'starmap') && button(v, 'lab') && !button(v, 'deploy') && !onStarMap(v)
+      && !v.buttons.some(b => b.action === 'buy' || b.action === 'refit' || b.action === 'deploy-mech')) {
+      this.shopped = false; this.hung = false; this.crewed = false; this.seated = false; this.dressed = false;
+      d.press(button(v, 'starmap'));
+      return;
     }
     if (button(v, 'lab') && !this.shopped) { this.shopped = true; d.press(button(v, 'lab')); return; }
     if (v.buttons.some(b => b.action === 'buy')) {
@@ -63,6 +102,11 @@ const tactician = () => ({
         const b = v.buttons.find(b => b.action === 'buy' && b.mech === mech && b.upgrade === upgrade && !b.disabled);
         if (b) { d.press(b); return; }
       }
+      for (const upgrade of ['armor', 'weapons', 'targeting', 'cooling']) {
+        const b = v.buttons.find(b => b.action === 'buy' && b.upgrade === upgrade && !b.disabled);
+        if (b) { d.press(b); return; }
+      }
+      if (!this.dressed && button(v, 'heraldry')) { this.dressed = true; d.press(button(v, 'heraldry')); return; }
       d.press(button(v, 'starmap') ?? button(v, 'brief'));
       return;
     }
@@ -145,7 +189,9 @@ const tactician = () => ({
     }
     // Then turrets in the way, then objective targets in sight.
     const turret = nearest(enemies.filter(e => e.weapon && e.kind === 'structure' && dist(e, center) < 520), center);
-    const goalTarget = nearest(enemies.filter(e => e.primary), center) ?? nearest(enemies.filter(e => e.objective), center);
+    const primaryOpen = v.objectives.some(o => o.primary && o.status === 'open');
+    const goalTarget = nearest(enemies.filter(e => e.primary), center)
+      ?? (primaryOpen ? null : nearest(enemies.filter(e => e.objective), center));
     const target = turret ?? goalTarget;
     if (target) return order(ids, 'attack' + target.id, () => d.attack(target));
 
@@ -168,6 +214,7 @@ const rusher = () => ({
   intent: null,
 
   screen(d, v) {
+    if (talkPick(v)) { d.press(talkPick(v)); this.intent = null; this.explorer = new Explorer(40); return; }
     d.press(leaveScreen(v));
     this.intent = null; this.explorer = new Explorer(40);
   },
@@ -243,6 +290,7 @@ const refitter = () => {
     mech: 0,
     screen(d, v) {
       const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'shop');
+      if (talkPick(v)) { d.press(talkPick(v)); return; }
       if (button(v, 'brief') && !onBrief && !onLab && !onRefit) { this.shopped = false; this.mech = 0; this.tried.clear(); }
       if (!this.shopped && onBrief) { d.press(button(v, 'lab')); return; }
       if (!this.shopped && onLab) {

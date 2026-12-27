@@ -29,7 +29,7 @@ const sh = (cmd, opts = {}) => {
 const git = cmd => sh('git ' + cmd);
 const node = process.execPath;
 const log = msg => { const line = `[autoloop] ${msg}`; console.log(line); fs.appendFileSync(path.join(OUT, 'autoloop.log'), line + '\n'); };
-const unitTestCmd = 'node --test test/*.test.js';
+const unitTestCmd = 'node tools/unit.js';
 
 const findingKey = f => f.kind + ':' + f.detail.replace(/#\d+/g, '#').replace(/\d+(\.\d+)?/g, 'N');
 

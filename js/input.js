@@ -160,7 +160,9 @@ function issueOrder(e) {
     return;
   }
   const { x, y } = groundUnderPointer(e);
-  giveOrder({ kind: 'move', ids, x, y });
+  const jumping = typeof jumpArmed !== 'undefined' && jumpArmed;
+  giveOrder({ kind: jumping ? 'jump' : 'move', ids, x, y });
+  if (jumping) jumpArmed = false;
   SOUNDS.moveOrder();
   pings.push({ x, y, life: 0.6, color: PALETTE.key });
 }
@@ -348,7 +350,8 @@ const COMMANDS = {
   zoomOut: () => zoomBy(1 / 1.2),
   pause: () => togglePause(),
 };
-const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', f: 'power', ' ': 'centre' };
+const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', f: 'power', ' ': 'centre', j: 'jump' };
+COMMANDS.jump = () => { jumpArmed = !jumpArmed; };
 
 document.getElementById('cmds').addEventListener('click', e => {
   const button = e.target.closest('[data-cmd]');

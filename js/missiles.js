@@ -31,13 +31,18 @@ const roundsLeft = u => launchersOf(u).reduce((n, id) => n + u.body.modules[id].
 const designatorsOf = team => units.filter(u => u.team === team && u.hp > 0 && u.body && powered(u)
   && modulesWith(u, 'designator').some(id => isWorking(u, id)));
 // Drones that mark what they see for laser rockets, from above the rock.
-const lasedFromAbove = (team, target) => drones.some(d => d.team === team && DRONES[d.kind].lases && distance(d, target) <= DRONES[d.kind].sight && smokeStop([d.x, d.y], [target.x, target.y]) === 1);
+const lasedFromAbove = (team, target) => drones.some(d => d.team === team && DRONES[d.kind]?.lases && distance(d, target) <= DRONES[d.kind].sight && smokeStop([d.x, d.y], [target.x, target.y]) === 1);
+const spottersOf = team => drones.filter(d => d.team === team && d.kind === 'spotter' && d.hp > 0);
+const lasersOf = team => designatorsOf(team).length + spottersOf(team).length;
 const sightLine = (a, b) => sightThrough([a.x, a.y], [b.x, b.y]);
+const spotterPaints = (d, target) => d.targetId === target.id && distance(d, target) <= DRONES.spotter.paint
+  && smokeStop([d.x, d.y], [target.x, target.y]) === 1;
 
 // What keeps a guided missile on `target`: a friend lasing it (laser), or its shooter still
 // tracking and seeing it (wire, and seekers before launch).
 function hasContact(guidance, team, shooter, target) {
-  if (guidance === 'laser') return designatorsOf(team).some(d => !d.silent && distance(d, target) <= MODULE_ROLES.designator.range && sightLine(d, target)) || lasedFromAbove(team, target);
+  if (guidance === 'laser') return designatorsOf(team).some(d => !d.silent && distance(d, target) <= MODULE_ROLES.designator.range && sightLine(d, target))
+    || spottersOf(team).some(d => spotterPaints(d, target)) || lasedFromAbove(team, target);
   const t = trackOf(team, target);
   if (!shooter || !powered(shooter) || t?.age !== 0 || t.level < 2) return false;
   const bare = lineOfSight([shooter.x, shooter.y], [target.x, target.y]); // radio gets through smoke
@@ -88,7 +93,7 @@ function tryLaunch(u, target, dt = 0) {
     if (!m.ammo || d > def.range || d < def.minRange) continue;
     if (clearShot(u, target, def.spread, 0) || clearShot(u, target, def.spread, def.splash)) continue;
     // With no designator left on the team, a laser pod fires unguided.
-    const guidance = def.guidance === 'laser' && !designatorsOf(u.team).length && !lasedFromAbove(u.team, target) ? null : def.guidance ?? null;
+    const guidance = def.guidance === 'laser' && !lasersOf(u.team) && !lasedFromAbove(u.team, target) ? null : def.guidance ?? null;
     if (guidance && !holdLock(u, target, guidance, def.lockTime, dt)) continue;
     if (missionTime < (m.readyAt ?? 0) || (u.body && !(u.heatOverride || belowHold(u, id)))) continue;
     const n = Math.min(pod.salvo, m.ammo), from = [u.x, u.y, unitTop(u) * 0.85];
@@ -126,6 +131,7 @@ function seek(m) {
     top = score;
   };
   for (const o of units) if (o.hp > 0 && o.id !== m.sourceId) weigh(o.id, [o.x, o.y, chestHeight(o)], () => Math.min(...channels.map(c => signature(o, c))));
+  for (const d of drones) if (d.kind === 'decoy' && d.hp > 0) weigh(d.id, [d.x, d.y, d.z], () => Math.min(...channels.map(c => DRONES.decoy[c] ?? 0)));
   for (const c of clouds) if (COUNTERMEASURES[c.kind].channel) weigh(c.id, [c.x, c.y, c.z], () => Math.min(...channels.map(ch => decoyReading(c, ch))));
   return best;
 }
@@ -235,8 +241,11 @@ function updateMissiles(dt) {
     if (hit) return detonate(m, lerp3(from, to, hit.t), hit.unit);
     if (to[2] <= 0) return detonate(m, lerp3(from, to, from[2] / (from[2] - to[2])), null);
     [m.x, m.y, m.z] = to;
-    const decoy = m.guidance && m.seekId < 0 && clouds.find(c => c.id === m.seekId);
-    if (decoy && Math.hypot(decoy.x - m.x, decoy.y - m.y, decoy.z - m.z) < SEEKER.fuse) return detonate(m, to, null);
+    const decoy = m.guidance && m.seekId < 0 && (clouds.find(c => c.id === m.seekId) || drones.find(d => d.id === m.seekId && d.kind === 'decoy'));
+    if (decoy && Math.hypot(decoy.x - m.x, decoy.y - m.y, decoy.z - m.z) < SEEKER.fuse) {
+      if (decoy.drone) decoy.hp = 0;
+      return detonate(m, to, null);
+    }
     if (m.fuel <= 1e-9) return detonate(m, to, null);
     const [lx, ly] = laneOf(m, missionTime);
     exhaust(m.x + lx - m.vx * 0.04, m.y + ly - m.vy * 0.04, m.z - m.vz * 0.04);
@@ -279,7 +288,7 @@ function detonate(m, at, unit) {
 
 // Where a bay would send its drone now: { targetId?, spot? }, or null to hold it.
 function droneTask(u, spec, kind) {
-  if (kind === 'recon') return missionTime > 1 ? {} : null;
+  if (ORBIT_DRONES.includes(kind) && kind !== 'spotter') return missionTime > 1 ? {} : null;
   if (kind === 'loiter') {
     const known = [...tracks[u.team]].filter(([id, t]) => liveUnit(id)?.team === otherSide(u.team) && distance(u, t) <= spec.range) // any blip
       .sort(([, a], [, b]) => distance(u, a) - distance(u, b))[0];
@@ -340,11 +349,22 @@ const spotted = d => units.filter(o => o.team === otherSide(d.team) && o.hp > 0 
 function flyDrone(d, dt) {
   const spec = DRONES[d.kind], carrier = liveUnit(d.sourceId);
   if ((d.life -= dt) <= 0 || d.hp <= 0) return false;
-  if (d.kind === 'recon') {
+  if (d.kind === 'recon' || d.kind === 'picket' || d.kind === 'decoy') {
     if (carrier) d.spot = { x: carrier.x, y: carrier.y };
     circle(d, d.spot, spec.orbit, spec.speed, dt);
   } else if (d.kind === 'overwatch') circle(d, d.spot, spec.orbit, spec.speed, dt);
-  else if (d.kind === 'loiter') {
+  else if (d.kind === 'relay') {
+    const mates = units.filter(o => o.team === d.team && o.hp > 0 && statsOf(o).kind === 'mech');
+    d.spot = mates.length
+      ? { x: mates.reduce((s, o) => s + o.x, 0) / mates.length, y: mates.reduce((s, o) => s + o.y, 0) / mates.length }
+      : carrier ? { x: carrier.x, y: carrier.y } : d.spot;
+    circle(d, d.spot, spec.orbit, spec.speed, dt);
+  } else if (d.kind === 'spotter') {
+    const prey = liveUnit(d.targetId);
+    if (prey) d.spot = { x: prey.x, y: prey.y };
+    else if (carrier) d.spot = { x: carrier.x, y: carrier.y };
+    circle(d, d.spot, spec.orbit, spec.speed, dt);
+  } else if (d.kind === 'loiter') {
     const target = liveUnit(d.targetId ?? -1) ?? spotted(d);
     d.targetId = target?.id ?? null;
     if (target) return !dive(d, target, spec.speed, dt);

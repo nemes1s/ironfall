@@ -13,6 +13,7 @@ let massifSeed = 0;
 let massif = [];              // per mesh point: [x, y, z], or null away from rock
 let trees = [];               // {x, y, sprite, size, flip, fall 0..1, dir: screen lean when down, brush: crushed}
 const rockSprites = new Map(); // tile -> {canvas, left, top, w, h, dim}; one per tile, to bound memory
+const rockChunks = new Map(); // 2×2 tiles with the same fog dim, so a fight blits fewer rock pictures
 
 const massifVertex = (i, j) => massif[j * MESH_W + i] ?? null;
 
@@ -25,6 +26,7 @@ function buildMassif(seed) {
   massif = new Array(MESH_W * MESH_H).fill(null);
   massifSeed = seed;
   rockSprites.clear();
+  rockChunks.clear();
 
   // Steps in from the rim, breadth first.
   const depth = new Int16Array(MESH_W * MESH_H).fill(-1), queue = [];
@@ -182,6 +184,34 @@ function rockSprite(tx, ty, dim) {
 function drawRock(tx, ty, dim) {
   const s = rockSprite(tx, ty, dim);
   ctx.drawImage(s.canvas, s.left, s.top, s.w, s.h);
+}
+
+// One picture for rock tiles (cx*2, cy*2)..+1 that share a fog dim.
+function rockChunkSprite(cx, cy, dim) {
+  const key = `${cx},${cy},${dim ? 1 : 0}`;
+  let chunk = rockChunks.get(key);
+  if (chunk) return chunk;
+  const tiles = [];
+  for (let ty = cy * 2; ty < cy * 2 + 2 && ty < MAP_H; ty++)
+    for (let tx = cx * 2; tx < cx * 2 + 2 && tx < MAP_W; tx++)
+      if (isRock(tx, ty)) tiles.push({ tx, ty, s: rockSprite(tx, ty, dim) });
+  if (!tiles.length) return null;
+  tiles.sort((a, b) => (a.tx + a.ty) - (b.tx + b.ty));
+  const left = Math.min(...tiles.map(t => t.s.left));
+  const top = Math.min(...tiles.map(t => t.s.top));
+  const w = Math.max(...tiles.map(t => t.s.left + t.s.w)) - left;
+  const h = Math.max(...tiles.map(t => t.s.top + t.s.h)) - top;
+  const canvas = canvasOf(Math.ceil(w * ROCK_SCALE), Math.ceil(h * ROCK_SCALE)), c = canvas.getContext('2d');
+  c.setTransform(ROCK_SCALE, 0, 0, ROCK_SCALE, -left * ROCK_SCALE, -top * ROCK_SCALE);
+  for (const { s } of tiles) c.drawImage(s.canvas, s.left, s.top, s.w, s.h);
+  chunk = { canvas, left, top, w: canvas.width / ROCK_SCALE, h: canvas.height / ROCK_SCALE };
+  rockChunks.set(key, chunk);
+  return chunk;
+}
+
+function drawRockChunk(cx, cy, dim) {
+  const s = rockChunkSprite(cx, cy, dim);
+  if (s) ctx.drawImage(s.canvas, s.left, s.top, s.w, s.h);
 }
 
 // ---- Plants ----------------------------------------------------------------

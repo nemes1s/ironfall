@@ -12,13 +12,15 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const root = path.join(__dirname, '..');
+const assetPath = src => src.split('?')[0];
 const scriptPaths = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  .matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
+  .matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => assetPath(m[1]));
 const compiled = new Map(); // path -> vm.Script, so many loads stay cheap
 
 const envPatch = process.env.IRONFALL_PATCH ? require(path.resolve(process.env.IRONFALL_PATCH)) : null;
 
 function script(src, patch) {
+  src = assetPath(src);
   if (patch?.[src]) {
     const original = fs.readFileSync(path.join(root, src), 'utf8'), patched = patch[src](original);
     if (patched === original) throw new Error(`patch for ${src} changed nothing`);
@@ -72,7 +74,14 @@ function hudLayout(w, h) {
 }
 
 function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console, globals = {} } = {}) {
-  if (envPatch) patch = { ...envPatch, ...patch };
+  if (envPatch) {
+    const merged = { ...envPatch, ...patch };
+    for (const src of Object.keys(envPatch)) if (patch?.[src]) {
+      const envFn = envPatch[src], testFn = patch[src];
+      merged[src] = s => testFn(envFn(s));
+    }
+    patch = merged;
+  }
   let now = 0, frames = [];
 
   // A silent audio device that ends sounds on time.

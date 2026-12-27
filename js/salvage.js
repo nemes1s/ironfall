@@ -1,11 +1,15 @@
 // Salvage, stores and the basic shop. Kill credits stay on the `bounty` counter.
 
 let wrecks = [];
+let playerWrecks = [];
 let nextStore = 1;
-let lastSalvage = { recovered: [], lost: [] };
+let lastSalvage = { recovered: [], lost: [], mechs: [] };
 
-on('missionStart', () => { wrecks = []; lastSalvage = { recovered: [], lost: [] }; });
-on('destroy', e => { if (e.unit.team === ENEMY) wrecks.push(e.unit); });
+on('missionStart', () => { wrecks = []; playerWrecks = []; lastSalvage = { recovered: [], lost: [], mechs: [] }; });
+on('destroy', e => {
+  if (e.unit.team === ENEMY) wrecks.push(e.unit);
+  if (e.unit.team === PLAYER && e.unit.body) playerWrecks.push(e.unit);
+});
 
 const storeByUid = uid => campaign.stores.find(s => s.uid === uid);
 
@@ -34,13 +38,17 @@ function recoverWreck(u) {
 }
 
 function recoverSalvage() {
-  lastSalvage = { recovered: [], lost: [] };
+  lastSalvage = { recovered: [], lost: [], mechs: [] };
   for (const u of wrecks) {
     const got = recoverWreck(u);
     lastSalvage.recovered.push(...got.recovered);
     lastSalvage.lost.push(...got.lost);
   }
+  if (typeof recoverMechHulls === 'function') {
+    lastSalvage.mechs = recoverMechHulls([...playerWrecks, ...wrecks.filter(u => u.body)]);
+  }
   wrecks = [];
+  playerWrecks = [];
 }
 
 function buyItem(item) {
@@ -85,16 +93,21 @@ function migrateCampaign(saved) {
   return ensureShip(c);
 }
 
-const campaignFit = type => campaign.loadouts?.[type] ?? stockFit(type);
+const campaignFit = key => campaign.loadouts?.[key] ?? stockFit(typeof mechType === 'function' ? mechType(key) : key);
 const sameFit = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Stock fits clone BODIES.modules so tests that patch that table still land on the unit.
-const spawnFit = type => {
-  const fit = campaignFit(type);
+const spawnFit = key => {
+  const type = typeof mechType === 'function' ? mechType(key) : key;
+  const fit = campaignFit(key);
   return sameFit(fit, stockFit(type)) ? undefined : fit;
 };
 
 const sizeOk = (item, mount) => SIZE_RANK[item.size] <= SIZE_RANK[mount.size];
+const CORE_ACCEPTS = ['reactor', 'sensor', 'sink', 'actuator'];
+const coreMounts = type => Object.entries(BODIES[type]?.mounts || {}).filter(([, m]) => CORE_ACCEPTS.includes(m.accepts)).map(([id]) => id);
+const actuatorMounts = type => Object.entries(BODIES[type]?.mounts || {}).filter(([, m]) => m.accepts === 'actuator').map(([id]) => id);
 const CORE_MOUNTS = ['reactor', 'sensor', 'sink', 'actL', 'actR'];
+const isCoreMount = (type, mount) => coreMounts(typeof mechType === 'function' ? mechType(type) : type).includes(mount);
 
 function fitHasGun(type, fit) {
   return Object.entries(fit).some(([id, item]) => {
@@ -104,13 +117,15 @@ function fitHasGun(type, fit) {
 }
 
 function legalFit(type, fit) {
+  type = typeof mechType === 'function' ? mechType(type) : type;
   const mounts = BODIES[type].mounts;
-  for (const id of CORE_MOUNTS) if (!fit[id] || ITEMS[fit[id]]?.role !== mounts[id].accepts) return false;
-  if (fit.actL !== fit.actR) return false;
+  for (const id of coreMounts(type)) if (!fit[id] || ITEMS[fit[id]]?.role !== mounts[id].accepts) return false;
+  const acts = actuatorMounts(type).map(id => fit[id]);
+  if (acts.some(item => item !== acts[0])) return false;
   for (const [id, itemId] of Object.entries(fit)) {
     if (!itemId) continue;
     const mount = mounts[id], item = ITEMS[itemId];
-    if (!mount || !item || item.role !== mount.accepts || !sizeOk(item, mount)) return false;
+    if (!mount || !item || item.role !== mount.accepts || !sizeOk(item, mount) || !bayKindOk(item, mount)) return false;
   }
   return fitHasGun(type, fit);
 }
@@ -123,21 +138,26 @@ function returnFitted(type, mount) {
 }
 
 function fitStore(type, mount, uid) {
-  const row = storeByUid(uid), slot = BODIES[type]?.mounts[mount];
+  const key = type, chassis = typeof mechType === 'function' ? mechType(type) : type;
+  const row = storeByUid(uid), slot = BODIES[chassis]?.mounts[mount];
   if (!row || !slot) return false;
   const item = ITEMS[row.item];
-  if (!item || item.role !== slot.accepts || !sizeOk(item, slot)) return false;
+  if (!item || item.role !== slot.accepts || !sizeOk(item, slot) || !bayKindOk(item, slot)) return false;
   if (item.role === 'actuator') {
-    const other = mount === 'actL' ? 'actR' : 'actL';
-    const mate = campaign.stores.find(s => s.uid !== uid && s.item === row.item);
-    if (!mate) return false;
-    return fitPair(type, row, mate);
+    const need = actuatorMounts(chassis);
+    const mates = [row];
+    for (const s of campaign.stores) {
+      if (mates.length >= need.length) break;
+      if (s.uid !== uid && s.item === row.item) mates.push(s);
+    }
+    if (mates.length < need.length) return false;
+    return fitPair(type, mates);
   }
-  const next = { ...campaignFit(type), [mount]: row.item };
-  if (!legalFit(type, next)) return false;
+  const next = { ...campaignFit(key), [mount]: row.item };
+  if (!legalFit(chassis, next)) return false;
   const draw = Object.values(next).reduce((s, id) => s + itemPower(id), 0);
-  const supply = POWER_SUPPLY[type] + stockDraw(type) + (ITEMS[next.reactor]?.supply || 0);
-  const upgrades = Object.keys(UPGRADES).reduce((sum, key) => sum + levelOf(type, key) * UPGRADES[key].power, 0);
+  const supply = POWER_SUPPLY[chassis] + stockDraw(chassis) + (ITEMS[next.reactor]?.supply || 0);
+  const upgrades = Object.keys(UPGRADES).reduce((sum, uk) => sum + levelOf(key, uk) * UPGRADES[uk].power, 0);
   if (upgrades + draw > supply) return false;
   returnFitted(type, mount);
   campaign.stores = campaign.stores.filter(s => s.uid !== uid);
@@ -148,21 +168,24 @@ function fitStore(type, mount, uid) {
   return true;
 }
 
-function fitPair(type, left, right) {
-  const next = { ...campaignFit(type), actL: left.item, actR: right.item };
-  if (!legalFit(type, next)) return false;
-  returnFitted(type, 'actL'); returnFitted(type, 'actR');
-  campaign.stores = campaign.stores.filter(s => s.uid !== left.uid && s.uid !== right.uid);
+function fitPair(type, mates) {
+  const chassis = typeof mechType === 'function' ? mechType(type) : type;
+  const mounts = actuatorMounts(chassis);
+  const next = { ...campaignFit(type) };
+  for (const id of mounts) next[id] = mates[0].item;
+  if (!legalFit(chassis, next)) return false;
+  for (const id of mounts) returnFitted(type, id);
+  const used = new Set(mates.map(s => s.uid));
+  campaign.stores = campaign.stores.filter(s => !used.has(s.uid));
   campaign.loadouts[type] = next;
   campaign.fitted[type] ??= {};
-  campaign.fitted[type].actL = { item: left.item, condition: left.condition };
-  campaign.fitted[type].actR = { item: right.item, condition: right.condition };
+  mounts.forEach((id, i) => { campaign.fitted[type][id] = { item: mates[0].item, condition: mates[i].condition }; });
   saveCampaign();
   return true;
 }
 
 function stripMount(type, mount) {
-  if (CORE_MOUNTS.includes(mount)) return false;
+  if (isCoreMount(type, mount)) return false;
   const next = { ...campaignFit(type) };
   delete next[mount];
   if (!legalFit(type, next)) return false;
@@ -173,13 +196,16 @@ function stripMount(type, mount) {
 }
 
 function fitStock(type, mount) {
-  const stock = BODIES[type].mounts[mount]?.stock;
-  if (!stock && !CORE_MOUNTS.includes(mount) && BODIES[type].mounts[mount].accepts !== 'weapon' && BODIES[type].mounts[mount].accepts !== 'cm' && BODIES[type].mounts[mount].accepts !== 'designator' && BODIES[type].mounts[mount].accepts !== 'droneBay' && BODIES[type].mounts[mount].accepts !== 'pd' && BODIES[type].mounts[mount].accepts !== 'launcher')
+  const chassis = typeof mechType === 'function' ? mechType(type) : type;
+  const stock = BODIES[chassis].mounts[mount]?.stock;
+  const accepts = BODIES[chassis].mounts[mount].accepts;
+  if (!stock && !isCoreMount(chassis, mount) && !['weapon', 'cm', 'designator', 'droneBay', 'pd', 'launcher', 'jet'].includes(accepts))
     return false;
   if (ITEMS[campaignFit(type)[mount]]?.role === 'actuator') {
-    returnFitted(type, 'actL'); returnFitted(type, 'actR');
-    campaign.loadouts[type].actL = 'actuator';
-    campaign.loadouts[type].actR = 'actuator';
+    for (const id of actuatorMounts(chassis)) {
+      returnFitted(type, id);
+      campaign.loadouts[type][id] = 'actuator';
+    }
     saveCampaign();
     return true;
   }
@@ -194,11 +220,12 @@ function fitStock(type, mount) {
 }
 
 function applyFittedCondition(u) {
-  const recs = campaign.fitted?.[u.type];
+  const key = typeof unitKey === 'function' ? unitKey(u) : u.type;
+  const recs = campaign.fitted?.[key];
   if (!recs || !u.body) return;
   for (const [id, rec] of Object.entries(recs)) {
     const m = u.body.modules[id];
-    if (!m || campaign.damage?.[u.type]?.modules?.[id]) continue;
+    if (!m || campaign.damage?.[key]?.modules?.[id]) continue;
     m.hp = m.max * rec.condition;
   }
   syncHp(u);

@@ -85,7 +85,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 #objective small { color: var(--mute); }
 .touch-help { display: none; }
 @media (pointer: coarse) {
-  .touch-help { display: block; }
+  .touch-help { display: flex; }
   .mouse-help { display: none; }
 }
 
@@ -213,11 +213,6 @@ kbd { border: 1px solid var(--line); padding: 0 5px; font: 500 12px var(--ui); }
 details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; cursor: pointer; }
 
 .objectives { list-style: none; padding: 0; margin: 0 0 12px; }
-.objectives li { display: grid; grid-template-columns: 9px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--faint); }
-.objectives li::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--mute); }
-.objectives li.primary { font-weight: 600; }
-.objectives li.primary::before { border-color: var(--key); background: var(--key); }
-.objectives b { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--key); }
 
 .payout { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
 .payout td { padding: 7px 0; border-bottom: 1px solid var(--faint); }
@@ -226,6 +221,17 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 .payout tr.total td { border-bottom: 0; border-top: 1px solid var(--line); font-weight: 600; color: var(--key); }
 
 .dialog.wide { width: 100%; border-left: 0; }
+.talk-scene { display: block; width: 100%; max-height: 220px; object-fit: cover; margin: 8px 0 12px; background: var(--deep); }
+.talk-plate { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 18px; align-items: start; margin: 8px 0 16px; }
+.talk-portrait { display: block; width: 100%; max-width: 280px; min-height: 240px; height: auto; background: var(--deep); object-fit: cover; }
+.talk-copy { min-width: 0; }
+.talk-choices { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 12px; }
+.talk-choices .start-button, .talk-choices .secondary { width: 100%; }
+@media (max-width: 700px) {
+  .talk-plate { grid-template-columns: 1fr; }
+  .talk-portrait { max-width: 220px; }
+  .talk-scene { max-height: 160px; }
+}
 .star-map { display: block; width: 100%; max-height: 320px; margin: 8px 0 4px; background: rgba(6, 8, 18, .35); }
 .star-map line { stroke: var(--line); stroke-width: .45; }
 .star-map circle { fill: var(--mute); }
@@ -241,9 +247,45 @@ details summary { padding: 6px 0; font-size: 11px; font-weight: 600; letter-spac
 .contract .summary { color: var(--mute); font-size: 13px; line-height: 1.35; }
 .contract .kicker { align-items: flex-start; gap: 10px; margin: 0 0 8px; min-height: 0; }
 .contract .start-button { justify-self: start; margin-top: 0; }
-.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
-.mode-card { padding: 14px; }
+.logo-plate { display: flex; justify-content: center; margin: 8px 0 12px; }
+button.logo-plate { width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.logo-shield { width: 72px; height: 86px; }
+.livery { width: 64px; height: 80px; display: block; margin: 2px auto 4px; }
+.heraldry-shop .livery, .heraldry-wear .livery { width: 72px; height: 90px; }
+.livery-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.livery-pick { width: 48px; min-width: 48px; min-height: 48px; margin: 0; padding: 2px; }
+.livery-pick .livery { width: 40px; height: 50px; margin: 0; }
+.livery-pick.on { border-color: var(--key); }
+.logo-chip { display: inline-block; width: 22px; height: 22px; margin-right: 6px; vertical-align: -4px; border: 1px solid var(--line); }
+svg.logo-chip { background: #1a2238; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 12px 0; }
+.mode-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 120px; }
 .mode-card h2 { margin-top: 0; }
+.mode-card span, .mode-rule { color: var(--mute); font-size: 13px; line-height: 1.35; }
+.mode-progress { color: var(--text); font-size: 13px; font-weight: 600; }
+.mode-card .start-button, .mode-card .secondary, .mode-card .link { width: 100%; margin-top: 0; }
+.company-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.company-actions .secondary { width: 100%; margin-top: 0; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; margin: 0 0 12px; }
+.info-card { display: block; margin: 0 0 12px; padding: 10px 12px; font-size: 14px; line-height: 1.4; }
+.help-card, .stat-card, .obj-card, .pay-card, .result-card {
+  display: flex; flex-direction: column; gap: 4px; min-height: 72px; padding: 8px 10px;
+}
+.help-card.touch-help { display: none; }
+@media (pointer: coarse) {
+  .help-card.mouse-help { display: none; }
+  .help-card.touch-help { display: flex; }
+}
+.help-card b, .stat-card small, .obj-card small, .pay-card small, .result-card small {
+  font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--key);
+}
+.help-card span, .obj-card span { color: var(--text); font-size: 13px; line-height: 1.3; }
+.stat-card b, .pay-card b, .result-card b, .obj-card b { font: 200 22px/1.15 var(--num); font-variant-numeric: tabular-nums; }
+.obj-card.primary { background: var(--key); }
+.obj-card.primary::before { background: color-mix(in srgb, var(--deep) 62%, var(--black)); }
+.obj-card.primary small, .obj-card.primary span, .obj-card.primary b { color: var(--text); }
+.card-grid.hops .secondary { width: 100%; margin: 0; min-height: 48px; }
+.hull-card span, .hull-card small { display: block; color: var(--mute); font-size: 13px; margin: 0 0 6px; }
 .ship-strip { display: grid; grid-template-columns: 148px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; margin: 8px 0 12px; }
 .ship-strip .ship-hull { width: 148px; height: 52px; }
 .ship-strip b { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }

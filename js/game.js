@@ -22,26 +22,29 @@ const statsOf = u => u.stats;
 const liveUnit = id => units.find(u => u.id === id && u.hp > 0);
 const playerUnits = () => units.filter(u => u.team === PLAYER && u.hp > 0);
 
-function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYPES[type], heading = random() * 2 * PI, fit } = {}) {
+function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYPES[type], heading = random() * 2 * PI, fit, lanceId } = {}) {
   const unit = {
-    id: nextId++, type, team, slot, tag, stats, x, y, hp: stats.maxHp,
+    id: nextId++, type, team, slot, tag, stats, x, y, hp: stats.maxHp, lanceId: lanceId ?? (team === PLAYER ? type : undefined),
     heading, torso: heading,       // legs and torso turn separately
     gaitPhase: 0, moveBlend: 0,    // walk cycle and 0..1 how much it is walking
     path: [], order: null, targetId: -1,
     cooldown: random(), repathTimer: 0,
     homeX: x, homeY: y, wanderTimer: random() * 3, // enemy patrol area
     recoil: [0, 0], gunIndex: 0, hitFlash: 0,
-    body: stats.kind === 'mech' ? buildBody(type, stats, team === PLAYER ? spawnFit(type) : fit) : null,
+    body: stats.kind === 'mech' ? buildBody(type, stats, team === PLAYER ? spawnFit(lanceId ?? type) : fit) : null,
     armor: stats.kind !== 'mech' && stats.armor ? { ...stats.armor } : null, // mechs carry armor per part
+    z: 0,
   };
   units.push(unit);
   applyFitStats(unit);
+  if (typeof refillJets === 'function') refillJets(unit);
   return unit;
 }
 
 function applyFitStats(u) {
   if (!u.body) return;
-  const sensor = moduleOf(u, 'sensor'), act = moduleOf(u, 'actL') || moduleOf(u, 'actR');
+  const sensor = moduleOf(u, 'sensor');
+  const act = modulesWith(u, 'actuator').map(id => moduleOf(u, id)).find(m => m?.speed);
   const next = { ...u.stats };
   if (sensor?.sensors) next.sensors = sensor.sensors;
   if (sensor?.sight) next.sight = (next.sight ?? next.aggro ?? 0) * sensor.sight;
@@ -63,10 +66,21 @@ function startMission(mission, statsFor) {
   // Face the lance toward the middle of the map.
   const [sx, sy] = mission.start[0];
   const facing = Math.atan2(MAP_H / 2 - sy, MAP_W / 2 - sx);
-  mission.start.forEach((tile, i) =>
-    spawnUnit(ROSTER[i], PLAYER, spawnPoint(...tile), { slot: i, stats: statsFor(ROSTER[i]), heading: facing }));
-  for (const [type, tx, ty, tag, fit] of mission.spawns)
-    spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
+  lanceIds().forEach((id, i) => {
+    const tile = mission.start[i] ?? mission.start[0];
+    spawnUnit(mechType(id), PLAYER, spawnPoint(...tile), { slot: i, lanceId: id, stats: statsFor(id), heading: facing });
+  });
+  for (const [type, tx, ty, tag, fit] of mission.spawns) {
+    const u = spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
+    // Two-mech Contract Run cannot chew a campaign 1000 hp bunker; scale with the lance.
+    if (type === 'bunker' && typeof contractLance === 'function') {
+      const n = contractLance();
+      if (n < 4) {
+        u.stats = { ...u.stats, maxHp: Math.round(UNIT_TYPES.bunker.maxHp * n / 4) };
+        u.hp = u.stats.maxHp;
+      }
+    }
+  }
 
   objectives = mission.objectives.map(o => ({ ...o, status: 'open', total: countLeft(o) }));
   selected = new Set(myUnits().map(u => u.id));
@@ -373,6 +387,7 @@ const shotProgress = s => 1 - Math.hypot(s.targetX - s.x, s.targetY - s.y) / (s.
 // ---- AI --------------------------------------------------------------------
 
 function thinkPlayer(u, stats, dt) {
+  if (u.jump) return;
   const target = u.order === 'attack' ? liveUnit(u.targetId) : null;
   if (u.order === 'attack' && !target) { u.order = null; u.path = []; }
 
@@ -513,8 +528,8 @@ function separateUnits() {
       if (overlap <= 0) continue;
       const aShare = aFixed ? 0 : bFixed ? 1 : 0.5, bShare = 1 - aShare;
       const px = dx / d * overlap, py = dy / d * overlap;
-      if (isWalkableAt(a.x - px * aShare, a.y - py * aShare)) { a.x -= px * aShare; a.y -= py * aShare; }
-      if (isWalkableAt(b.x + px * bShare, b.y + py * bShare)) { b.x += px * bShare; b.y += py * bShare; }
+      if (a.jump || isWalkableAt(a.x - px * aShare, a.y - py * aShare)) { a.x -= px * aShare; a.y -= py * aShare; }
+      if (b.jump || isWalkableAt(b.x + px * bShare, b.y + py * bShare)) { b.x += px * bShare; b.y += py * bShare; }
     }
   }
 }
@@ -551,7 +566,7 @@ function update(dt) {
     if (dodging(u) && (u.dodge -= dt) <= 0 && u.path[0] === u.dodgeSpot) u.path = [];
     if (u.team === PLAYER) thinkPlayer(u, stats, dt);
     else if (u.team === ENEMY) thinkEnemy(u, stats, dt);
-    followPath(u, stats, dt);
+    if (!(typeof updateJump === 'function' && updateJump(u, dt))) followPath(u, stats, dt);
     if (dt > 0) { u.vx = (u.x - oldX) / dt; u.vy = (u.y - oldY) / dt; } // gunners lead by this
     if (u.team === ENEMY && mobility(u)) unstickEnemy(u, stats, dt);
     if (u.body) heatStep(u, dt);

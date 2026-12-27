@@ -24,7 +24,7 @@ function matrix({ quick, seeds }) {
   for (const difficulty of difficulties) for (const persona of ['tactician', 'refitter'])
     for (const seed of range(quick ? 1 : 2)) jobs.push({ mode: 'campaign', persona, difficulty, mission: 0, seed: seed + 1 });
   for (const mission of range(MISSION_COUNT)) for (const seed of range(quick ? 1 : 3)) jobs.push({ mode: 'fuzz', persona: 'monkey', difficulty: 'normal', mission, seed: seed + 1 });
-  for (const seed of range(quick ? 1 : 2)) jobs.push({ mode: 'run', persona: 'tactician', difficulty: 'normal', mission: 0, seed: seed + 1 });
+  for (const seed of range(quick ? 1 : 5)) jobs.push({ mode: 'run', persona: 'tactician', difficulty: 'normal', mission: 0, seed: seed + 1 });
   return jobs.map(j => ({ ...j, id: jobId(j) }));
 }
 

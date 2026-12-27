@@ -24,6 +24,10 @@ const ITEMS = {
   chaff:      { name: 'Chaff', role: 'cm', kind: 'chaff', ammo: 4, size: 'M', hp: 0.06, capacity: 0.2, power: 0, price: 150, shop: true, stock: true },
   smoke:      { name: 'Smoke', role: 'cm', kind: 'smoke', ammo: 2, size: 'M', hp: 0.06, capacity: 0.2, power: 0, price: 150, shop: true, stock: true },
   reconBay:   { name: 'Recon bay', role: 'droneBay', kind: 'recon', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 0, price: 250, shop: true, stock: true },
+  picketBay:  { name: 'Picket bay', role: 'droneBay', kind: 'picket', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 0, price: 180, shop: true, stock: false },
+  decoyBay:   { name: 'Decoy bay', role: 'droneBay', kind: 'decoy', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 0, price: 200, shop: true, stock: false },
+  spotterBay: { name: 'Spotter bay', role: 'droneBay', kind: 'spotter', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 0, price: 0, shop: false, stock: false },
+  relayBay:   { name: 'Relay bay', role: 'droneBay', kind: 'relay', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 1, price: 0, shop: false, stock: false },
   loiterBay:  { name: 'Loiter bay', role: 'droneBay', kind: 'loiter', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 1, price: 0, shop: false, stock: false },
   strikeBay:  { name: 'Strike bay', role: 'droneBay', kind: 'strike', ammo: 2, size: 'M', hp: 0.08, capacity: 0.2, power: 1, price: 0, shop: false, stock: false },
   pd:         { name: 'Point defense', role: 'pd', ammo: 30, size: 'M', hp: 0.08, capacity: 0.4, power: 0, price: 0, shop: false, stock: true },
@@ -39,9 +43,16 @@ const ITEMS = {
   sensorLight:  { name: 'Light sensors', role: 'sensor', size: 'core', hp: 0.1, sensors: ['optics'], sight: 0.9, price: 200, shop: true, stock: false },
   sinkDeep:     { name: 'Deep sink', role: 'sink', size: 'core', hp: 0.12, leak: 1, price: 0, shop: false, stock: false },
   actuatorFast: { name: 'Tuned actuators', role: 'actuator', size: 'core', hp: 0.12, speed: 1.1, price: 0, shop: false, stock: false },
+
+  // Jump packs. Not stock: fitted in the hangar. Fuel is per battle.
+  jetLight: { name: 'Light jump pack', role: 'jet', size: 'M', hp: 0.08, power: 1, price: 280, shop: true, stock: false, thrust: 90, fuel: 7 },
+  jetMid:   { name: 'Jump pack', role: 'jet', size: 'M', hp: 0.09, power: 1, price: 360, shop: true, stock: false, thrust: 120, fuel: 8 },
+  jetHeavy: { name: 'Heavy jump pack', role: 'jet', size: 'M', hp: 0.1, power: 2, price: 480, shop: true, stock: false, thrust: 160, fuel: 9 },
+  jetDrop:  { name: 'Drop pack', role: 'jet', size: 'M', hp: 0.1, power: 2, price: 520, shop: true, stock: false, thrust: 140, fuel: 12 },
 };
 
 const SIZE_RANK = { core: 0, S: 1, M: 2 };
+const bayKindOk = (item, mount) => !mount?.kinds || !!(item?.kind && mount.kinds.includes(item.kind));
 
 const stockFit = type => Object.fromEntries(Object.entries(BODIES[type].mounts).filter(([, m]) => m.stock).map(([id, m]) => [id, m.stock]));
 
@@ -111,5 +122,8 @@ function maxGunRange(u) {
 
 // Stock module tables, so content checks and anything that still names BODIES.modules
 // see the same shape as before items existed.
-for (const type of Object.keys(BODIES)) BODIES[type].modules = modulesFromFit(type);
+function refreshBodyModules() {
+  for (const type of Object.keys(BODIES)) BODIES[type].modules = modulesFromFit(type);
+}
+refreshBodyModules();
 // Brute keeps its own cannons. Tests that strip Bulwark PD must also strip the brute's.

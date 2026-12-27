@@ -11,6 +11,15 @@ const seededRandom = seed => {
   return () => (s = s * 16807 % 2147483647) / 2147483647;
 };
 
+const hashSeed = (...parts) => {
+  let h = 2166136261;
+  for (const p of parts) {
+    const s = String(p);
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  }
+  return (h >>> 0) % 2147483646 + 1;
+};
+
 // Bound once: looking Math up on every call took half of each headless game's start.
 const clamp = (({ max, min }) => (v, lo, hi) => max(lo, min(hi, v)))(Math);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

@@ -16,7 +16,7 @@ function buildBody(type, stats, fit) {
   return {
     parts: mapValues(def.parts, d => ({ ...node(d), state: 'ok', armor: { ...d.armor } })),
     defs: mods,
-    modules: mapValues(mods, d => ({ ...node(d), hot: false, ...(d.ammo && { ammo: d.ammo }) })),
+    modules: mapValues(mods, d => ({ ...node(d), hot: false, ...(d.ammo && { ammo: d.ammo }), ...(d.fuel != null && { fuel: d.fuel }) })),
   };
 }
 

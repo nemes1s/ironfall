@@ -77,11 +77,22 @@ function drawUprightObjects(visibleUnits) {
     return sx > camera.x - 80 && sx < camera.x + w + 80 && sy > camera.y - 60 && sy < camera.y + h + 140;
   };
   const list = [];
-  for (let ty = 0; ty < MAP_H; ty++)
-    for (let tx = 0; tx < MAP_W; tx++) {
-      const i = tileIndex(tx, ty);
-      if (terrain[i] === TERRAIN.ROCK && explored[i] && inView((tx + 0.5) * TILE, (ty + 0.5) * TILE))
-        list.push([(tx + ty + 1) * TILE, () => drawRock(tx, ty, !visible[i])]);
+  for (let cy = 0; cy < Math.ceil(MAP_H / 2); cy++)
+    for (let cx = 0; cx < Math.ceil(MAP_W / 2); cx++) {
+      const cells = [];
+      for (let ty = cy * 2; ty < Math.min(MAP_H, cy * 2 + 2); ty++)
+        for (let tx = cx * 2; tx < Math.min(MAP_W, cx * 2 + 2); tx++) {
+          const i = tileIndex(tx, ty);
+          if (terrain[i] === TERRAIN.ROCK && explored[i] && inView((tx + 0.5) * TILE, (ty + 0.5) * TILE))
+            cells.push({ tx, ty, dim: !visible[i] });
+        }
+      if (!cells.length) continue;
+      if (cells.length > 1 && cells.every(c => c.dim === cells[0].dim)) {
+        const depth = Math.max(...cells.map(c => (c.tx + c.ty + 1) * TILE));
+        list.push([depth, () => drawRockChunk(cx, cy, cells[0].dim)]);
+      } else {
+        for (const c of cells) list.push([(c.tx + c.ty + 1) * TILE, () => drawRock(c.tx, c.ty, c.dim)]);
+      }
     }
   for (const tree of trees) {
     const i = tileIndexOf(tree);
@@ -362,7 +373,9 @@ function render() {
   const visibleUnits = units.filter(u => canSee(PLAYER, u));
   drawGroundLayer();
   drawScorch();
+  ctx.imageSmoothingEnabled = false; // rock and tree sprites are already near canvas size
   drawUprightObjects(visibleUnits);
+  ctx.imageSmoothingEnabled = true;
   drawShots();
   drawBeams();
   drawParticles();

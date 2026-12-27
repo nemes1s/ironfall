@@ -1,0 +1,16 @@
+---
+description: Between-battle UI uses small wrapping cards instead of walls of text
+globs: index.html,style.css,js/{campaign,run,ship}.js
+alwaysApply: false
+---
+
+# UI cards
+
+Between-battle screens put facts on **small cards** in a wrapping `.card-grid` (`minmax(148px, 1fr)`), so a phone shows two columns.
+
+- One fact per card: label + short value. Help is one action per `.help-card` (min-height 72px).
+- Long mission copy goes on an `.info-card`, not a bare paragraph.
+- Tap targets stay ≥ 40px. Cards stay inside the dialog plate.
+- Pause keeps Resume in sticky `.screen-nav`.
+
+Gate: `test/style.test.js` between-battle screens use small cards; `STYLE_PIXELS` pause help cards share a row.

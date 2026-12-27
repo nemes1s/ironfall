@@ -1,6 +1,7 @@
 // The wireframe damage diagram of a mech: every part an outline filled by its hp, every module
 // a pip inside its part, heat as a glow. Drawn in doll units; the caller scales.
-// Outlines are the mech's own boxes, rest pose, seen from behind (left on the left).
+// Outlines are the mech's own boxes, rest pose. Bipeds seen from behind; quads and hexes
+// from above so every leg stays a distinct pad (left on the left, front at the top).
 const DOLL = {
   w: 32, h: 44,
   track: '#0a1233',           // behind a part's hp fill
@@ -20,6 +21,10 @@ const DOLL = {
 const dollCache = new Map(); // type+fit -> { shapes, frames }
 
 const rear = ([x, y, z]) => [-y, -z];
+const topDown = ([x, y, z]) => [-y, -x];
+function dollProject(type) {
+  return (RIGS[type]?.legs?.length > 2) ? topDown : rear;
+}
 function boxCorners({ center: c, ax, ay, az }) {
   const out = [];
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1])
@@ -61,7 +66,8 @@ function asDollUnit(typeOrUnit) {
 function recordBoxes(u) {
   const pose = dollPose(u);
   boxLog = [];
-  drawMech(pose, UNIT_TYPES[pose.type].size, RIGS[pose.type], TEAM_COLORS[pose.team] || TEAM_COLORS[0]);
+  const look = pose.team === PLAYER && typeof heraldryColors === 'function' ? heraldryColors(pose) : (TEAM_COLORS[pose.team] || TEAM_COLORS[0]);
+  drawMech(pose, UNIT_TYPES[pose.type].size, RIGS[pose.type], look);
   const boxes = boxLog;
   boxLog = null;
   pendingBoxes = [];
@@ -70,7 +76,8 @@ function recordBoxes(u) {
 
 function layoutDoll(u) {
   const boxes = recordBoxes(u).filter(b => BODIES[u.type].parts[b.part]);
-  const projected = boxes.map(b => ({ part: b.part, pts: convexHull(boxCorners(b).map(rear)) })).filter(b => b.pts.length >= 3);
+  const project = dollProject(u.type);
+  const projected = boxes.map(b => ({ part: b.part, pts: convexHull(boxCorners(b).map(project)) })).filter(b => b.pts.length >= 3);
   const all = projected.flatMap(b => b.pts);
   const [minX, minY, w, h] = boundsOfPts(all);
   const innerW = DOLL.w - 2 * DOLL.pad, innerH = DOLL.h - 2 * DOLL.pad;

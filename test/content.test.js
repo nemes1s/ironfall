@@ -2,7 +2,9 @@
 // upgrades can be added as data with a clear error instead of a broken battle.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { loadGame } = require('./harness');
+const fs = require('fs');
+const path = require('path');
+const { loadGame, root } = require('./harness');
 
 // Runs inside the game; returns a list of problems.
 const VALIDATE = `{
@@ -78,6 +80,8 @@ const VALIDATE = `{
       if (!MODULE_ROLES[mount.accepts] && mount.accepts !== 'weapon') bad(where + ' mount ' + id + ': unknown accepts ' + mount.accepts);
       if (mount.stock && !ITEMS[mount.stock]) bad(where + ' mount ' + id + ': unknown stock ' + mount.stock);
       if (mount.stock && ITEMS[mount.stock].role !== mount.accepts) bad(where + ' mount ' + id + ': stock role');
+      if (mount.accepts === 'droneBay' && !(mount.kinds?.length && mount.kinds.every(k => DRONES[k]))) bad(where + ' mount ' + id + ': droneBay needs kinds');
+      if (mount.stock && mount.kinds && !mount.kinds.includes(ITEMS[mount.stock].kind)) bad(where + ' mount ' + id + ': stock kind');
     }
     const mods = Object.entries(body.modules);
     if (body.modules.reactor?.role !== 'reactor' || body.modules.reactor.part !== 'torso') bad(where + ': needs a reactor in the torso');
@@ -97,8 +101,10 @@ const VALIDATE = `{
         bad(where + ' module ' + id + ': heat per shot must be > 0 and below the hold threshold');
       resistOk(where + ' module ' + id, m.resist);
     }
-    const drawn = typeof MODELS[type] === 'object' ? [...Object.keys(MODELS[type]), ...(RIGS[type]?.hipHeight ? ['legL', 'legR'] : [])] : [];
+    const rigLegs = RIGS[type]?.legs?.map(l => typeof l === 'string' ? l : l.id) || (RIGS[type]?.hipHeight ? ['legL', 'legR'] : []);
+    const drawn = typeof MODELS[type] === 'object' && typeof MODELS[type] !== 'function' ? [...Object.keys(MODELS[type]), ...rigLegs] : [];
     if (drawn.sort().join() !== Object.keys(parts).sort().join()) bad(where + ': MODELS parts [' + drawn + '] differ from BODIES parts [' + Object.keys(parts).sort() + ']');
+    if (!GAITS[RIGS[type]?.gait]) bad(where + ': needs a RIGS gait');
   }
 
   for (const [id, item] of Object.entries(ITEMS)) {
@@ -108,6 +114,7 @@ const VALIDATE = `{
     if (!(item.hp > 0)) bad(where + ': hp must be > 0');
     if (item.role === 'weapon' && !(WEAPON_KINDS.includes(item.kind) && item.damage > 0 && item.reload > 0 && item.range > 0 && item.heat > 0))
       bad(where + ': weapon needs kind, damage, reload, range and heat');
+    if (item.role === 'droneBay' && !(DRONES[item.kind] && item.ammo > 0)) bad(where + ': needs a drone kind and ammo');
   }
 
   for (const [key, up] of Object.entries(UPGRADES)) {
@@ -190,6 +197,15 @@ const VALIDATE = `{
 test('all content tables are consistent', () => {
   const problems = loadGame().run(VALIDATE);
   assert.deepEqual(Array.from(problems), []);
+});
+
+test('every faction id has a portrait file', () => {
+  const ids = JSON.parse(loadGame().run('JSON.stringify(Object.keys(FACTIONS))'));
+  const missing = ids.filter(id => !fs.existsSync(path.join(root, 'assets/portraits', id + '.png')));
+  assert.deepEqual(missing, []);
+  for (let i = 0; i < 12; i++) assert.ok(fs.existsSync(path.join(root, 'assets/portraits', 'crew-' + i + '.png')));
+  const missingScenes = ids.filter(id => !fs.existsSync(path.join(root, 'assets/scenes', id + '.png')));
+  assert.deepEqual(missingScenes, []);
 });
 
 test('turrets reach past the Lancer, so it cannot pick them off unharmed', () => {

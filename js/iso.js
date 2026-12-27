@@ -71,7 +71,13 @@ function addBox(center, ax, ay, az, color) {
     if (vDot(normal, VIEW_DIR) <= 0.002) continue; // facing away
     const c = vAdd(center, out);
     const corners = [vAdd(vAdd(c, u), v), vAdd(vSub(c, u), v), vSub(vSub(c, u), v), vSub(vAdd(c, u), v)];
-    faces.push({ points: corners.map(p => toScreen(p[0], p[1], p[2])), color, light: 0.38 + 0.62 * Math.max(0, vDot(normal, LIGHT_DIR)) });
+    const origin = vSub(vSub(c, u), v), uTip = vSub(vAdd(c, u), v), vTip = vAdd(vSub(c, u), v);
+    const o = toScreen(origin[0], origin[1], origin[2]);
+    const pu = toScreen(uTip[0], uTip[1], uTip[2]), pv = toScreen(vTip[0], vTip[1], vTip[2]);
+    faces.push({
+      points: corners.map(p => toScreen(p[0], p[1], p[2])), color, light: 0.38 + 0.62 * Math.max(0, vDot(normal, LIGHT_DIR)),
+      part: modelPart, uv: { o, u: [pu[0] - o[0], pu[1] - o[1]], v: [pv[0] - o[0], pv[1] - o[1]] },
+    });
   }
   pendingBoxes.push({ depth: vDot(center, VIEW_DIR), faces });
 }
@@ -79,16 +85,14 @@ function addBox(center, ax, ay, az, color) {
 // Paint everything added since the last call. `brightness` > 1 flashes the model.
 function drawBoxes(brightness = 1) {
   pendingBoxes.sort((a, b) => a.depth - b.depth);
-  ctx.lineWidth = 0.7; // a same-colour outline hides seams between faces
-  ctx.lineJoin = 'round';
   for (const box of pendingBoxes) {
     for (const face of box.faces) {
-      ctx.fillStyle = ctx.strokeStyle = shade(face.color, face.light * brightness);
+      ctx.fillStyle = shade(face.color, face.light * brightness);
       ctx.beginPath();
       for (const [x, y] of face.points) ctx.lineTo(x, y);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
+      if (typeof skinPaintFace === 'function') skinPaintFace(face);
     }
   }
   pendingBoxes = [];

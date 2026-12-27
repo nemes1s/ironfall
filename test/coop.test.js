@@ -1,6 +1,6 @@
 // Co-op end to end: real game copies (headless) playing through the real server (server/, Go).
 // Needs Go; without it these are skipped, and `go test` in server/ can't run either.
-const { test, before, after } = require('node:test');
+const { test, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
@@ -25,7 +25,8 @@ before(async () => {
   };
   await startServer();
 });
-after(() => { for (const p of pages) p.close(); server?.kill(); if (dir) fs.rmSync(dir, { recursive: true }); });
+afterEach(() => { for (const p of pages.splice(0)) try { p.close(); } catch {} });
+after(() => { for (const p of pages) try { p.close(); } catch {} server?.kill(); if (dir) fs.rmSync(dir, { recursive: true }); });
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 async function until(what, ok, ms = 20000) {
@@ -189,6 +190,8 @@ test('leaving a battle asks first, unpauses it, and hands the mechs over at once
   b.press('coop-quit'); b.press('coop-leave');
   assert.equal(b.run('coop'), null);
   await until('mechs handed over and running', () => a.run('phase === "play" && myUnits().length === 4'), 3000);
+  assert.match(a.run('coopNote()'), /Player 2 left the battle\. You now command Bulwark, Mortar/);
+  a.run('coop.turns.push(...Array.from({ length: 21 }, () => ({ n: coop.turn, cmds: [] }))); 1');
   assert.match(a.run('coopNote()'), /Player 2 left the battle\. You now command Bulwark, Mortar/);
   assert.equal(a.run('coop.room.players.length'), 1);
 });

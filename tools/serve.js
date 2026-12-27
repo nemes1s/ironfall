@@ -2,17 +2,28 @@
 // Serves the game to phones on this Wi-Fi or Tailscale, and reloads open pages when code changes.
 //   npm run phone        start in the background and print the addresses (PORT=8080)
 //   npm run phone:down   stop it
-// Listens on every network this computer is on; only index.html, style.css and js/ are readable.
+// Listens on every network this computer is on; only index.html, style.css, js/ and talk art are readable.
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const { spawn } = require('child_process');
 
 const PORT = +(process.env.PORT || 8080);
 const LOCAL = `http://127.0.0.1:${PORT}`;
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
 const POLL_MS = 300;
+const GAME_FILE = /^(index\.html|style\.css|js\/[\w-]+\.js|assets\/(portraits|scenes)\/[\w-]+\.png)$/;
+
+const walkAssets = root => {
+  const out = [];
+  for (const dir of ['portraits', 'scenes']) {
+    const folder = path.join(root, 'assets', dir);
+    if (!fs.existsSync(folder)) continue;
+    for (const f of fs.readdirSync(folder)) if (f.endsWith('.png')) out.push(`assets/${dir}/${f}`);
+  }
+  return out;
+};
 
 // Changes whenever a game file does.
-const versionOf = root => ['index.html', 'style.css', ...fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f)]
+const versionOf = root => ['index.html', 'style.css', ...fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f), ...walkAssets(root)]
   .reduce((sum, f) => { const { mtimeMs, size } = fs.statSync(path.join(root, f)); return (sum * 31 + mtimeMs + size) % 1e12; }, 7).toFixed(4);
 
 // Runs in the page, before the game: stands in for claude.ai's hot reload (js/main.js), so a
@@ -54,10 +65,11 @@ function createServer(root, onDown) {
     }
     const file = url === '/' ? 'index.html' : url.slice(1);
     try {
-      if (!/^(index\.html|style\.css|js\/[\w-]+\.js)$/.test(file)) throw new Error('not a game file');
+      if (!GAME_FILE.test(file)) throw new Error('not a game file');
       let body = fs.readFileSync(path.join(root, file));
       if (file === 'index.html') body = String(body).replace('<head>', () => '<head>' + reloader(versionOf(root)));
-      reply(200, TYPES[path.extname(file)] + '; charset=utf-8', body);
+      const type = TYPES[path.extname(file)];
+      reply(200, type === 'image/png' ? type : type + '; charset=utf-8', body);
     } catch { reply(404, 'text/plain', 'not found'); }
   });
 }

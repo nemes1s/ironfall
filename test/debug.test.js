@@ -19,7 +19,7 @@ test('every declared parameter has a control, and so does every grade value of t
   const g = open();
   const keys = JSON.parse(g.run('JSON.stringify(Object.keys(TUNABLES))'));
   const groups = new Set(keys.map(k => k.split('.')[0]));
-  assert.deepEqual([...groups].sort(), ['color', 'fx', 'icons', 'post', 'telegraph']);
+  assert.deepEqual([...groups].sort(), ['color', 'fx', 'icons', 'post', 'skins', 'telegraph']);
   for (const k of keys) assert.ok(html(g).includes(`data-key="${k}"`), 'no control for ' + k);
   const name = g.run('currentMission().name');
   for (const param of ['hour', 'air', ...JSON.parse(g.run('JSON.stringify(Object.keys(GRADE_PARAMS))'))])

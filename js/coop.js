@@ -199,8 +199,8 @@ function coopNotice(text) {
 function coopNote() {
   if (!coop) return '';
   if (coop.note) return coop.note;
-  if (coop.turns.length > 20) return 'Catching up…';
   if (coop.notice && performance.now() < coop.notice.until) return coop.notice.text;
+  if (coop.turns.length > 20) return 'Catching up…';
   if (!coop.begun || coop.over) return '';
   return Object.entries(coop.away).map(([seat, since]) => { // for as long as they are missing
     if (!owners.includes(+seat)) return `${playerName(+seat)} is away`;

@@ -16,6 +16,8 @@ const SHIP_ITEMS = {
   bayShop:     { name: 'Yard bay',        role: 'bay',    floor: 0.62,         price: 480, shop: true },
   plateStock:  { name: 'Stock plate',     role: 'plate',  soak: 0,             price: 0,   shop: false },
   plateHeavy:  { name: 'Heavy plate',     role: 'plate',  soak: 0.25,          price: 390, shop: true },
+  berthStock:  { name: 'Stock berths',    role: 'berth',  extra: 0,            price: 0,   shop: false },
+  berthCrew:   { name: 'Crew berths',     role: 'berth',  extra: 2,            price: 380, shop: true },
 };
 
 const SHIP_MOUNTS = {
@@ -24,20 +26,21 @@ const SHIP_MOUNTS = {
   hold:    { accepts: 'hold',   stock: 'holdStock' },
   bay:     { accepts: 'bay',    stock: 'bayStock' },
   plate:   { accepts: 'plate',  stock: 'plateStock' },
+  quarters:{ accepts: 'berth',  stock: 'berthStock' },
 };
 
 const SHIPS = {
-  skiff:  { id: 'skiff',  name: 'Ashfall Skiff',   price: 0,    hull: 160, mounts: SHIP_MOUNTS, brief: 'A tired drop-cutter. Enough bay for four mechs and a short hop.',
+  skiff:  { id: 'skiff',  name: 'Ashfall Skiff',   price: 0,    hull: 160, hangar: 4, berths: 2, mounts: SHIP_MOUNTS, brief: 'A tired drop-cutter. Enough bay for four mechs and a short hop.',
     silhouette: '<path d="M20 30 C22 16 38 10 56 10 L108 12 C126 14 140 22 144 30 C140 38 126 44 108 46 L56 46 C38 46 22 40 20 30 Z" fill="currentColor" fill-opacity=".14"/><path d="M34 22 Q42 16 54 18 L52 30 L34 28 Z" fill="currentColor" fill-opacity=".28"/><path d="M62 16 L104 16" stroke="var(--line)" stroke-width="1"/><path d="M62 40 L104 40" stroke="var(--line)" stroke-width="1"/><rect x="64" y="20" width="28" height="16" stroke="var(--line)"/><rect x="96" y="22" width="14" height="12"/><path d="M112 18 L128 16 L132 28 L128 40 L112 38 Z"/><circle cx="120" cy="24" r="3"/><circle cx="120" cy="34" r="3"/><path d="M28 40 L24 50 L40 46"/><path d="M108 44 L116 52 L124 44"/><circle cx="30" cy="28" r="2" fill="currentColor" stroke="none"/>' },
-  cutter: { id: 'cutter', name: 'Redwake Cutter',  price: 1800, hull: 190, mounts: SHIP_MOUNTS, brief: 'Reef-built. Hull 190, same five bays.',
+  cutter: { id: 'cutter', name: 'Redwake Cutter',  price: 1800, hull: 190, hangar: 5, berths: 3, mounts: SHIP_MOUNTS, brief: 'Reef-built. Hull 190, same five bays.',
     silhouette: '<path d="M8 30 C18 18 36 10 58 10 L118 14 C136 16 150 24 154 30 C150 36 136 42 118 44 L58 48 C36 48 16 40 8 30 Z" fill="currentColor" fill-opacity=".14"/><path d="M42 12 L18 4 L28 16 L46 18 Z" fill="currentColor" fill-opacity=".2"/><path d="M42 46 L18 54 L28 42 L46 40 Z" fill="currentColor" fill-opacity=".2"/><path d="M52 16 Q64 12 78 16 L76 30 L52 28 Z" fill="currentColor" fill-opacity=".28"/><path d="M84 16 L118 18" stroke="var(--line)" stroke-width="1"/><path d="M84 42 L118 40" stroke="var(--line)" stroke-width="1"/><rect x="86" y="20" width="26" height="16" stroke="var(--line)"/><path d="M122 16 L140 18 L146 30 L140 40 L122 42 Z"/><circle cx="132" cy="24" r="3"/><circle cx="132" cy="34" r="3"/><path d="M70 12 L74 6 L80 12"/><circle cx="28" cy="30" r="2" fill="currentColor" stroke="none"/>' },
-  hauler: { id: 'hauler', name: 'Nacre Hauler',    price: 2600, hull: 230, mounts: SHIP_MOUNTS, brief: 'Broker hull. Thickest plate in the yard.',
+  hauler: { id: 'hauler', name: 'Nacre Hauler',    price: 2600, hull: 230, hangar: 6, berths: 4, mounts: SHIP_MOUNTS, brief: 'Broker hull. Thickest plate in the yard.',
     silhouette: '<path d="M16 12 C10 12 6 20 6 28 C6 36 10 44 16 44 L132 46 C142 46 148 38 148 28 C148 18 142 10 132 10 Z" fill="currentColor" fill-opacity=".14"/><path d="M22 8 L48 6 L52 12 L22 14 Z" fill="currentColor" fill-opacity=".28"/><rect x="28" y="16" width="36" height="24" stroke="var(--line)"/><rect x="68" y="16" width="36" height="24" stroke="var(--line)"/><path d="M28 28 L104 28" stroke="var(--line)" stroke-width="1"/><rect x="110" y="16" width="20" height="24"/><path d="M132 14 L146 16 L150 28 L146 40 L132 42 Z"/><circle cx="140" cy="22" r="3"/><circle cx="140" cy="34" r="3"/><path d="M24 44 L20 52 L36 46"/><path d="M108 46 L116 52 L124 46"/><rect x="36" y="20" width="8" height="6"/><rect x="76" y="20" width="8" height="6"/>' },
-  lance:  { id: 'lance',  name: 'Vesper Lancer',   price: 3400, hull: 210, mounts: SHIP_MOUNTS, brief: 'Dusk-run hull. Hull 210, same five bays.',
+  lance:  { id: 'lance',  name: 'Vesper Lancer',   price: 3400, hull: 210, hangar: 5, berths: 3, mounts: SHIP_MOUNTS, brief: 'Dusk-run hull. Hull 210, same five bays.',
     silhouette: '<path d="M4 30 C16 22 34 20 52 20 L132 22 C146 22 156 26 158 30 C156 34 146 36 132 36 L52 38 C34 38 16 36 4 30 Z" fill="currentColor" fill-opacity=".14"/><path d="M46 20 L58 8 L72 20" /><path d="M70 22 Q80 18 92 22 L90 30 L70 30 Z" fill="currentColor" fill-opacity=".28"/><path d="M98 23 L128 24" stroke="var(--line)" stroke-width="1"/><path d="M98 35 L128 34" stroke="var(--line)" stroke-width="1"/><rect x="100" y="24" width="22" height="10" stroke="var(--line)"/><path d="M136 22 L150 24 L156 30 L150 34 L136 36 Z"/><circle cx="146" cy="27" r="2.5"/><circle cx="146" cy="33" r="2.5"/><path d="M58 36 L62 46 L70 36"/><path d="M40 22 L36 14 L48 20"/><circle cx="24" cy="30" r="2" fill="currentColor" stroke="none"/>' },
 };
 
-const SHIP_MOUNT_LABEL = { drive: 'Drive', sensors: 'Array', hold: 'Hold', bay: 'Bay', plate: 'Plate' };
+const SHIP_MOUNT_LABEL = { drive: 'Drive', sensors: 'Array', hold: 'Hold', bay: 'Bay', plate: 'Plate', quarters: 'Berths' };
 
 let nextShipStore = 1;
 let shipMount = 'drive';
@@ -47,7 +50,8 @@ const shipBlurb = item => item.jump ? `Jump ${item.jump}`
   : item.petition ? `Petition ×${item.petition}`
   : item.repair ? `Repair ×${item.repair}`
   : item.floor ? `Field floor ${Math.round(item.floor * 100)}%`
-  : item.soak != null ? `Soak ${Math.round(item.soak * 100)}%` : item.role;
+  : item.soak != null ? `Soak ${Math.round(item.soak * 100)}%`
+  : item.extra != null ? `Berths +${item.extra}` : item.role;
 const shipItem = id => SHIP_ITEMS[campaign.ship?.fit?.[id]];
 const shipHullMax = () => SHIPS[campaign.ship?.hull]?.hull ?? SHIPS.skiff.hull;
 const jumpFee = () => shipItem('drive')?.jump ?? JUMP_FEE;
@@ -212,8 +216,8 @@ function showShipYard() {
     <article class="hull-card fr">
       ${shipHullSvg(s.id, 1)}
       <h3>${s.name}</h3>
-      <p>${s.brief}</p>
-      <p>Hull ${s.hull} · ${formatCredits(s.price)}</p>
+      <span>${s.brief}</span>
+      <small>Hull ${s.hull} · ${formatCredits(s.price)}</small>
       <button class="start-button" data-action="buy-ship" data-ship="${s.id}" ${campaign.credits < s.price || s.id === hull.id ? 'disabled' : ''}>Buy hull</button>
     </article>`).join('');
   const repair = shipRepairCost();
@@ -224,10 +228,15 @@ function showShipYard() {
     <h1>${hull.name}</h1>
     ${screenNav(`<button class="start-button" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}" data-focus>${mode === 'run' && !campaign.contract ? 'Star map' : 'Briefing'}</button>
       <button class="secondary" data-action="lab">Mech lab</button>`)}
-    <p>${hull.brief} You have <b>${formatCredits(campaign.credits)}</b>.</p>
+    <article class="info-card fr">${hull.brief}</article>
+    ${cardGrid(
+      statCard('Credits', formatCredits(campaign.credits))
+      + statCard('Hull', `${campaign.ship.hp} / ${hull.hull}`)
+      + statCard('Jump', formatCredits(jumpFee())),
+    )}
     <div class="yard">
       <section class="bay-doll">${shipHullSvg()}
-        <p>Hull ${campaign.ship.hp} / ${hull.hull}</p>
+        <small>Hull ${campaign.ship.hp} / ${hull.hull}</small>
         ${repair ? `<button class="small buy" data-action="ship-repair" ${campaign.credits < repair ? 'disabled' : ''}>Repair hull ${formatCredits(repair)}</button>` : ''}
         ${modShare < 1 ? `<button class="small buy" data-action="ship-fix" data-mount="${shipMount}" ${campaign.credits < modCost ? 'disabled' : ''}>Repair ${SHIP_MOUNT_LABEL[shipMount]} ${formatCredits(modCost)}</button>` : ''}
       </section>

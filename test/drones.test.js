@@ -88,3 +88,52 @@ test('a drone orbiting at the edge of the map never leaves it', () => {
     return { out, flying: drones.length };`);
   assert.deepEqual(got, { out: 0, flying: 1 });
 });
+
+test('a picket drone orbits its carrier and does not dive', () => {
+  const got = json(setup(), `${bay('picket', 1)} const h = put('hare', PLAYER, 500, 600), r = put('raider', ENEMY, 620, 600);
+    const booms = []; on('detonate', () => booms.push(1)); run(6);
+    return { kind: drones[0]?.kind, flying: drones.length, booms: booms.length, near: drones[0] ? Math.hypot(drones[0].x - h.x, drones[0].y - h.y) : 0 };`);
+  assert.equal(got.kind, 'picket');
+  assert.equal(got.flying, 1);
+  assert.equal(got.booms, 0);
+  assert.ok(got.near < 140, JSON.stringify(got));
+});
+
+test('a spotter paints a seen target so a laser pod can lock with no Hare', () => {
+  const see = fit => json(setup(), `${fit}
+    const h = put('hare', PLAYER, 400, 600);
+    for (const id of modulesWith(h, 'designator')) h.body.modules[id].hp = 0;
+    const m = put('mortar', PLAYER, 420, 640), r = put('raider', ENEMY, 620, 600);
+    updateSenses(PLAYER, true); run(6); updateSenses(PLAYER, true);
+    return { contact: hasContact('laser', PLAYER, m, r), painted: drones.some(d => d.kind === 'spotter' && d.targetId === r.id),
+      designators: designatorsOf(PLAYER).length, flying: drones.filter(d => d.kind === 'spotter').length };`);
+  const without = see('');
+  const withSpot = see(bay('spotter', 1));
+  assert.equal(without.contact, false, JSON.stringify(without));
+  assert.equal(without.designators, 0);
+  assert.ok(withSpot.flying >= 1 && withSpot.painted && withSpot.contact, JSON.stringify(withSpot));
+});
+
+test('a decoy drone draws a radar seeker off its mark', () => {
+  const got = json(setup(), `${bay('decoy', 1)}
+    const h = put('hare', PLAYER, 500, 600), e = put('hawk', ENEMY, 860, 600);
+    run(3);
+    missiles.push({ ...makeMissile(e, h, 'radarMissile', [860, 600, 20], [-1, 0, 0]), guidance: 'radar' });
+    const hit = []; on('detonate', ev => hit.push(ev.unit?.id ?? 'decoy'));
+    run(4);
+    return { hit, decoy: drones.some(d => d.kind === 'decoy'), hare: hpLost(h) };`);
+  assert.ok(got.hit.includes('decoy') || got.hare === 0, JSON.stringify(got));
+});
+
+test('a relay drone lets an enemy share a track past alert range', () => {
+  const got = json(setup(), `${bay('relay', 1)}
+    const h = put('hare', ENEMY, 400, 600), a = put('raider', ENEMY, 420, 600), b = put('raider', ENEMY, 900, 600);
+    const prey = put('bulwark', PLAYER, 500, 600);
+    updateSenses(ENEMY, true); updateSenses(PLAYER, true);
+    const before = canSee(ENEMY, prey, b);
+    run(4); updateSenses(ENEMY, true);
+    return { before, after: canSee(ENEMY, prey, b), relay: drones.some(d => d.kind === 'relay'), gap: distance(a, b) };`);
+  assert.equal(got.before, false, JSON.stringify(got));
+  assert.equal(got.relay, true);
+  assert.equal(got.after, true, JSON.stringify(got));
+});

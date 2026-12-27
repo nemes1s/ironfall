@@ -111,7 +111,8 @@ function reveal(team, u) {
 }
 
 // The enemy datalink reaches ALERT_RADIUS, or everywhere while a relay stands.
-const datalinkReach = () => units.some(u => u.team === ENEMY && u.type === 'relay' && u.hp > 0) ? Infinity : ALERT_RADIUS;
+const datalinkReach = (team = ENEMY) => units.some(u => u.team === team && u.type === 'relay' && u.hp > 0)
+  || drones.some(d => d.team === team && d.kind === 'relay' && d.hp > 0) ? Infinity : ALERT_RADIUS;
 
 const trackOf = (team, u) => tracks[team].get(u.id);
 
