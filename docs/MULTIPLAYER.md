@@ -140,7 +140,7 @@ One Worker, `ironfall`, on one address. The page is static files; only `/rooms`,
 
 | Direction | Allowed |
 |---|---|
-| In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`, and `/status` with the creator password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
+| In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`, and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | `FROM scratch`: the binary and the game, no shell, user 65532, SSH off. The password stays in the Worker. |
 | Size | One `lite` container (1/16 CPU, 256 MB), never more: the most a flood can run up there is a few dollars a month. |
@@ -155,7 +155,7 @@ One Worker, `ironfall`, on one address. The page is static files; only `/rooms`,
 - `npm run coop` has no gate and no password: for your own network only.
 
 ### Who is playing
-`https://<host>/status`, HTTP sign-in: any user name, the creator password. Plain text: players here, battles running, names, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
+`https://<host>/status`, HTTP sign-in: any user name, the status password (`STATUS_PASSWORD`), which only the owner should know; the creator password, which friends may have, does not open it. Plain text: players here, battles running, names, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
 
 ### Deploys
 Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. Pull requests build everything but deploy nothing and see no secrets.
@@ -171,6 +171,7 @@ Setup, once:
    gh secret set CLOUDFLARE_ACCOUNT_ID -R $R --env production
    gh secret set CLOUDFLARE_API_TOKEN -R $R --env production
    gh secret set CREATOR_PASSWORD -R $R --env production   # 16+ characters; what you type to open a battle
+   gh secret set STATUS_PASSWORD -R $R --env production    # 16+ characters, another one; opens /status
    ```
 4. Merge to `main`. To change the password: set the secret again, then re-run the latest deploy.
 

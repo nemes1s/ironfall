@@ -211,7 +211,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /ws", s.socket)
 	// Open co-op pages call this so the hosted server is not put to sleep under them.
 	mux.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("GET /status", s.status) // hosted: behind the creator password (gate.mjs)
+	mux.HandleFunc("GET /status", s.status) // hosted: behind a password (gate.mjs)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		f, ok := s.files[r.URL.Path]
 		if !ok {

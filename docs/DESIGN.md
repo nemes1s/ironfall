@@ -113,7 +113,7 @@
 - a lance that can't walk or can't shoot ends the battle [body.test.js, regressions:stranded]
 - a move order ends within 96px of its target unless replaced [playtest:order-dropped, regressions]; primaries done → win within 6s [playtest:softlock]
 - co-op: same orders → same battle on any screen, settings or engine; only a mech's owner orders it; a drop-out returns to the same battle; a silent dead line is noticed in 5 s, shown and retried; a battle outlives a server crash, restored from the browsers, only by signed seats; leaving hands the mechs over at once and tells the others; a live co-op notice beats "Catching up…"; a snapshot with markup is refused [orders.test.js, coop.test.js, server/room_test.go, browser/coop.js `COOP_OK`]
-- hosted: one Worker (`wrangler.jsonc`): static game + locked co-op container, same build; only named paths, same-site, creator password, per-address limits get in; nothing goes out; solo visitors never start it; `/status` (HTTP sign-in, creator password) says who is playing, never a link; only a tested `main` deploys [gate.test.js]
+- hosted: one Worker (`wrangler.jsonc`): static game + locked co-op container, same build; only named paths, same-site, creator password, per-address limits get in; nothing goes out; solo visitors never start it; `/status` (HTTP sign-in, `STATUS_PASSWORD`) says who is playing, never a link; only a tested `main` deploys [gate.test.js]
 - no ultimate before its recharge or with the reactor down [playtest:power, powers.test.js]
 - same seed + same inputs → same result [playtest:nondeterminism]; event listeners never throw [playtest:listener-error]
 - every walkable tile can be scrolled clear of the HUD and clicked, at any window size and zoom [regressions:HUD; browser elementFromPoint sweep]
