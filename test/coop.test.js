@@ -51,13 +51,20 @@ async function tab(hash = '', { session = {}, ...size } = {}) {
   return page;
 }
 
+// Past the screen that asks for a name: only then does a page take a place.
+async function enter(page, name) {
+  await until('asked for a name', () => /coop-join/.test(page.run('dialog.innerHTML')));
+  if (name !== undefined) page.run(`localStorage.setItem('ironfall-coop-name', ${JSON.stringify(name)})`);
+  page.press('coop-join');
+  await until('in', () => page.run('!!coop?.room'));
+}
 async function lobby(n) {
   const all = [await tab()];
   all[0].press('coop-create');
-  await until('room', () => all[0].run('!!coop?.room'));
+  await enter(all[0]);
   for (let i = 1; i < n; i++) {
     all.push(await tab(all[0].location.hash, i % 2 ? { width: 390, height: 664 } : {}));
-    await until('joined', () => all[i].run('!!coop?.room'));
+    await enter(all[i]);
     all[i].press('coop-ready');
   }
   await until('all ready', () => all[0].run(`coop.room.players.filter(p => p.ready).length === ${n - 1}`));
@@ -97,7 +104,48 @@ test('create, share the link, swap a mech, ready, start', { skip }, async () => 
   assert.deepEqual(JSON.parse(b.run('JSON.stringify(myUnits().map(u => u.type))')).includes('hare'), true);
   assert.equal(a.run('myUnits().length') + b.run('myUnits().length'), 4);
   const late = await tab(a.location.hash);
+  late.press('coop-join');
   await until('refused', () => /already begun/.test(late.run('dialog.innerHTML')));
+});
+
+test('opening the link takes no place until Join, and the same browser never takes two', { skip }, async () => {
+  const a = await tab();
+  a.press('coop-create');
+  await enter(a, 'Ann');
+  const preview = await tab(a.location.hash); // Telegram's own browser, say
+  await sleep(300);
+  assert.match(preview.run('dialog.innerHTML'), /coop-join/);
+  assert.equal(preview.run('coop'), null, 'connected before Join');
+  assert.equal(a.run('coop.room.players.length'), 1);
+  const b = await tab(a.location.hash);
+  await enter(b, 'Bob');
+  await until('two', () => a.run('coop.room.players.length') === 2);
+  b.close();
+  await until('b away', () => a.run('coop.room.players[1].here') === false);
+  const again = await tab(a.location.hash, { storage: b.g.storage });
+  await enter(again);
+  assert.equal(again.run('localPlayer'), 1);
+  await until('b back', () => a.run('coop.room.players[1].here'));
+  assert.equal(a.run('coop.room.players.length'), 2);
+});
+
+test('players are called by their names, which can not write into the page', { skip }, async () => {
+  const a = await tab();
+  a.press('coop-create');
+  await enter(a, 'Ann');
+  const b = await tab(a.location.hash);
+  await enter(b, '<img src=x onerror=1>');
+  await until('two', () => a.run('coop.room.players.length') === 2);
+  assert.equal(b.run('playerName(0)'), 'Ann');
+  assert.match(a.run('playerName(0)'), /^Ann \(you\)$/);
+  assert.doesNotMatch(a.run('dialog.innerHTML'), /<img/);
+  a.run(`COOP_MESSAGES.room({ ...coop.room, players: [{ seat: 0, here: true, name: 'Ann' }, { seat: 1, here: true, name: '<img src=x>' }] })`); // even from a bad server
+  assert.doesNotMatch(a.run('dialog.innerHTML + coopNote()'), /<img/);
+  b.press('coop-leave');
+  await until('alone', () => a.run('coop.room.players.length') === 1);
+  const c = await tab(a.location.hash);
+  await enter(c, '');
+  await until('no name', () => a.run('playerName(1)') === 'Player 2');
 });
 
 test('four players: orders from each reach all, and the battles stay the same', { skip }, async () => {
@@ -200,6 +248,7 @@ test('a tab closed by mistake gets its seat back from the link', { skip }, async
   const [a, b] = await battle(2);
   b.close();
   const back = await tab(a.location.hash, { storage: b.g.storage }); // same browser, new tab: no session
+  back.press('coop-join');
   await until('back in', () => back.run('!!coop?.begun'));
   assert.equal(back.run('localPlayer'), 1);
 });

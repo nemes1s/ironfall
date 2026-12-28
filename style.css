@@ -166,11 +166,14 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 
 /* ---- Co-op lobby (coop.js) -------------------------------------------- */
 .player, .objectives .player { color: var(--who); font-weight: 600; }
+.objectives li:has(.player) { display: flex; gap: 10px; }
 .invite { display: flex; gap: 6px; }
+.invite input:not([readonly]) { font-size: 16px; } /* smaller, and an iPhone zooms in on it */
+.invite + :is(.invite, p) { margin-top: 8px; }
 .invite input { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; background: var(--black); color: var(--text); border: 1px solid var(--line); font: 13px var(--ui); user-select: text; -webkit-user-select: text; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choices select { min-height: 44px; padding: 0 10px; background: var(--black); color: var(--text); border: 1px solid var(--line); }
-.lance-strip .chip :is(.player, small) { grid-column: 2; font-size: 11px; }
+.lance-strip .chip :is(.player, small) { grid-column: 2; font-size: 11px; overflow-wrap: anywhere; }
 .lance-strip .chip:has(.player) .doll { grid-row: 1 / 4; }
 
 /* ---- Screens: one column on the right, battlefield stays visible ------ */

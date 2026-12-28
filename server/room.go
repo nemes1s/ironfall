@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // A room is one shared battle, or the lobby before it. Every browser runs the same battle;
@@ -19,12 +22,14 @@ const (
 	maxBacklog = 3000
 	keepHashes = 40
 	ordersPerS = 20
+	maxName    = 16 // also in js/coop.js
 )
 
 // Variables so the tests don't have to wait.
 var (
 	turnTime    = 100 * time.Millisecond
 	handOver    = 15 * time.Second // an absent player's mechs then pass to the others
+	lobbyHold   = 30 * time.Second // a closed page's place in the lobby is then free; a reload is quicker
 	roomTTL     = 10 * time.Minute // long enough to go and paste the link somewhere
 	resyncPause = 5 * time.Second
 	regroup     = 5 * time.Second // after a restart: time for everyone's browser to come back with its copy
@@ -38,6 +43,7 @@ type message struct {
 	SeatKey string `json:"seatKey,omitempty"`
 	Build   string `json:"build,omitempty"`
 	Code    string `json:"code,omitempty"`
+	Name    string `json:"name,omitempty"`
 
 	You     *int     `json:"you,omitempty"`
 	Leader  *int     `json:"leader,omitempty"`
@@ -68,9 +74,22 @@ type turn struct {
 	Cmds []command `json:"cmds,omitempty"`
 }
 type status struct {
-	Seat  int  `json:"seat"`
-	Here  bool `json:"here"`
-	Ready bool `json:"ready"`
+	Seat  int    `json:"seat"`
+	Here  bool   `json:"here"`
+	Ready bool   `json:"ready"`
+	Name  string `json:"name,omitempty"`
+}
+
+// cleanName keeps what can be seen and can't be markup: every page writes the others' names into its HTML.
+func cleanName(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if !unicode.IsPrint(c) || strings.ContainsRune("<>&\"'`\\", c) {
+			return -1
+		}
+		return c
+	}, s)
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	return strings.TrimSpace(string(r[:min(len(r), maxName)]))
 }
 
 func encode(m message) []byte {
@@ -101,6 +120,7 @@ func (c *client) send(b []byte) {
 
 type player struct {
 	key    string
+	name   string
 	client *client // nil while away
 	left   time.Time
 	ready  bool
@@ -179,7 +199,7 @@ func (r *room) announce() {
 	m := message{T: "room", Leader: &leader, Owners: r.owners, Phase: phase}
 	for i, p := range r.players {
 		if p != nil {
-			m.Players = append(m.Players, status{i, p.client != nil, p.ready})
+			m.Players = append(m.Players, status{i, p.client != nil, p.ready, p.name})
 		}
 	}
 	for i, p := range r.players {
@@ -193,7 +213,7 @@ func (r *room) announce() {
 
 // join seats a page: its own seat if it holds the key, else a free one while in the lobby.
 // Returns why not, or "".
-func (r *room) join(c *client, key string, signed int) string {
+func (r *room) join(c *client, key string, signed int, name string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	seat, away := -1, -1
@@ -238,6 +258,9 @@ func (r *room) join(c *client, key string, signed int) string {
 		r.deal()
 	}
 	p := r.players[seat]
+	if name != "" {
+		p.name = name
+	}
 	if p.client != nil { // the same seat opened again: the newer page has it
 		p.client.send(encode(message{T: "error", Code: "moved"}))
 		time.AfterFunc(time.Second, p.client.drop)
@@ -273,6 +296,30 @@ func (r *room) leave(c *client) {
 		r.emptyAt = time.Now()
 	}
 	r.announce()
+}
+
+// tidy frees the lobby places of pages that were closed. The first place, the leader's, waits as long
+// as the room does: on a phone, going to send the link suspends the page.
+func (r *room) tidy(now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.battle || r.recovering {
+		return
+	}
+	freed := false
+	for i, p := range r.players {
+		hold := lobbyHold
+		if i == 0 {
+			hold = roomTTL
+		}
+		if p != nil && p.client == nil && now.Sub(p.left) > hold {
+			r.players[i], freed = nil, true
+		}
+	}
+	if freed {
+		r.deal()
+		r.announce()
+	}
 }
 
 // quit gives the seat up for good. In a battle the next turn hands its mechs over.
@@ -449,7 +496,7 @@ func (r *room) settle() {
 	r.pending, r.backlog, r.hashes = nil, nil, map[int]map[int]string{}
 	for _, q := range b.Players { // not back yet: a seat like any lost connection's. Who left for good is not listed
 		if q.Seat >= 0 && q.Seat < seats && r.players[q.Seat] == nil {
-			r.players[q.Seat] = &player{left: time.Now()}
+			r.players[q.Seat] = &player{name: cleanName(q.Name), left: time.Now()}
 		}
 	}
 	for m, seat := range r.home {
@@ -480,6 +527,33 @@ func (r *room) close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.finish()
+}
+
+// describe is the room's line on the status page, with how many are here and whether they fight.
+func (r *room) describe() (here int, battle bool, row string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var names []string
+	for i, p := range r.players {
+		if p == nil {
+			continue
+		}
+		name := p.name
+		if name == "" {
+			name = fmt.Sprintf("Player %d", i+1)
+		}
+		if p.client == nil {
+			name += " (away)"
+		} else {
+			here++
+		}
+		names = append(names, name)
+	}
+	row = "Lobby"
+	if r.battle {
+		row = fmt.Sprintf("Battle, mission %d, %s, %d min", r.begin.Mission+1, r.begin.Difficulty, int((time.Duration(r.turn) * turnTime).Minutes()))
+	}
+	return here, r.battle, row + ": " + strings.Join(names, ", ")
 }
 
 func (r *room) abandoned(now time.Time) bool {

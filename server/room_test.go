@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -288,6 +289,75 @@ func TestLeavingHandsTheMechsOverAtOnceAndGivesUpTheSeat(t *testing.T) {
 	join(t, s, url, token, pages[2].key).until("all mechs", func(m message) bool {
 		return strings.Contains(string(encode(m)), `"kind":"owners","owners":[2,2,2,2]`)
 	})
+}
+
+func TestAClosedPageDoesNotKeepItsPlaceInTheLobby(t *testing.T) {
+	s, url := serve(t)
+	token, key := create(t, url)
+	a := join(t, s, url, token, key)
+	b := join(t, s, url, token, "")
+	b.conn.CloseNow()
+	a.until("b away", func(m message) bool { return m.T == "room" && len(m.Players) == 2 && !m.Players[1].Here })
+	s.sweep(time.Now()) // may be reloading: not yet
+	s.sweep(time.Now().Add(lobbyHold + time.Second))
+	if m := a.until("alone", func(m message) bool { return m.T == "room" && len(m.Players) == 1 }); m.Owners[1] != 0 {
+		t.Fatal(m.Owners)
+	}
+	if m := join(t, s, url, token, b.key).kind("room"); *m.You != 1 { // its phone was only asleep: a free place will do
+		t.Fatalf("%+v", m)
+	}
+	// Whoever opened the room keeps the lead while away sending the link.
+	a.conn.CloseNow()
+	time.Sleep(20 * time.Millisecond)
+	s.sweep(time.Now().Add(lobbyHold + time.Second))
+	if m := join(t, s, url, token, key).kind("room"); *m.You != 0 || *m.Leader != 0 {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestAnAbsentPlayerKeepsTheSeatInABattle(t *testing.T) {
+	s, url, token, pages := battle(t, 2)
+	pages[1].conn.CloseNow()
+	pages[0].until("away", func(m message) bool { return m.T == "room" && len(m.Players) == 2 && !m.Players[1].Here })
+	s.sweep(time.Now().Add(lobbyHold + time.Second))
+	join(t, s, url, token, pages[1].key).kind("begin")
+}
+
+func TestStatusSaysWhoIsPlayingButNotHowToGetIn(t *testing.T) {
+	status := func(url string) string {
+		res, err := http.Get(url + "/status")
+		if err != nil || res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") {
+			t.Fatal(err, res)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	_, url := serve(t)
+	if got := status(url); !strings.HasPrefix(got, "Nobody is playing") {
+		t.Fatal(got)
+	}
+	_, url, token, pages := battle(t, 2)
+	got := status(url)
+	if !strings.HasPrefix(got, "2 players here, 1 battle running") || !strings.Contains(got, "mission 2, hard") || !strings.Contains(got, "Player 2") {
+		t.Fatal(got)
+	}
+	if strings.Contains(got, token) || strings.Contains(got, pages[0].key) {
+		t.Fatal("shows a way in")
+	}
+	pages[1].conn.CloseNow()
+	pages[0].until("away", func(m message) bool { return m.T == "room" && !m.Players[1].Here })
+	if got := status(url); !strings.HasPrefix(got, "1 player here") || !strings.Contains(got, "Player 2 (away)") {
+		t.Fatal(got)
+	}
+}
+
+func TestNamesAreCleaned(t *testing.T) {
+	for in, want := range map[string]string{"Ann": "Ann", "  Дмитро  З ": "Дмитро З", "<b>&\"'`\\x": "bx", "a\n\u202eb": "ab", "12345678901234567890": "1234567890123456", "": "", "🤖 Bo": "🤖 Bo"} {
+		if got := cleanName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestLeavingTheLobbyFreesThePlace(t *testing.T) {
