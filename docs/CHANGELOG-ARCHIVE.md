@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-25 Feat: contract cards named the job but not the drop→each `.contract` shows `mission.briefing`. Rsn: user asked to include mission summaries. Gate: test/run.test.js star map contract cards include each mission summary (red: summaries [])
+
 2026-12-25 Feat: mechs could only walk around rock→jump packs (`jetLight`/`jetMid`/`jetHeavy`/`jetDrop`) spend fuel by distance × weight / thrust; `J` then a walkable landing. Rsn: player asked for jet modules gated by kind, count and weight. Gate: test/jet.test.js (red: refillJets is not defined)
 
 2026-12-25 Feat: a two-mech run could not grow a lance→win salvage recovers torso-left hulls; hangar cap by ship; world stock 0–2 local mechs. Rsn: lower start needs a way to obtain mechs. Gate: test/hangar.test.js recoverable wreck / market / cap (red: hangar stayed Hare+Bulwark)

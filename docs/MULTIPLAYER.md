@@ -1,6 +1,6 @@
 # Co-op multiplayer: design
 
-Built: `server/` (Go), `js/coop.js`, `js/orders.js`, `js/portable-math.js`, `js/powers.js`. Internet hosting is built (`server/cloudflare/`), not deployed.
+Built: `server/` (Go), `js/coop.js`, `js/orders.js`, `js/portable-math.js`, `js/powers.js`. Internet hosting: `server/cloudflare/`, deployed from `main`.
 
 One lance of 4 mechs, shared by 2–4 players against the AI. A small Go server orders commands; every browser runs the same battle.
 
@@ -131,29 +131,45 @@ One per mech, in solo and co-op alike, so the playtest bots can check them. 100 
 | `js/run.js`, `js/campaign.js`, `js/hud.js` | Menu card, co-op debrief that banks nothing, player colours and ultimate button on cells. |
 | `server/` (new) | Go module: `main.go`, `room.go`, `room_test.go`. Also serves `index.html`, `style.css`, `js/`, so page and socket share one origin and one build. |
 
-The Co-op card appears only on pages served by this server. The claude.ai and Cloudflare copies stay solo.
+The Co-op card appears only on pages stamped by this server, served or exported. The claude.ai copy stays solo.
 
-## Hosting: Cloudflare Containers (`server/cloudflare/`; not deployed yet)
+## Hosting: Cloudflare (`wrangler.jsonc`, `server/cloudflare/`)
+One Worker, `ironfall`, on one address. The page is static files; only `/rooms`, `/ws` and `/awake` reach the co-op server, a Go container behind the Worker with no address of its own. Page and server are built from the same commit and deployed together, so their builds match.
+
 | Direction | Allowed |
 |---|---|
-| In | `gate.mjs` only: game files, `POST /rooms` with the creator password, same-site `/ws`. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
+| In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | `FROM scratch`: the binary and the game, no shell, user 65532, SSH off. The password stays in the Worker. |
-| In the page | Content-Security-Policy from the Go server: own scripts only; Google Fonts is the one outside host. |
+| Size | One `lite` container (1/16 CPU, 256 MB), never more: the most a flood can run up there is a few dollars a month. |
+| In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts only; Google Fonts is the one outside host. |
 
-- One instance (rooms live in memory). A crash or restart keeps battles (see The server restarts); a deploy that changes the game ends them. It sleeps 10 min after the last visit; the next visit starts it. Cloudflare's docs disagree on whether an open socket counts as a visit, so every co-op page asks for a file each 4 min; a forgotten open tab therefore keeps the server running.
+- `go -C server run . -export ../dist` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
+- Visitors playing alone never start the container. A `/ws` call with a made-up link can start it, but gets no room.
+- One instance (rooms live in memory). A crash or restart keeps battles (see The server restarts); a deploy that changes the game ends them. It sleeps 10 min after the last visit. An open socket does not count as one, so every co-op page calls `/awake` each 4 min; that keeps a running server up and never starts one.
 - The Worker's object sleeps and wakes during a battle. It keeps its own note of the image it started, and restarts the container only when a deploy changed it.
 - No password of 16+ characters set → no rooms at all.
-- Checked in Cloudflare's local runtime with Podman: page, rooms and a two-browser battle work through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail, and work once `enableInternet` is true. Not checked on Cloudflare itself.
+- Checked in Cloudflare's local runtime with Podman: a two-browser battle plays through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail. Not checked on Cloudflare itself.
 - `npm run coop` has no gate and no password: for your own network only.
-- `wrangler.jsonc` in the project root is the old static hosting; it cannot run co-op.
 
-First deploy (needs Podman or Docker running, the Workers Paid plan, and a domain on Cloudflare), from `server/cloudflare/`:
-0. Podman only: `export WRANGLER_DOCKER_BIN="$PWD/podman.sh" DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`
-1. Put the domain in `routes` in `wrangler.jsonc`.
-2. `npx wrangler login`
-3. `npx wrangler deploy`, and `npx wrangler secret put CREATOR_PASSWORD` if it asks for the secret first.
-4. Turn on two-factor sign-in for the Cloudflare account: whoever has it has the server.
+### Deploys
+Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. Pull requests build everything but deploy nothing and see no secrets.
+
+Setup, once:
+1. Cloudflare: Workers Paid plan ($5 a month; containers need it), two-factor sign-in, a billing alert.
+2. Cloudflare → Manage account → Account API tokens → custom token, this account only: Workers Scripts Edit, Containers Edit, Cloudchamber Edit, Account Settings Read.
+3. GitHub environment `production`, usable from `main` only:
+   ```sh
+   R=nemes1s/ironfall
+   echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' | gh api -X PUT repos/$R/environments/production --input -
+   gh api -X POST repos/$R/environments/production/deployment-branch-policies -f name=main
+   gh secret set CLOUDFLARE_ACCOUNT_ID -R $R --env production
+   gh secret set CLOUDFLARE_API_TOKEN -R $R --env production
+   gh secret set CREATOR_PASSWORD -R $R --env production   # 16+ characters; what you type to open a battle
+   ```
+4. Merge to `main`. To change the password: set the secret again, then re-run the latest deploy.
+
+By hand, from the project root (Podman only: first the `export` line in `server/cloudflare/podman.sh`, and `export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`): `npx wrangler deploy`.
 
 ## Build order
 | Step | Done when |

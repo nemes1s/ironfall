@@ -12,16 +12,18 @@ let gate;
 before(async () => { ({ gate } = await import('../server/cloudflare/gate.mjs')); });
 
 const limiter = max => { const seen = {}; return { seen, limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
-const env = (more = {}) => ({ CREATOR_PASSWORD: PASSWORD, VISITS: limiter(1e9), JOINS: limiter(1e9), CREATES: limiter(1e9), ...more });
+const env = (more = {}) => ({ CREATOR_PASSWORD: PASSWORD, JOINS: limiter(1e9), CREATES: limiter(1e9), ...more });
 const ask = (url, { method = 'GET', body, ip = '203.0.113.9', ...headers } = {}, e = env()) =>
   gate(new Request(SITE + url, { method, body, headers: { 'cf-connecting-ip': ip, ...headers } }), e);
 const passed = r => r instanceof Request;
+const awake = (more, e) => ask('/awake', { method: 'POST', origin: SITE, ...more }, e);
 const create = (more, e) => ask('/rooms', { method: 'POST', origin: SITE, body: PASSWORD, ...more }, e);
 const join = (more, e) => ask('/ws', { origin: SITE, upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13', ...more }, e);
 
-test('only the game, new rooms and the socket get through', async () => {
-  for (const p of ['/', '/?debug', '/index.html', '/style.css', '/js/main.js', '/js/portable-math.js']) assert.ok(passed(await ask(p)), p);
-  for (const p of ['/health', '/server/main.go', '/.git/config', '/.env', '/js/', '/js/../server/main.go', '/js/%2e%2e%2fmain.go', '/js/a.js.map', '//evil.example/', '/rooms', '/rooms/1', '/ws/', '/cdn', '/index.html/']) assert.equal((await ask(p)).status, 404, p);
+test('only new rooms, the socket and the keep-awake call get through', async () => {
+  for (const go of [create, join, awake]) assert.ok(passed(await go()));
+  // the game itself is static files: a visitor must never wake the server
+  for (const p of ['/', '/index.html', '/style.css', '/js/main.js', '/awake', '/health', '/server/main.go', '/.git/config', '/.env', '/js/', '/js/../server/main.go', '/js/%2e%2e%2fmain.go', '/js/a.js.map', '//evil.example/', '/rooms', '/rooms/1', '/ws/', '/cdn', '/index.html/']) assert.equal((await ask(p)).status, 404, p);
   for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) assert.equal((await ask('/', { method })).status, 404, method);
 });
 
@@ -42,13 +44,14 @@ test('other sites cannot open rooms or sockets', async () => {
   for (const origin of ['https://evil.example', 'null', '', 'http://play.example', SITE + '.evil.example']) {
     assert.equal((await create({ origin })).status, 403, origin);
     assert.equal((await join({ origin })).status, 403, origin);
+    assert.equal((await awake({ origin })).status, 403, origin);
   }
   assert.equal((await ask('/ws', { origin: SITE })).status, 404, 'not a socket');
 });
 
 test('floods stop at the door, counted per address', async () => {
-  const e = env({ CREATES: limiter(3), JOINS: limiter(3), VISITS: limiter(3) });
-  for (const [go, blocked] of [[() => create({ body: 'guess' }, e), 401], [() => join({}, e)], [() => ask('/', {}, e)]]) {
+  const e = env({ CREATES: limiter(3), JOINS: limiter(3) });
+  for (const [go, blocked] of [[() => create({ body: 'guess' }, e), 401], [() => join({}, e)]]) {
     for (let i = 0; i < 3; i++) { const r = await go(); assert.ok(blocked ? r.status === blocked : passed(r)); }
     assert.equal((await go()).status, 429);
   }
@@ -72,7 +75,7 @@ test('the menu asks for the password, and an open battle keeps the server awake'
   const g = loadGame({ globals: { COOP_BUILD: 'x', location: { hash: '', search: '', origin: SITE, pathname: '/', host: 'play.example', protocol: 'https:' }, history: { replaceState() {} },
     WebSocket: class { send() {} close() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout,
     setInterval: (f, ms) => { beat = f; assert.ok(ms <= 5 * 60000); }, clearInterval: () => { beat = null; },
-    fetch: async (p, o) => { if (o.method === 'HEAD') { assert.ok(passed(await ask(p, { method: 'HEAD' }))); asked++; return; } given = o.body; return o.body === PASSWORD ? { ok: true, json: async () => ({ token: 'A'.repeat(22), seatKey: 'B'.repeat(22) }) } : { ok: false, status: 401 }; } } });
+    fetch: async (p, o) => { if (p !== '/rooms') { assert.ok(passed(await ask(p, { method: o.method, origin: SITE }))); asked++; return; } given = o.body; return o.body === PASSWORD ? { ok: true, json: async () => ({ token: 'A'.repeat(22), seatKey: 'B'.repeat(22) }) } : { ok: false, status: 401 }; } } });
   g.run('showModeSelect()');
   await g.run('createCoop()');
   assert.match(g.run('dialog.innerHTML'), /type="password"/);
@@ -90,12 +93,21 @@ test('the menu asks for the password, and an open battle keeps the server awake'
   assert.equal(asked, 1);
 });
 
+test('only a tested main is deployed, and only that job sees the secrets', () => {
+  const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8'), [tests, deploy] = ci.split(/^  deploy:$/m);
+  assert.doesNotMatch(tests, /secrets\.\w|pull_request_target/);
+  assert.match(deploy, /needs: \[smoke, server\]/);
+  assert.match(deploy, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(deploy, /environment: production/);
+});
+
 test('nothing in the container setup opens a way in or out', () => {
-  const config = JSON.parse(fs.readFileSync(path.join(root, 'server/cloudflare/wrangler.jsonc'), 'utf8').replace(/(^|\s)\/\/.*$/gm, ''));
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8').replace(/(^|\s)\/\/.*$/gm, ''));
   const [box] = config.containers, worker = fs.readFileSync(path.join(root, 'server/cloudflare/worker.mjs'), 'utf8');
   assert.equal(box.ssh.enabled, false);
   assert.match(worker, /getByName\('only'\)/); // rooms live in one server's memory
-  assert.equal(config.workers_dev, false);
+  assert.equal(config.name, 'ironfall'); // the game's own address: page, rooms and socket share one origin
+  assert.equal(config.assets.directory, './dist'); // the project itself is never published
   assert.equal(config.preview_urls, false);
   assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD']);
   assert.match(worker, /enableInternet: false/);
@@ -129,11 +141,21 @@ const send = r => new Promise((done, fail) => {
 
 test('the real server takes what the door lets in', { skip }, async () => {
   assert.equal((await send(await join())).status, 101);
+  assert.equal((await send(await awake())).status, 204);
   const made = await send(await create());
   assert.equal(made.status, 200);
   assert.match(JSON.parse(made.body).token, /^[\w-]{22}$/);
-  const page = await send(await ask('/'));
+  const page = await send(new Request('http://ironfall.internal/'));
   const rules = page.headers['content-security-policy'];
+  // what Cloudflare serves as static files is this same page, with the same rules, and nothing else
+  const site = path.join(dir, 'site');
+  assert.equal(spawnSync(path.join(dir, 'server'), ['-root', root, '-export', site]).status, 0);
+  const read = f => fs.readFileSync(path.join(site, f), 'utf8');
+  assert.equal(read('index.html'), page.body);
+  assert.ok(read('_headers').includes(`  Content-Security-Policy: ${rules}\n`));
+  assert.deepEqual(fs.readdirSync(site).sort(), ['_headers', 'assets', 'index.html', 'js', 'style.css']);
+  assert.deepEqual(fs.readdirSync(path.join(site, 'js')), fs.readdirSync(path.join(root, 'js')).filter(f => f.endsWith('.js')));
+  assert.ok(fs.readFileSync(path.join(site, 'assets/portraits/hale.png')).equals(fs.readFileSync(path.join(root, 'assets/portraits/hale.png'))));
   assert.match(rules, /default-src 'none'/);
   assert.match(rules, /frame-ancestors 'none'/);
   assert.doesNotMatch(rules.match(/script-src [^;]*/)[0], /unsafe|https?:|\*/);

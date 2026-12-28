@@ -1,5 +1,27 @@
 {
+  // The game and its co-op server, one Worker on one address, always deployed together
+  // (.github/workflows/test.yml). How it is locked down: docs/MULTIPLAYER.md, Hosting.
   "name": "ironfall",
+  "main": "server/cloudflare/worker.mjs",
   "compatibility_date": "2026-12-23",
-  "assets": { "directory": "." }
+  "workers_dev": true,
+  "preview_urls": false,
+  // Static files, free to serve: a visitor playing alone never starts the server.
+  "build": { "command": "go -C server run . -export ../dist" },
+  "assets": { "directory": "./dist" },
+  "secrets": { "required": ["CREATOR_PASSWORD"] },
+  "containers": [{
+    "class_name": "CoopServer",
+    "scheduling_policy": "durable_object", // cannot be changed after the first deploy
+    "images": { "game": { "dockerfile": "./server/cloudflare/Dockerfile", "build_context": "." } },
+    "ssh": { "enabled": false }
+  }],
+  "durable_objects": { "bindings": [{ "name": "COOP", "class_name": "CoopServer" }] },
+  "exports": { "CoopServer": { "type": "durable-object", "storage": "sqlite" } },
+  // Per address and minute. A page that lost its connection retries every second.
+  "ratelimits": [
+    { "name": "JOINS", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } },
+    { "name": "CREATES", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
 }
