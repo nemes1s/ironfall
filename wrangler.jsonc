@@ -9,7 +9,7 @@
   // Static files, free to serve: a visitor playing alone never starts the server.
   "build": { "command": "go -C server run . -export ../dist" },
   "assets": { "directory": "./dist" },
-  "secrets": { "required": ["CREATOR_PASSWORD"] },
+  "secrets": { "required": ["CREATOR_PASSWORD", "STATUS_PASSWORD"] },
   "containers": [{
     "class_name": "CoopServer",
     "scheduling_policy": "durable_object", // cannot be changed after the first deploy

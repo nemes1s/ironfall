@@ -6,13 +6,13 @@ const fs = require('fs'), os = require('os'), path = require('path'), net = requ
 const { spawn, spawnSync } = require('child_process');
 const { loadGame } = require('./harness');
 
-const SITE = 'https://play.example', PASSWORD = 'correct horse battery';
+const SITE = 'https://play.example', PASSWORD = 'correct horse battery', STATUS = 'only the owner knows';
 const root = path.join(__dirname, '..');
 let gate;
 before(async () => { ({ gate } = await import('../server/cloudflare/gate.mjs')); });
 
 const limiter = max => { const seen = {}; return { seen, limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
-const env = (more = {}) => ({ CREATOR_PASSWORD: PASSWORD, JOINS: limiter(1e9), CREATES: limiter(1e9), ...more });
+const env = (more = {}) => ({ CREATOR_PASSWORD: PASSWORD, STATUS_PASSWORD: STATUS, JOINS: limiter(1e9), CREATES: limiter(1e9), ...more });
 const ask = (url, { method = 'GET', body, ip = '203.0.113.9', ...headers } = {}, e = env()) =>
   gate(new Request(SITE + url, { method, body, headers: { 'cf-connecting-ip': ip, ...headers } }), e);
 const passed = r => r instanceof Request;
@@ -36,20 +36,23 @@ test('a room needs the creator password', async () => {
 });
 
 const basic = (password, user = 'me') => 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64');
-test('the status page asks for the creator password, and guesses are limited', async () => {
+test('the status page has its own password, and guesses are limited', async () => {
   const none = await ask('/status');
   assert.equal(none.status, 401);
   assert.match(none.headers.get('www-authenticate'), /^Basic /); // the browser asks
-  const ok = await ask('/status', { authorization: basic(PASSWORD) });
+  const ok = await ask('/status', { authorization: basic(STATUS) });
   assert.ok(passed(ok));
   assert.equal(ok.headers.get('authorization'), null, 'the password went on to the container');
-  assert.ok(passed(await ask('/status', { authorization: basic('pässword: with 16', 'a') }, env({ CREATOR_PASSWORD: 'pässword: with 16' }))));
-  for (const authorization of [basic(''), basic('wrong'), basic(PASSWORD + 'x'), 'Basic', 'Basic %%%', 'Basic ' + btoa(PASSWORD), 'Bearer ' + PASSWORD]) assert.equal((await ask('/status', { authorization })).status, 401, authorization);
-  assert.equal((await ask('/status', { authorization: basic('short') }, env({ CREATOR_PASSWORD: 'short' }))).status, 503);
-  assert.equal((await ask('/status', { method: 'POST', authorization: basic(PASSWORD) })).status, 404);
+  assert.ok(passed(await ask('/status', { authorization: basic('pässword: with 16', 'a') }, env({ STATUS_PASSWORD: 'pässword: with 16' }))));
+  for (const authorization of [basic(''), basic('wrong'), basic(STATUS + 'x'), basic(PASSWORD), 'Basic', 'Basic %%%', 'Basic ' + btoa(STATUS), 'Bearer ' + STATUS]) assert.equal((await ask('/status', { authorization })).status, 401, authorization);
+  assert.equal((await ask('/status', { authorization: basic('short') }, env({ STATUS_PASSWORD: 'short' }))).status, 503);
+  assert.equal((await ask('/status', { method: 'POST', authorization: basic(STATUS) })).status, 404);
+  assert.equal((await ask('/status', { authorization: basic(PASSWORD) }, env({ STATUS_PASSWORD: undefined }))).status, 503, 'falls back to the password friends may have');
+  assert.equal((await create({ body: STATUS })).status, 401);
   const e = env({ CREATES: limiter(2) });
   for (let i = 0; i < 2; i++) assert.equal((await ask('/status', { authorization: basic('guess') }, e)).status, 401);
-  assert.equal((await ask('/status', { authorization: basic(PASSWORD) }, e)).status, 429);
+  assert.equal((await ask('/status', { authorization: basic(STATUS) }, e)).status, 429);
+  assert.ok(passed(await create({}, e)), 'looking at the status used up the tries for a battle');
 });
 
 test('no password set, or a short one, means no rooms at all', async () => {
@@ -126,7 +129,7 @@ test('nothing in the container setup opens a way in or out', () => {
   assert.equal(config.name, 'ironfall'); // the game's own address: page, rooms and socket share one origin
   assert.equal(config.assets.directory, './dist'); // the project itself is never published
   assert.equal(config.preview_urls, false);
-  assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD']);
+  assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD', 'STATUS_PASSWORD']);
   assert.match(worker, /enableInternet: false/);
   assert.match(worker, /env: { COOP_KEY: key }/); // or a crash would end running battles
   assert.doesNotMatch(worker, /interceptOutbound|enableInternet: true/);
