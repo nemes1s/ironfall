@@ -1,6 +1,10 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-28 Feat: no way to see whether a deploy would end a battle→`/status`: players, battles, names, behind HTTP sign-in with the creator password; no links shown, never wakes the server. Rsn: user asked for a console. Gate: test/gate.test.js status page, server/room_test.go TestStatus (red first)
+
+2026-12-28 Fix: a co-op link opened in Telegram's own browser took a place, and each reopening another→opening shows a name screen, only Join connects; one browser keeps one seat; lobby places of closed pages are freed after 30 s; names shown everywhere, cleaned on both sides. Rsn: user saw 4 players with 2 there, asked for names. Gate: test/coop.test.js "takes no place until Join" / "called by their names", server/room_test.go (red first), browser/coop.js COOP_OK
+
 2026-12-28 Feat: the live game was a hand-made upload without co-op→one Worker on its address: static page exported by the Go server (`-export`), co-op container behind `gate.mjs`; `deploy` job on a tested `main`; keep-awake call is `/awake`, as files no longer reach the container. Rsn: user asked for CI/CD and a server nobody can abuse. Gate: test/gate.test.js (red first), `wrangler deploy --dry-run` in CI, live check after each deploy
 
 2026-12-27 Fix: origin co-op/phone and local Contract Run landed on the same files→kept both: jump goes through `applyOrder`, Power help, overwatch plus spotter lasers, co-op card on the title; phone server also serves talk `assets/`. Rsn: merge without losing either side's intent. Gate: npm test, test/orders.test.js, test/coop.test.js, test/talk.test.js cache-bust, test/serve.test.js portraits (red: 404)
@@ -74,7 +78,3 @@
 2026-12-25 Tool: every headless game took 1.8 s to start→`clamp` binds min/max once, same results, about 1 s. Rsn: user said commands are slow. Gate: none, speed only
 
 2026-12-25 Doc: no plan for co-op or per-mech powers→`docs/MULTIPLAYER.md`: lockstep in the browsers, Go server for rooms and command order, one ultimate per mech. Rsn: user asked for a multiplayer design. Gate: none, nothing built yet
-
-2026-12-25 Tool: no way to try the game on a phone while editing→`npm run phone` / `phone:down` (`tools/serve.js`): background server for Wi-Fi and Tailscale, only game files readable, open pages reload on a code change and keep the battle. Rsn: user request. Gate: test/serve.test.js (red first), test/browser/reload.js RELOAD_OK
-
-2026-12-25 Fix: every contract of a template dropped southwest on one road net→seed mirrors the generated layout on x and/or y. Rsn: user asked whether roguelike maps all look the same. Gate: test/contracts.test.js same-template contracts (red: starts 1, roads 1, caches 1, quadrants WS)

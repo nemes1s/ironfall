@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -210,6 +211,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /ws", s.socket)
 	// Open co-op pages call this so the hosted server is not put to sleep under them.
 	mux.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("GET /status", s.status) // hosted: behind the creator password (gate.mjs)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		f, ok := s.files[r.URL.Path]
 		if !ok {
@@ -225,6 +227,40 @@ func (s *server) handler() http.Handler {
 		w.Write([]byte(f.body))
 	})
 	return mux
+}
+
+// status says who is playing, for whoever wants to deploy. Never a room's token: that is the way in.
+func (s *server) status(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	here, battles, rows := 0, 0, []string{}
+	for _, room := range s.rooms {
+		n, battle, row := room.describe()
+		here += n
+		if battle && n > 0 {
+			battles++
+		}
+		rows = append(rows, row)
+	}
+	sort.Strings(rows)
+	plural := func(n int, what string) string {
+		if n != 1 {
+			what += "s"
+		}
+		return fmt.Sprintf("%d %s", n, what)
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if here == 0 {
+		fmt.Fprint(w, "Nobody is playing.\n")
+	} else {
+		fmt.Fprintf(w, "%s here, %s running.\n", plural(here, "player"), plural(battles, "battle"))
+	}
+	if len(rows) > 0 {
+		fmt.Fprintf(w, "\n%s\n", strings.Join(rows, "\n"))
+	}
+	fmt.Fprintf(w, "\nbuild %s\n", s.build)
 }
 
 func (s *server) address(r *http.Request) string {
@@ -255,7 +291,7 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	token := secret()
 	room := s.newRoom(token)
-	room.players[0] = &player{key: room.newKey(0)}
+	room.players[0] = &player{key: room.newKey(0), left: time.Now()}
 	room.deal()
 	s.rooms[token] = room
 	key := room.players[0].key
@@ -268,7 +304,7 @@ func (s *server) newRoom(token string) *room {
 	return &room{emptyAt: time.Now(), newKey: func(seat int) string { return s.seatKey(token, seat, time.Now()) }}
 }
 
-// sweep forgets rooms nobody is in.
+// sweep forgets rooms nobody is in, and lobby places nobody came back to.
 func (s *server) sweep(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -276,6 +312,8 @@ func (s *server) sweep(now time.Time) {
 		if r.abandoned(now) {
 			r.close()
 			delete(s.rooms, token)
+		} else {
+			r.tidy(now)
 		}
 	}
 }
@@ -325,7 +363,7 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := &client{out: make(chan []byte, 512), drop: cancel}
-	if code := room.join(c, hello.SeatKey, seat); code != "" {
+	if code := room.join(c, hello.SeatKey, seat, cleanName(hello.Name)); code != "" {
 		if code == "later" { // hang up without a word: the page tries again
 			return
 		}
@@ -412,7 +450,7 @@ func main() {
 	}
 	s.ipHeader = *ipHeader
 	go func() {
-		for now := range time.Tick(30 * time.Second) {
+		for now := range time.Tick(10 * time.Second) {
 			s.sweep(now)
 		}
 	}()

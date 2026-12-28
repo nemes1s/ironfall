@@ -31,7 +31,7 @@ Not measured: a whole battle in real Safari or Firefox, and tick cost on a phone
 ## Player flow
 1. Menu → new **Co-op** card → pick mission and difficulty → **Create**.
 2. Lobby shows the link with Copy / Share (`navigator.share` on phones), the players, and who has which mech.
-3. Guests open the link and land in the lobby. No account, no name: players are "Player 1–4", each with a colour.
+3. Guests open the link, type a name (optional, remembered) and press Join. Only then does the page connect and take a place, as chat apps open links in a browser of their own. No account; without a name they are "Player 1–4". Each has a colour.
 4. Tap any mech to swap it with one of yours. Everyone presses Ready; the creator presses Start.
 5. After the battle: result, then **Again** or **Next mission** in the same room, same link.
 
@@ -53,7 +53,9 @@ First version uses the three campaign missions with stock mechs. It never reads 
 ## Link and access
 - Link: `https://<host>/#coop=<token>`. Token: 128 random bits from `crypto/rand` (22 characters).
 - It sits after `#`, so it never reaches access logs or Referer headers. The page sends it as its first WebSocket message.
-- Each player also gets a private seat key (`sessionStorage`, with a copy in `localStorage` for a tab closed by mistake), so a reload returns to the same seat and nobody else can take it.
+- Each player also gets a private seat key (`sessionStorage`, with a copy in `localStorage`), so a reload returns to the same seat and nobody else can take it. One browser has one place: opening the link again there and pressing Join returns to it.
+- In the lobby a closed page's place is free again after 30–40 s; the first place waits 10 minutes, as its phone may be off sending the link.
+- Names: 16 characters, cleaned of markup and invisible characters by the server and again by each page.
 - The room locks at Start: the link alone no longer gets anyone in. Closed 10 minutes after the last player leaves: sending the link from a phone suspends the page.
 - Limits: 10 new rooms per minute per address, 10 failed joins per minute per address, 200 rooms, 20 commands/s per player, 4 KB per message (256 KB for a snapshot), same-origin sockets only.
 - A PIN would only help if the link itself leaks before Start. Add one if that turns out to matter.
@@ -61,7 +63,7 @@ First version uses the three campaign missions with stock mechs. It never reads 
 ## Protocol (JSON over one WebSocket, `/ws`)
 | Client → server | |
 |---|---|
-| `hello {token, seatKey?, build}` | join or return; a different `build` is told to reload |
+| `hello {token, seatKey?, build, name?}` | join or return; a different `build` is told to reload |
 | `swap {mech}` · `ready` · `start {mission, difficulty}` | lobby; `start` from the leader only: the first player still there |
 | `cmd {order}` | one player order |
 | `hash {turn, h}` | state hash, every 50 turns |
@@ -134,11 +136,11 @@ One per mech, in solo and co-op alike, so the playtest bots can check them. 100 
 The Co-op card appears only on pages stamped by this server, served or exported. The claude.ai copy stays solo.
 
 ## Hosting: Cloudflare (`wrangler.jsonc`, `server/cloudflare/`)
-One Worker, `ironfall`, on one address. The page is static files; only `/rooms`, `/ws` and `/awake` reach the co-op server, a Go container behind the Worker with no address of its own. Page and server are built from the same commit and deployed together, so their builds match.
+One Worker, `ironfall`, on one address. The page is static files; only `/rooms`, `/ws`, `/awake` and `/status` reach the co-op server, a Go container behind the Worker with no address of its own. Page and server are built from the same commit and deployed together, so their builds match.
 
 | Direction | Allowed |
 |---|---|
-| In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
+| In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`, and `/status` with the creator password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | `FROM scratch`: the binary and the game, no shell, user 65532, SSH off. The password stays in the Worker. |
 | Size | One `lite` container (1/16 CPU, 256 MB), never more: the most a flood can run up there is a few dollars a month. |
@@ -151,6 +153,9 @@ One Worker, `ironfall`, on one address. The page is static files; only `/rooms`,
 - No password of 16+ characters set → no rooms at all.
 - Checked in Cloudflare's local runtime with Podman: a two-browser battle plays through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail. Not checked on Cloudflare itself.
 - `npm run coop` has no gate and no password: for your own network only.
+
+### Who is playing
+`https://<host>/status`, HTTP sign-in: any user name, the creator password. Plain text: players here, battles running, names, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
 
 ### Deploys
 Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. Pull requests build everything but deploy nothing and see no secrets.
@@ -181,4 +186,4 @@ By hand, from the project root (Podman only: first the `export` line in `server/
 | 5. Real devices, then hosting | iPhone Safari + desktop Chrome finish a mission with no hash mismatch |
 
 ## Left out of the first version
-Player names, chat, public matchmaking, co-op campaign progress and credits, Contract Run co-op, spectators, versus mode. Versus needs more than this: in lockstep every browser holds the whole battle, so a modified client could see through fog.
+Chat, public matchmaking, co-op campaign progress and credits, Contract Run co-op, spectators, versus mode. Versus needs more than this: in lockstep every browser holds the whole battle, so a modified client could see through fog.

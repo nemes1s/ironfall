@@ -25,6 +25,11 @@ const { openBrowser, sleep } = require('./run');
     }
   };
   const press = (page, action) => page.evaluate(`document.querySelector('[data-action="${action}"]').click(); 1`);
+  const join = async (page, name) => {
+    await until('the name screen', page, `!!document.querySelector('#coop-name')`);
+    await page.evaluate(`document.querySelector('#coop-name').value = ${JSON.stringify(name)}; 1`);
+    await press(page, 'coop-join');
+  };
   const shot = async (page, name) => shots && page.shot(path.join(shots, name + '.png'));
   // Nothing in the open screen is wider than it, and every control is big enough for a finger.
   const fits = `(() => { const d = document.querySelector('#dialog'); return d.scrollWidth <= d.clientWidth + 1 && [...d.querySelectorAll('button, select, .invite input')].every(b => b.getBoundingClientRect().height >= 40); })()`;
@@ -34,10 +39,16 @@ const { openBrowser, sleep } = require('./run');
     await until('menu', a, `${ready} && !!document.querySelector('[data-action="coop-create"]')`);
     await shot(a, 'menu');
     await press(a, 'coop-create');
+    await join(a, 'Ann');
     await until('lobby', a, `!!coop?.room && !!document.querySelector('.invite input')`);
     const link = await a.evaluate(`document.querySelector('.invite input').value`);
     await b.evaluate(`location.href = ${JSON.stringify(link)}; 1`);
-    await until('joined', b, `${ready} && !!coop?.room`);
+    await until('the name screen', b, `${ready} && !!document.querySelector('#coop-name')`);
+    if (!await b.evaluate(fits)) throw new Error('the name screen does not fit on a phone');
+    if (await a.evaluate(`coop.room.players.length`) !== 1) throw new Error('opening the link took a place');
+    await shot(b, 'join-phone');
+    await join(b, 'Wolfgang Amadeus');
+    await until('joined', b, `!!coop?.room`);
     await until('both here', a, `coop.room.players.length === 2`);
     await shot(a, 'lobby'); await shot(b, 'lobby-phone');
     for (const [page, name] of [[a, 'desktop'], [b, 'phone']]) if (!await page.evaluate(fits)) throw new Error('the lobby does not fit on a ' + name);
@@ -71,7 +82,7 @@ const { openBrowser, sleep } = require('./run');
     // The phone's line dies without a word: it says so, tries again, and gets back in.
     await b.evaluate(`window.Real = WebSocket; WebSocket = class { constructor() { this.readyState = 0; setTimeout(() => this.onclose?.(), 50); } close() {} }; coop.socket.onmessage = null; 1`);
     await until('the lost screen', b, `!overlay.hidden && /Connection lost/.test(document.querySelector('#dialog').textContent)`);
-    await until('the other is told', a, `/Player 2 lost connection/.test(document.querySelector('#note').textContent)`);
+    await until('the other is told', a, `/Wolfgang Amadeus lost connection/.test(document.querySelector('#note').textContent)`);
     if (!await b.evaluate(fits)) throw new Error('the lost screen does not fit on a phone');
     if (await b.evaluate(`document.querySelector('#note').offsetWidth > 0`)) throw new Error('the strip covers the lost screen');
     await shot(b, 'lost-phone'); await shot(a, 'lost-other');
@@ -87,7 +98,7 @@ const { openBrowser, sleep } = require('./run');
     await press(b, 'coop-leave');
     await until('all mechs', a, `phase === 'play' && myUnits().length === playerUnits().length`);
     await sleep(100);
-    if (!await a.evaluate(`/Player 2 left the battle. You now command/.test(document.querySelector('#note').textContent)`)) throw new Error('nobody said the player left');
+    if (!await a.evaluate(`/Wolfgang Amadeus left the battle. You now command/.test(document.querySelector('#note').textContent)`)) throw new Error('nobody said the player left');
     await shot(a, 'left-other');
     if (a.errors.length || b.errors.length) throw new Error([...a.errors, ...b.errors].join('; '));
   } catch (e) { failed = e; }

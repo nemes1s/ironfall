@@ -9,7 +9,9 @@ export class CoopServer extends DurableObject {
   async fetch(request) {
     if (!this.ctx.container.running) {
       this.up = false;
-      if (new URL(request.url).pathname === '/awake') return new Response(null, { status: 204 }); // keeps awake, never wakes
+      const { pathname } = new URL(request.url); // these two never wake it
+      if (pathname === '/awake') return new Response(null, { status: 204 });
+      if (pathname === '/status') return new Response('Nobody is playing. The server is asleep.\n', { headers: { 'cache-control': 'no-store' } });
     }
     if (!this.up) await (this.starting ??= this.start().then(() => { this.up = true; }).finally(() => { this.starting = null; }));
     return this.ctx.container.getTcpPort(PORT).fetch(request);

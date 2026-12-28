@@ -35,6 +35,23 @@ test('a room needs the creator password', async () => {
   assert.equal((await create({ body: 'x'.repeat(5000) })).status, 401);
 });
 
+const basic = (password, user = 'me') => 'Basic ' + Buffer.from(`${user}:${password}`).toString('base64');
+test('the status page asks for the creator password, and guesses are limited', async () => {
+  const none = await ask('/status');
+  assert.equal(none.status, 401);
+  assert.match(none.headers.get('www-authenticate'), /^Basic /); // the browser asks
+  const ok = await ask('/status', { authorization: basic(PASSWORD) });
+  assert.ok(passed(ok));
+  assert.equal(ok.headers.get('authorization'), null, 'the password went on to the container');
+  assert.ok(passed(await ask('/status', { authorization: basic('pässword: with 16', 'a') }, env({ CREATOR_PASSWORD: 'pässword: with 16' }))));
+  for (const authorization of [basic(''), basic('wrong'), basic(PASSWORD + 'x'), 'Basic', 'Basic %%%', 'Basic ' + btoa(PASSWORD), 'Bearer ' + PASSWORD]) assert.equal((await ask('/status', { authorization })).status, 401, authorization);
+  assert.equal((await ask('/status', { authorization: basic('short') }, env({ CREATOR_PASSWORD: 'short' }))).status, 503);
+  assert.equal((await ask('/status', { method: 'POST', authorization: basic(PASSWORD) })).status, 404);
+  const e = env({ CREATES: limiter(2) });
+  for (let i = 0; i < 2; i++) assert.equal((await ask('/status', { authorization: basic('guess') }, e)).status, 401);
+  assert.equal((await ask('/status', { authorization: basic(PASSWORD) }, e)).status, 429);
+});
+
 test('no password set, or a short one, means no rooms at all', async () => {
   for (const CREATOR_PASSWORD of [undefined, '', 'short'])
     for (const body of ['', 'short', 'undefined']) assert.equal((await create({ body }, env({ CREATOR_PASSWORD }))).status, 503);
