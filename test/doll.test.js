@@ -38,7 +38,8 @@ globalThis.modelRear = type => {
   addBox = orig; pendingBoxes = [];
   const corners = b => { const out = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) out.push([b.center[0] + sx * b.ax[0] + sy * b.ay[0] + sz * b.az[0], b.center[1] + sx * b.ax[1] + sy * b.ay[1] + sz * b.az[1], b.center[2] + sx * b.ax[2] + sy * b.ay[2] + sz * b.az[2]]); return out; };
   const hull = cs => { cs = cs.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lower = [], upper = []; for (const p of cs) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); } for (const p of [...cs].reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); } return lower.slice(0, -1).concat(upper.slice(0, -1)); };
-  return rec.map(b => hull(corners(b).map(([x, y, z]) => [-y, -z])));
+  const project = typeof dollProject === 'function' ? dollProject(type) : (([x, y, z]) => [-y, -z]);
+  return rec.map(b => hull(corners(b).map(project)));
 };
 globalThis.occupancy = (quads, n = 64) => {
   const pts = quads.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
@@ -175,7 +176,7 @@ test('every mech diagram stays on its 32×44 canvas', () => {
   assert.equal(bad, '');
 });
 
-test('each mech diagram matches that mech’s rear-view model, not a shared humanoid', () => {
+test('each mech diagram matches that mech’s projected model, not a shared humanoid', () => {
   const g = setup();
   const got = json(g, `
     const dollQuads = type => Object.values(dollShapes(type)).flat();
@@ -194,4 +195,40 @@ test('each mech diagram matches that mech’s rear-view model, not a shared huma
   assert.ok(got.mortarArmTop < 6, 'mortar shoulder racks should sit high: ' + got.mortarArmTop);
   assert.ok(got.hareAntenna, 'hare diagram needs the antenna spike');
   assert.equal(got.pending, 0, 'drawing a doll must not leave model boxes in the battle queue');
+});
+
+test('quad and hex diagrams read as top-down walkers: front above back, left on the left, outlines upright', () => {
+  const g = setup();
+  const got = json(g, `
+    const cx = (type, id) => { const [x, , w] = partFrame(type, id); return x + w / 2; };
+    const cy = (type, id) => { const [, y, , h] = partFrame(type, id); return y + h / 2; };
+    const upright = type => Object.values(dollShapes(type)).flat().every(pts => pts.every(([x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length];
+      return Math.abs(nx - x) < 0.35 || Math.abs(ny - y) < 0.35;
+    }));
+    JSON.stringify({
+      quad: { FL: [cx('kit048', 'legFL'), cy('kit048', 'legFL')], FR: [cx('kit048', 'legFR'), cy('kit048', 'legFR')],
+        BL: [cx('kit048', 'legBL'), cy('kit048', 'legBL')], BR: [cx('kit048', 'legBR'), cy('kit048', 'legBR')],
+        torso: [cx('kit048', 'torso'), cy('kit048', 'torso')], upright: upright('kit048') },
+      hex: { FL: [cx('kit088', 'legFL'), cy('kit088', 'legFL')], FR: [cx('kit088', 'legFR'), cy('kit088', 'legFR')],
+        ML: [cx('kit088', 'legML'), cy('kit088', 'legML')], MR: [cx('kit088', 'legMR'), cy('kit088', 'legMR')],
+        BL: [cx('kit088', 'legBL'), cy('kit088', 'legBL')], BR: [cx('kit088', 'legBR'), cy('kit088', 'legBR')],
+        torso: [cx('kit088', 'torso'), cy('kit088', 'torso')], upright: upright('kit088') },
+    });`);
+  const { quad, hex } = got;
+  assert.ok(quad.FL[1] + 3 < quad.BL[1] && quad.FR[1] + 3 < quad.BR[1], 'quad legs sit in one row: ' + JSON.stringify(quad));
+  assert.ok(quad.FL[0] + 2 < quad.FR[0] && quad.BL[0] + 2 < quad.BR[0], 'quad left/right swapped: ' + JSON.stringify(quad));
+  assert.ok(quad.torso[1] > quad.FL[1] && quad.torso[1] < quad.BL[1], 'quad torso not between front and back: ' + JSON.stringify(quad));
+  assert.ok(quad.upright, 'quad outlines are sheared diamonds');
+  assert.ok(hex.FL[1] + 3 < hex.ML[1] && hex.ML[1] + 3 < hex.BL[1], 'hex legs sit in one row: ' + JSON.stringify(hex));
+  assert.ok(hex.FL[0] + 2 < hex.FR[0] && hex.ML[0] + 2 < hex.MR[0] && hex.BL[0] + 2 < hex.BR[0], 'hex left/right swapped: ' + JSON.stringify(hex));
+  assert.ok(hex.torso[1] > hex.FL[1] && hex.torso[1] < hex.BL[1], 'hex torso not between front and back: ' + JSON.stringify(hex));
+  assert.ok(hex.upright, 'hex outlines are sheared diamonds');
+});
+
+test('a run refit diagram uses the hangar chassis, not the instance id', () => {
+  const g = loadGame();
+  const html = g.run(`startRun(1); showRefit(campaign.deployed[0]); dialog.innerHTML`);
+  assert.match(html, /<canvas class="doll"[^>]*data-bay="1"[^>]*data-type="hare"|<canvas class="doll"[^>]*data-type="hare"[^>]*data-bay="1"/);
+  assert.doesNotMatch(html, /data-bay="1"[^>]*data-type="m1"|data-type="m1"[^>]*data-bay="1"/);
 });

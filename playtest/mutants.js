@@ -78,6 +78,14 @@ const MUTANTS = [
     patch: { 'js/salvage.js': [["return sameFit(fit, stockFit(type)) ? undefined : fit;", "return type === 'hare' ? { ...stockFit('hare'), gunL: 'bulwarkCannon' } : (sameFit(fit, stockFit(type)) ? undefined : fit);"]] } },
   { name: 'shot-out modules still salvage', expect: 'salvage', jobs: ['mission-tactician-easy-m1-s1'],
     patch: { 'js/salvage.js': [['if (m.hp <= 0) { lost.push(item); continue; }', 'if (false && m.hp <= 0) { lost.push(item); continue; }']] } },
+  { name: 'hangar ignores ship cap', expect: 'hangar-overflow', jobs: ['run-tactician-normal-s1'],
+    patch: { 'js/lance.js': [['const hangarCap = () => SHIPS[campaign.ship?.hull]?.hangar ?? LANCE_CAP;', 'const hangarCap = () => 99;']] } },
+  { name: 'upkeep never charged', expect: 'unpaid-upkeep', jobs: ['run-tactician-normal-s1'],
+    patch: { 'js/crew.js': [['function settleCrewUpkeep() {\n  if (mode !== \'run\' || !campaign.crew) return;', 'function settleCrewUpkeep() {\n  return;\n  if (mode !== \'run\' || !campaign.crew) return;']] } },
+  { name: 'talk overlay has no portrait', expect: 'portrait', jobs: ['run-tactician-normal-s1'],
+    patch: { 'js/talk.js': [['return `<img class="talk-portrait" src="${portraitSrc(id)}" alt="${FACTIONS[id]?.name ?? id}" width="280" height="380">`;', 'return `<div class="talk-empty"></div>`;']] } },
+  { name: 'heraldry spends credits', expect: 'heraldry-credits', jobs: ['run-tactician-normal-s1'],
+    patch: { 'js/heraldry.js': [['  heraldry.marks -= row.price;\n  owned.push(id);', '  heraldry.marks -= row.price;\n  if (typeof campaign !== \'undefined\' && campaign) campaign.credits -= row.price;\n  owned.push(id);']] } },
 ];
 
 // Findings a set of jobs produces, balance included; nondeterminism by playing each twice.

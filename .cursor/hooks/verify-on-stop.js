@@ -21,9 +21,9 @@ const hashOfTree = () => {
   for (const f of WATCHED.flatMap(filesUnder)) h.update(f + '\0').update(fs.readFileSync(path.join(root, f)));
   return h.digest('hex');
 };
-// Unit tests alone take ~5 min; smoke ~2 min. 4 min killed a passing suite and
-// reported the last ✔ lines as a red gate.
-const GATE_MS = 600000;
+// Unit tests alone take ~9–13 min (389 tests; loaded runs 655–761s). A 10 min
+// cap killed a passing suite and reported timeout as a red gate.
+const GATE_MS = 1200000;
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout: GATE_MS, env: { ...process.env, FORCE_COLOR: '0' } });
   const out = (r.stdout || '') + (r.stderr || '');
@@ -43,8 +43,8 @@ let green = null;
 try { green = JSON.parse(fs.readFileSync(stateFile, 'utf8')).hash; } catch {}
 if (hash === green) reply({});
 
-const unitTests = fs.readdirSync(path.join(root, 'test')).filter(f => f.endsWith('.test.js')).map(f => path.join('test', f));
-const gates = [['unit tests', ['--test', ...unitTests]], ['smoke', ['test/smoke.js']], ['playtest:quick', ['playtest/run.js', '--quick']]];
+const unitTests = fs.readdirSync(path.join(root, 'test')).filter(f => f.endsWith('.test.js') && f !== 'coop.test.js').map(f => path.join('test', f));
+const gates = [['unit tests', ['--test', ...unitTests]], ['coop tests', ['--test', 'test/coop.test.js']], ['smoke', ['test/smoke.js']], ['playtest:quick', ['playtest/run.js', '--quick']]];
 for (const [name, args] of gates) {
   const r = run(process.execPath, args);
   if (!r.ok) reply({

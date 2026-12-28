@@ -59,19 +59,39 @@
   showModeSelect();
   await frame();
   check('mode select offers campaign and a contract run', dialog.textContent.includes('Campaign') && dialog.textContent.includes('Contract Run'));
+  check('mode select offers Logo beside Heraldry', !!dialog.querySelector('[data-action="logo"]') && !!dialog.querySelector('[data-action="heraldry"]'));
+  {
+    const campaignCard = [...dialog.querySelectorAll('.mode-card')].find(card => card.querySelector('h2')?.textContent === 'Campaign');
+    check('mode select keeps Heraldry and Logo out of the Campaign card', !!campaignCard && !campaignCard.querySelector('[data-action="heraldry"]') && !campaignCard.querySelector('[data-action="logo"]'));
+    check('mode select names Play and Company', [...dialog.querySelectorAll('h2')].some(h => h.textContent === 'Play') && [...dialog.querySelectorAll('h2')].some(h => h.textContent === 'Company'));
+  }
+  {
+    const shield = dialog.querySelector('.logo-shield');
+    const r = shield?.getBoundingClientRect();
+    check('mode select draws the Logo shield', !!shield && r.width >= 64 && r.height >= 72);
+    check('Logo shield uses the worn field fill', shield?.querySelector('path')?.getAttribute('fill') === '#e6ebf5');
+  }
   for (const b of dialog.querySelectorAll('button')) {
     const r = b.getBoundingClientRect();
     if (r.width && r.height) check('mode button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
   }
+  showLogo();
+  await frame();
+  check('Logo constructor is open', dialog.querySelector('h1')?.textContent === 'Logo');
+  check('Logo constructor lists locked parts', [...dialog.querySelectorAll('button[disabled]')].some(b => /locked/.test(b.textContent)));
+  await leaveNavInView('logo');
+  showModeSelect();
+  await frame();
   startRun(1);
   await frame();
   check('star map names the start world', dialog.textContent.includes('Ashfall'));
   check('star map shows the ship strip', !!dialog.querySelector('.ship-strip .ship-hull'));
   check('star map lists three contracts', dialog.querySelectorAll('[data-action="take"]').length === 3);
+  check('star map nests diplomacy off the board', !dialog.querySelector('[data-action="petition"]') && !!dialog.querySelector('[data-action="diplomacy"]'));
   {
     const cards = [...dialog.querySelectorAll('.contract')];
     const summaries = cards.map(card => (card.querySelector('.summary')?.textContent ?? '').trim());
-    const briefs = campaign.board.map(c => c.mission.briefing);
+    const briefs = campaign.board.map(c => c.mission.summary);
     check('star map contract cards show mission summaries', summaries.length === 3 && summaries.every((s, i) => s === briefs[i] && s.length > 20));
   }
   // A long employer (Glasswater Free Ports) wraps on a minimum-width card and must
@@ -111,11 +131,84 @@
     const r = b.getBoundingClientRect();
     if (r.width && r.height) check('star map button 40px+: ' + (b.dataset.action || b.textContent.trim()), r.height >= 40);
   }
+  {
+    dialog.querySelector('[data-action="take"]').click();
+    await frame();
+    check('take contract opens talk', !!dialog.querySelector('[data-choice="take-hire"]'));
+    check('take contract talk names the employer', dialog.querySelector('h1')?.textContent === FACTIONS[campaign.board[0].employer].name);
+    showStarMap();
+    await frame();
+  }
+  {
+    const id = localPowers()[0];
+    openFactionTalk(id, 'petition');
+    await frame();
+    const img = dialog.querySelector('img.talk-portrait');
+    const scene = dialog.querySelector('img.talk-scene');
+    check('talk plate has a portrait image', !!img);
+    check('talk plate has a faction scene', !!scene);
+    const paintProbe = async (el, label) => {
+      if (!el) return;
+      if (!el.complete) await new Promise(done => { el.onload = done; el.onerror = done; });
+      await frame();
+      let unique = 0, range = 0;
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = el.naturalWidth; probe.height = el.naturalHeight;
+        const ctx = probe.getContext('2d');
+        ctx.drawImage(el, 0, 0);
+        const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
+        const seen = new Set();
+        let min = 255, max = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+          const v = data[i] + data[i + 1] + data[i + 2];
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+        unique = seen.size;
+        range = max - min;
+      } catch {
+        unique = 0;
+        range = 0;
+      }
+      check(`${label} is not an empty box (range ${range})`, range > 40);
+      check(`${label} is painted, not primitive fills (unique ${unique})`, unique >= 1500);
+    };
+    if (img) {
+      const r = img.getBoundingClientRect();
+      check(`talk portrait box ${Math.round(r.width)}x${Math.round(r.height)}`, r.width >= 120 && r.height >= 160);
+      check('talk portrait file loaded', img.naturalWidth >= 400 && img.naturalHeight >= 400);
+      await paintProbe(img, 'talk portrait');
+    }
+    if (scene) {
+      const r = scene.getBoundingClientRect();
+      check(`talk scene box ${Math.round(r.width)}x${Math.round(r.height)}`, r.width >= 240 && r.height >= 80);
+      check('talk scene file loaded', scene.naturalWidth >= 480 && scene.naturalHeight >= 270);
+      await paintProbe(scene, 'talk scene');
+    }
+    showStarMap();
+    await frame();
+  }
   enterCampaign();
   showBriefing();
   await frame(); await document.fonts.ready;
   check('briefing shows the ship strip', !!dialog.querySelector('.ship-strip .ship-hull'));
   check('briefing shows a lance chip per mech', dialog.querySelectorAll('.lance-strip .chip').length === ROSTER.length);
+  check('briefing situation sits on an info card', !!dialog.querySelector('.info-card'));
+  check('briefing objectives are cards', dialog.querySelectorAll('.obj-card').length === currentMission().objectives.length);
+  {
+    const cards = [...dialog.querySelectorAll('.obj-card, .pay-card, .stat-card, .info-card')];
+    const box = dialog.getBoundingClientRect();
+    for (const card of cards) {
+      const r = card.getBoundingClientRect();
+      check('briefing card fits the plate', r.left >= box.left - 1 && r.right <= box.right + 1 && r.width > 0);
+    }
+    if (innerWidth <= 700) {
+      const objs = [...dialog.querySelectorAll('.obj-card')].map(el => el.getBoundingClientRect());
+      check('phone briefing wraps objective cards', objs.length >= 2 && Math.abs(objs[0].top - objs[1].top) < 2 && objs[1].left > objs[0].left + 8);
+    }
+  }
   check('UI face loaded', loaded('Saira') && getComputedStyle(document.body).fontFamily.startsWith('"Saira'));
   check('briefing flat: ' + unflat().join(','), !unflat().length);
   for (const s of HUD) check(s + ' hidden behind screens', getComputedStyle($(s)).visibility === 'hidden');
@@ -140,6 +233,24 @@
   };
   clearOfOptions('briefing');
   await leaveNavInView('briefing');
+  phase = 'play'; overlay.hidden = true; togglePause();
+  await frame();
+  {
+    const help = [...dialog.querySelectorAll('.help-card')].filter(shown);
+    check('pause help is a card grid: ' + help.length, help.length >= 6);
+    const box = dialog.getBoundingClientRect();
+    for (const card of help) {
+      const r = card.getBoundingClientRect();
+      check('pause help card fits', r.height >= 64 && r.left >= box.left - 1 && r.right <= box.right + 1);
+    }
+    if (help.length >= 2) {
+      const a = help[0].getBoundingClientRect(), b = help[1].getBoundingClientRect();
+      check('pause help cards share a row', Math.abs(a.top - b.top) < 2 && b.left > a.left + 8);
+    }
+  }
+  togglePause();
+  showBriefing();
+  await frame();
   for (const title of ['Mission complete', 'Campaign complete']) { showScreen(`<h1>${title}</h1>`); clearOfOptions('debrief'); }
 
   showLab(); // the tallest screen: its plate must reach as far as it scrolls

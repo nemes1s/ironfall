@@ -13,7 +13,7 @@ test('graphics: high by default, and a change resizes the picture at once', () =
   assert.equal(g.run('option("graphics")'), 'high');
   const widths = {};
   for (const level of LEVELS) { pick(g, level); widths[level] = g.run('canvas.width / viewW'); }
-  assert.deepEqual(widths, { high: 2, medium: 1.5, low: 1 });
+  assert.deepEqual(widths, { high: 1.5, medium: 1.25, low: 1 });
   assert.equal(JSON.parse(g.storage['ironfall-options']).graphics, 'low');
 });
 

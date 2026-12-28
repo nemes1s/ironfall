@@ -20,8 +20,66 @@ test('the same seed and choices rebuild the same contract board', () => {
   assert.notDeepEqual(got.a, got.c);
   assert.equal(got.a.length, 3);
   assert.equal(got.world, json(g, 'START_WORLD'));
-  assert.equal(got.credits, json(g, 'STARTING_CREDITS'));
+  assert.equal(got.credits, json(g, 'RUN_START_CREDITS'));
   assert.equal(got.won, 0);
+});
+
+test('a two-mech contract bunker has half the campaign bunker hull', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(8);
+    const assault = campaign.board.find(c => c.template === 'assault' || c.template === 'gate');
+    takeContract(assault.id);
+    showBriefing();
+    const run = units.find(u => u.type === 'bunker');
+    enterCampaign();
+    showBriefing();
+    const campaignBunker = units.find(u => u.type === 'bunker');
+    return {
+      runHp: run.hp, runMax: run.stats.maxHp, table: UNIT_TYPES.bunker.maxHp,
+      campaignHp: campaignBunker.hp, campaignMax: campaignBunker.stats.maxHp,
+    };
+  })()`);
+  assert.equal(got.table, 1000);
+  assert.equal(got.campaignHp, 1000);
+  assert.equal(got.campaignMax, 1000);
+  assert.equal(got.runMax, 500, JSON.stringify(got));
+  assert.equal(got.runHp, 500, JSON.stringify(got));
+});
+
+test('a new Contract Run starts with a damaged Hare and Bulwark, not the campaign four', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(1);
+    takeContract(campaign.board[0].id);
+    showBriefing();
+    const run = {
+      credits: campaign.credits,
+      hangar: (campaign.hangar || []).map(m => m.type),
+      deployed: (campaign.deployed || []).length,
+      types: playerUnits().map(u => u.type),
+      damaged: playerUnits().every(u => u.body.parts.torso.hp / u.body.parts.torso.max <= 0.51),
+      chips: (dialog.innerHTML.match(/class="chip/g) || []).length,
+    };
+    enterCampaign();
+    showBriefing();
+    return {
+      run,
+      campaignTypes: playerUnits().map(u => u.type),
+      campaignCredits: campaign.credits,
+      campaignChips: (dialog.innerHTML.match(/class="chip/g) || []).length,
+    };
+  })()`);
+  assert.deepEqual(got.run.hangar, ['hare', 'bulwark']);
+  assert.equal(got.run.deployed, 2);
+  assert.deepEqual(got.run.types, ['hare', 'bulwark']);
+  assert.equal(got.run.credits, json(g, 'RUN_START_CREDITS'));
+  assert.ok(got.run.credits < json(g, 'STARTING_CREDITS'));
+  assert.equal(got.run.damaged, true);
+  assert.equal(got.run.chips, 2);
+  assert.deepEqual(got.campaignTypes, ['hare', 'bulwark', 'lancer', 'mortar']);
+  assert.equal(got.campaignCredits, json(g, 'STARTING_CREDITS'));
+  assert.equal(got.campaignChips, 4);
 });
 
 test('a power with standing below the hire floor offers no contract', () => {
@@ -81,7 +139,7 @@ test('petition and broker spend credits and raise standing', () => {
   assert.equal(got.brokerSpent, got.brokerCost);
 });
 
-test('winning a contract shifts standing, banks pay, and counts toward the tour', () => {
+test('winning a contract shifts standing, banks pay, and counts the win', () => {
   const g = loadGame();
   const got = json(g, `(() => {
     startRun(21);
@@ -107,12 +165,14 @@ test('winning a contract shifts standing, banks pay, and counts toward the tour'
   assert.ok(got.paid >= got.reward, JSON.stringify(got));
 });
 
-test('eight won contracts complete the tour and clear the run save', () => {
+test('a Contract Run keeps going after eight wins and the save stays', () => {
   const storage = { 'ironfall-campaign': JSON.stringify({ mission: 1, credits: 900, upgrades: { hare: {}, bulwark: {}, lancer: {}, mortar: {} } }) };
   const g = loadGame({ storage });
   const got = json(g, `(() => {
     startRun(8);
-    for (let i = 0; i < TOUR_CONTRACTS; i++) {
+    showStarMap();
+    const mapStart = dialog.innerHTML;
+    for (let i = 0; i < 9; i++) {
       if (!campaign.board.length) refreshBoard();
       takeContract(campaign.board[0].id);
       showBriefing();
@@ -120,16 +180,25 @@ test('eight won contracts complete the tour and clear the run save', () => {
       for (const o of objectives) if (o.primary) o.status = 'done';
       endMission(true);
     }
+    showStarMap();
     return {
-      tour: TOUR_CONTRACTS,
+      won: campaign.contractsWon,
       runSaved: localStorage.getItem(RUN_SAVE_KEY),
       campaignMission: JSON.parse(localStorage.getItem(SAVE_KEY)).mission,
       html: dialog.innerHTML,
+      mapStart,
+      board: campaign.board.length,
+      phase,
     };
   })()`);
-  assert.equal(got.runSaved, null);
+  assert.equal(got.won, 9, JSON.stringify(got));
+  assert.ok(got.runSaved, 'run save cleared after wins');
   assert.equal(got.campaignMission, 1);
-  assert.match(got.html, /Tour complete/i);
+  assert.equal(got.board, 3);
+  assert.doesNotMatch(got.html, /Tour complete/i);
+  assert.doesNotMatch(got.mapStart, /\/ 8/);
+  assert.doesNotMatch(got.html, /\/ 8/);
+  assert.match(got.html, /9 won/i);
 });
 
 test('a wiped lance ends the run, deletes the run save, and leaves the campaign save', () => {
@@ -250,7 +319,7 @@ test('a won contract debrief names the employer who hired the lance', () => {
     return picked || { employer: '', nextName: '', html: '' };
   })()`);
   assert.ok(got.employer, 'no seed produced a debrief whose next board employer differs');
-  assert.match(got.html, new RegExp('Standing with ' + got.employer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(got.html, new RegExp(got.employer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
 test('the star map offers a petition for every local power', () => {
@@ -258,12 +327,157 @@ test('the star map offers a petition for every local power', () => {
   const got = json(g, `(() => {
     startRun(4);
     campaign.credits = 5000;
-    showStarMap();
+    showDiplomacy();
     const ids = localPowers();
     const offered = [...dialog.innerHTML.matchAll(/data-action="petition" data-faction="([^"]+)"/g)].map(m => m[1]);
     return { ids, offered };
   })()`);
   assert.deepEqual(got.offered.slice().sort(), got.ids.slice().sort());
+});
+
+test('star map keeps the board and nests jump, diplomacy, market and standing', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(4);
+    campaign.credits = 5000;
+    showStarMap();
+    const map = dialog.innerHTML;
+    const hops = WORLDS.filter(o => adjacent(campaign.world, o.id)).map(o => o.id);
+    showJump();
+    const jump = dialog.innerHTML;
+    const jumpIds = [...jump.matchAll(/data-action="travel" data-world="([^"]+)"/g)].map(m => m[1]);
+    showDiplomacy();
+    const diplo = dialog.innerHTML;
+    const offered = [...diplo.matchAll(/data-action="petition" data-faction="([^"]+)"/g)].map(m => m[1]);
+    return {
+      mapHasTake: /data-action="take"/.test(map),
+      mapHasPetition: /data-action="petition"/.test(map),
+      mapHasTravel: /data-action="travel"/.test(map),
+      mapHasBroker: /data-action="broker"/.test(map),
+      mapHasBuy: /data-action="buy-mech"/.test(map),
+      mapHasStanding: /class="standing"/.test(map),
+      mapHasJumpNav: /data-action="jump"/.test(map),
+      mapHasDiploNav: /data-action="diplomacy"/.test(map),
+      hops, jumpIds, offered, locals: localPowers(),
+      jumpTitle: /<h1>Jump<\\/h1>/.test(jump),
+      diploTitle: /<h1>Diplomacy<\\/h1>/.test(diplo),
+      diploBroker: /data-action="broker"/.test(diplo),
+      diploStanding: /class="standing"/.test(diplo),
+    };
+  })()`);
+  assert.equal(got.mapHasTake, true, JSON.stringify(got));
+  assert.equal(got.mapHasPetition, false, 'star map still lists petition buttons');
+  assert.equal(got.mapHasTravel, false, 'star map still lists jump buttons');
+  assert.equal(got.mapHasBroker, false, 'star map still lists broker');
+  assert.equal(got.mapHasBuy, false, 'star map still lists market buys');
+  assert.equal(got.mapHasStanding, false, 'star map still lists standing meters');
+  assert.equal(got.mapHasJumpNav, true, 'star map missing Jump');
+  assert.equal(got.mapHasDiploNav, true, 'star map missing Diplomacy');
+  assert.equal(got.jumpTitle, true, JSON.stringify(got));
+  assert.deepEqual(got.jumpIds.slice().sort(), got.hops.slice().sort());
+  assert.equal(got.diploTitle, true, JSON.stringify(got));
+  assert.equal(got.diploBroker, true);
+  assert.equal(got.diploStanding, true);
+  assert.deepEqual(got.offered.slice().sort(), got.locals.slice().sort());
+});
+
+test('mode select splits Play from Company', () => {
+  const g = loadGame();
+  g.run('showModeSelect()');
+  const html = g.run('dialog.innerHTML');
+  const cards = [...html.matchAll(/<article class="mode-card[\s\S]*?<\/article>/g)].map(m => m[0]);
+  assert.equal(cards.length, 2, 'mode select is not two play cards');
+  assert.doesNotMatch(html, /Choose a command/);
+  assert.doesNotMatch(html, /Up to four|Authored drops|Seeded tour/);
+  assert.match(html, /<h2>Play<\/h2>/);
+  assert.match(html, /<h2>Company<\/h2>/);
+  assert.doesNotMatch(cards[0], /data-action="heraldry"|data-action="logo"/);
+  assert.doesNotMatch(cards[1], /data-action="heraldry"|data-action="logo"/);
+  assert.match(html, /data-action="heraldry"/);
+  assert.match(html, /data-action="logo"/);
+});
+
+test('mode select names start or continue from the saves', () => {
+  const g = loadGame();
+  const fresh = json(g, `(() => {
+    showModeSelect();
+    return {
+      html: dialog.innerHTML,
+      startCampaign: /Start campaign/.test(dialog.innerHTML),
+      startRun: /Start run/.test(dialog.innerHTML),
+      continueCampaign: /Continue campaign/.test(dialog.innerHTML),
+      continueRun: /Continue run/.test(dialog.innerHTML),
+      restart: /data-action="restart-campaign"/.test(dialog.innerHTML),
+    };
+  })()`);
+  assert.equal(fresh.startCampaign, true);
+  assert.equal(fresh.startRun, true);
+  assert.equal(fresh.continueCampaign, false);
+  assert.equal(fresh.continueRun, false);
+  assert.equal(fresh.restart, false);
+
+  const saved = json(g, `(() => {
+    enterCampaign();
+    campaign.mission = 1;
+    saveCampaign();
+    startRun(4);
+    campaign.contractsWon = 3;
+    saveRun();
+    showModeSelect();
+    return {
+      html: dialog.innerHTML,
+      continueCampaign: /Continue campaign/.test(dialog.innerHTML),
+      continueRun: /Continue run/.test(dialog.innerHTML),
+      campaignLine: dialog.innerHTML.includes('Mission 2 of 3') && dialog.innerHTML.includes(MISSIONS[1].name),
+      runLine: dialog.innerHTML.includes('3 won') && dialog.innerHTML.includes(worldById(campaign.world).name),
+      restart: /data-action="restart-campaign"/.test(dialog.innerHTML),
+      newRun: /data-action="new-run"/.test(dialog.innerHTML),
+    };
+  })()`);
+  assert.equal(saved.continueCampaign, true, saved.html);
+  assert.equal(saved.continueRun, true);
+  assert.equal(saved.campaignLine, true);
+  assert.equal(saved.runLine, true);
+  assert.equal(saved.restart, true);
+  assert.equal(saved.newRun, true);
+});
+
+test('new run and restart campaign ask before wiping a save', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    enterCampaign();
+    campaign.mission = 1;
+    saveCampaign();
+    startRun(9);
+    const seed = campaign.seed;
+    showModeSelect();
+    const click = action => dialog.listeners.click.forEach(fn => fn({
+      target: { closest: () => ({ dataset: { action }, disabled: false }) },
+    }));
+    click('new-run');
+    const afterAskRun = { seed: loadRun()?.seed, html: dialog.innerHTML, mode };
+    click('new-run-now');
+    const afterNew = { seed: campaign.seed, mode, world: campaign.world };
+    campaign.seed = seed;
+    saveRun();
+    showModeSelect();
+    click('restart-campaign');
+    const afterAskCampaign = { mission: JSON.parse(localStorage.getItem(SAVE_KEY)).mission, html: dialog.innerHTML };
+    click('restart-now');
+    return {
+      afterAskRun, afterNew, afterAskCampaign,
+      afterRestart: { mission: campaign.mission, credits: campaign.credits, mode },
+    };
+  })()`);
+  assert.equal(got.afterAskRun.seed, 9, 'new run wiped the live save before confirm');
+  assert.match(got.afterAskRun.html, /new-run-now/);
+  assert.notEqual(got.afterNew.seed, 9);
+  assert.equal(got.afterNew.mode, 'run');
+  assert.equal(got.afterAskCampaign.mission, 1, 'restart wiped campaign before confirm');
+  assert.match(got.afterAskCampaign.html, /restart-now/);
+  assert.equal(got.afterRestart.mission, 0);
+  assert.equal(got.afterRestart.credits, json(g, 'STARTING_CREDITS'));
+  assert.equal(got.afterRestart.mode, 'campaign');
 });
 
 test('mode select remembers the last command', () => {
@@ -282,13 +496,30 @@ test('mode select remembers the last command', () => {
   assert.equal(got.remembered, 'campaign');
 });
 
+test('a run briefing with no contract held stays on the star map', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(1);
+    showLab();
+    showBriefing();
+    return {
+      html: dialog.innerHTML,
+      contract: campaign.contract,
+    };
+  })()`);
+  assert.equal(got.contract, null);
+  assert.match(got.html, /<h1>Ashfall<\/h1>/);
+  assert.doesNotMatch(got.html, /Restart campaign/);
+  assert.doesNotMatch(got.html, /Mission 1 of 3/);
+});
+
 test('star map contract cards include each mission summary', () => {
   const g = loadGame();
   const got = json(g, `(() => {
     startRun(1);
     showStarMap();
     const summaries = [...dialog.innerHTML.matchAll(/<p class="summary">([^<]*)<\\/p>/g)].map(m => m[1]);
-    return { board: campaign.board.map(c => c.mission.briefing), summaries };
+    return { board: campaign.board.map(c => c.mission.summary), summaries };
   })()`);
   assert.equal(got.summaries.length, 3, JSON.stringify(got));
   assert.deepEqual(got.summaries, got.board);

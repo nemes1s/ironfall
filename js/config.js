@@ -33,14 +33,14 @@ const UNIT_TYPES = {
   lancer:  { name: 'Lancer',  role: 'Sniper',    kind: 'mech', maxHp: 150, speed: 60, range: 330, damage: 34, reload: 2.2,  size: 13, sight: 260, weapon: 'laser', sensors: ['optics', 'ir'] },
   mortar:  { name: 'Mortar',  role: 'Artillery', kind: 'mech', maxHp: 160, speed: 55, range: 400, damage: 26, reload: 3.2,  size: 14, sight: 220, weapon: 'mortar', projectileSpeed: 260, splash: 55, sensors: ['optics', 'radar'] },
 
-  raider:  { kind: 'mech',      maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60, sensors: ['optics'] },
-  brute:   { kind: 'mech',      maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200, sensors: ['optics', 'radar'] },
+  raider:  { name: 'Raider',  role: 'Scout',     kind: 'mech', maxHp: 90,  speed: 80, range: 160, damage: 6,  reload: 0.55, size: 11, aggro: 280, weapon: 'mg',     projectileSpeed: 600, bounty: 60, sensors: ['optics'] },
+  brute:   { name: 'Brute',   role: 'Assault',   kind: 'mech', maxHp: 320, speed: 42, range: 150, damage: 15, reload: 0.9,  size: 16, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 200, sensors: ['optics', 'radar'] },
   tank:    { kind: 'vehicle',   maxHp: 180, speed: 45, range: 180, damage: 14, reload: 1.3,  size: 14, aggro: 260, weapon: 'cannon', projectileSpeed: 460, bounty: 100, salvage: ['tankCannon'], armor: { front: 50, side: 30, rear: 20, top: 15 }, depth: 40, sensors: ['optics', 'ir'] },
   turret:  { kind: 'structure', maxHp: 200, speed: 0,  range: 340, damage: 12, reload: 1,    size: 14, weapon: 'mg',     projectileSpeed: 520, bounty: 80, salvage: ['turretMg'], armor: { front: 30, side: 30, rear: 30, top: 20 }, depth: 30, sensors: ['optics', 'radar'] },
   // Missile-era enemies. `gear` is a vehicle's or building's fixed missile kit (missiles.js kit()).
   viper:   { name: 'Heat launcher',  kind: 'vehicle',   maxHp: 140, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'ir'],    gear: { launcher: { munition: 'irMissile', ammo: 8, salvo: 2, reload: 8 } } },
-  hawk:    { name: 'Radar launcher', kind: 'vehicle',   maxHp: 130, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, salvage: ['strikeBay'], armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'radar'], gear: { launcher: { munition: 'radarMissile', ammo: 6, salvo: 2, reload: 9 } } },
-  jammer:  { name: 'Jammer truck',   kind: 'vehicle',   maxHp: 150, speed: 45, range: 260, damage: 3,  reload: 0.8,  size: 14, aggro: 260, weapon: 'mg',     projectileSpeed: 600, bounty: 150, armor: { front: 25, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'esm'],   gear: { jammer: {}, launcher: { munition: 'empRocket', ammo: 6, salvo: 3, reload: 10 } } },
+  hawk:    { name: 'Radar launcher', kind: 'vehicle',   maxHp: 130, speed: 40, range: 320, damage: 3,  reload: 0.8,  size: 13, aggro: 280, sight: 380, weapon: 'mg',     projectileSpeed: 600, bounty: 140, salvage: ['strikeBay', 'spotterBay'], armor: { front: 30, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'radar'], gear: { launcher: { munition: 'radarMissile', ammo: 6, salvo: 2, reload: 9 } } },
+  jammer:  { name: 'Jammer truck',   kind: 'vehicle',   maxHp: 150, speed: 45, range: 260, damage: 3,  reload: 0.8,  size: 14, aggro: 260, weapon: 'mg',     projectileSpeed: 600, bounty: 150, salvage: ['relayBay'], armor: { front: 25, side: 20, rear: 15, top: 10 }, depth: 40, sensors: ['optics', 'esm'],   gear: { jammer: {}, launcher: { munition: 'empRocket', ammo: 6, salvo: 3, reload: 10 } } },
   nest:    { name: 'Drone nest',     kind: 'structure', maxHp: 240, speed: 0,  size: 18, aggro: 300, bounty: 200, salvage: ['loiterBay'], armor: { front: 25, side: 25, rear: 25, top: 15 }, depth: 50, sensors: ['optics', 'radar', 'esm'], gear: { droneBay: { kind: 'loiter', ammo: 4 } } },
 
   bunker:  { kind: 'structure', maxHp: 1000, speed: 0, range: 350, damage: 20, reload: 1.5,  size: 30, weapon: 'cannon', projectileSpeed: 420, bounty: 300, salvage: ['bunkerCannon'], armor: { front: 45, side: 45, rear: 45, top: 40 }, depth: 80, sensors: ['optics', 'radar', 'ir', 'esm'] },
@@ -82,12 +82,12 @@ const TEAM_COLORS = [
 //   topHeight:   highest point, used for health bars and as a target height
 //   muzzles:     barrel tips in the torso's frame (x forward, y left, z up); guns fire in turn
 const RIGS = {
-  hare:    { hipHeight: 1.25, stance: 0.34, thigh: 0.72, shin: 0.78, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.25, topHeight: 2.05, muzzles: [[0.78, 0.5, 0.3], [0.78, -0.5, 0.3]] },
-  bulwark: { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
-  lancer:  { hipHeight: 1.32, stance: 0.34, thigh: 0.74, shin: 0.76, reverseKnee: false, limbWidth: 0.12, torsoHeight: 1.32, topHeight: 2.3,  muzzles: [[1.75, 0.5, 0.55], [0.85, -0.5, 0.3]] },
-  mortar:  { hipHeight: 1.08, stance: 0.46, thigh: 0.62, shin: 0.66, reverseKnee: true,  limbWidth: 0.15, torsoHeight: 1.08, topHeight: 2.15, muzzles: [[-0.05, 0.56, 1.05], [-0.05, -0.56, 1.05]] },
-  brute:   { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
-  raider:  { hipHeight: 1.2,  stance: 0.32, thigh: 0.7,  shin: 0.76, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.2,  topHeight: 1.95, muzzles: [[0.92, 0, 0.12]] },
+  hare:    { hipHeight: 1.25, stance: 0.34, thigh: 0.72, shin: 0.78, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.25, topHeight: 2.05, gait: 'bound',  muzzles: [[0.78, 0.5, 0.3], [0.78, -0.5, 0.3]] },
+  bulwark: { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, gait: 'plod',   muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
+  lancer:  { hipHeight: 1.32, stance: 0.34, thigh: 0.74, shin: 0.76, reverseKnee: false, limbWidth: 0.12, torsoHeight: 1.32, topHeight: 2.3,  gait: 'stalk',  muzzles: [[1.75, 0.5, 0.55], [0.85, -0.5, 0.3]] },
+  mortar:  { hipHeight: 1.08, stance: 0.46, thigh: 0.62, shin: 0.66, reverseKnee: true,  limbWidth: 0.15, torsoHeight: 1.08, topHeight: 2.15, gait: 'waddle', muzzles: [[-0.05, 0.56, 1.05], [-0.05, -0.56, 1.05]] },
+  brute:   { hipHeight: 1.2,  stance: 0.44, thigh: 0.68, shin: 0.68, reverseKnee: false, limbWidth: 0.19, torsoHeight: 1.2,  topHeight: 2.25, gait: 'plod',   muzzles: [[1.18, 0.76, 0.2], [1.18, -0.76, 0.2]] },
+  raider:  { hipHeight: 1.2,  stance: 0.32, thigh: 0.7,  shin: 0.76, reverseKnee: true,  limbWidth: 0.11, torsoHeight: 1.2,  topHeight: 1.95, gait: 'bound',  muzzles: [[0.92, 0, 0.12]] },
   tank:    { torsoHeight: 0.62, topHeight: 1.15, muzzles: [[1.35, 0, 0.2]] },
   viper:   { torsoHeight: 0.62, topHeight: 1.3,  muzzles: [[0.9, -0.3, 0.1]] },
   hawk:    { torsoHeight: 0.62, topHeight: 1.6,  muzzles: [[0.9, -0.3, 0.1]] },
@@ -110,8 +110,8 @@ const DIFFICULTY = {
 // What the Graphics option trades for speed. maxRatio caps canvas pixels per CSS pixel; without
 // `shader` the colour grade is approximated and nothing is sharpened; density scales particles.
 const GRAPHICS = {
-  high:   { label: 'High',   maxRatio: Infinity, shader: true,  density: 1 },
-  medium: { label: 'Medium', maxRatio: 1.5,      shader: true,  density: 1 },
+  high:   { label: 'High',   maxRatio: 1.5,      shader: true,  density: 1 },
+  medium: { label: 'Medium', maxRatio: 1.25,     shader: true,  density: 1 },
   low:    { label: 'Low',    maxRatio: 1,        shader: false, density: 0.5 },
 };
 
@@ -130,6 +130,7 @@ const CRATE_HEAL = 0.4;     // share of max health a crate restores
 // ---- Campaign economy ----------------------------------------------------------
 
 const STARTING_CREDITS = 600;
+const RUN_START_CREDITS = 320;
 
 // Each upgrade level costs credits and draws power; a mech's installed levels
 // can't exceed its power supply. Selling a level refunds it in full.
@@ -141,4 +142,4 @@ const UPGRADES = {
   actuators: { name: 'Actuators',     effect: '+12% speed, faster twist', perLevel: 0.12, cost: [250, 400, 650],  power: 2 },
   cooling:   { name: 'Cooling',       effect: '+25% heat loss',           perLevel: 0.25, cost: [350, 550, 850],  power: 2 },
 };
-const POWER_SUPPLY = { hare: 8, bulwark: 12, lancer: 10, mortar: 10 };
+const POWER_SUPPLY = { hare: 8, bulwark: 12, lancer: 10, mortar: 10, raider: 8, brute: 12 };

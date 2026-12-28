@@ -24,6 +24,14 @@ const ORDERS = {
       u.path = findPath(u.x, u.y, x + ox, y + oy);
     });
   },
+  jump(group, { x, y }) {
+    const cols = Math.ceil(Math.sqrt(group.length)), rows = Math.ceil(group.length / cols);
+    group.forEach((u, i) => {
+      const ox = (i % cols - (cols - 1) / 2) * FORMATION_SPACING;
+      const oy = (Math.floor(i / cols) - (rows - 1) / 2) * FORMATION_SPACING;
+      if (typeof orderJump === 'function') orderJump(u, x + ox, y + oy);
+    });
+  },
   attack(group, { target }) {
     const foe = liveUnit(target);
     if (!foe || foe.team === PLAYER) return;

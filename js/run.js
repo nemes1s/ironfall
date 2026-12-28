@@ -1,8 +1,7 @@
-// Contract Run: seeded mercenary tour across the Archipelago.
+// Contract Run: seeded mercenary run across the Archipelago. Wipe ends it.
 
 const RUN_SAVE_KEY = 'ironfall-run';
 const MODE_KEY = 'ironfall-mode';
-const TOUR_CONTRACTS = 8;
 const JUMP_FEE = 150;
 const PETITION_COST = 200;
 const BROKER_COST = 250;
@@ -20,14 +19,13 @@ const factionIds = () => Object.keys(FACTIONS);
 const blankStanding = () => Object.fromEntries(factionIds().map(id => [id, 0]));
 
 const lanceState = () => ({
-  credits: STARTING_CREDITS,
-  upgrades: Object.fromEntries(ROSTER.map(type => [type, {}])),
+  credits: RUN_START_CREDITS,
   stores: [],
-  loadouts: Object.fromEntries(ROSTER.map(type => [type, stockFit(type)])),
-  fitted: Object.fromEntries(ROSTER.map(type => [type, {}])),
-  damage: {},
   ship: blankShip(),
   shipStores: [],
+  crew: [],
+  hirePool: [],
+  ...blankRunLance(),
 });
 
 function newRun(seed) {
@@ -49,13 +47,16 @@ function newRun(seed) {
 function migrateRun(saved) {
   const base = newRun(saved?.seed || 1);
   const r = { ...base, ...saved };
-  r.upgrades = { ...base.upgrades, ...saved.upgrades };
   r.stores ??= [];
-  r.loadouts ??= base.loadouts;
-  r.fitted ??= base.fitted;
   r.damage ??= {};
   r.standing = { ...blankStanding(), ...saved.standing };
   r.board ??= [];
+  for (const job of r.board) if (job?.mission && !job.mission.summary) job.mission.summary = job.mission.briefing;
+  if (r.contract?.mission && !r.contract.mission.summary) r.contract.mission.summary = r.contract.mission.briefing;
+  migrateRunLance(r);
+  r.mechStock ??= [];
+  r.crew ??= [];
+  r.hirePool ??= [];
   return ensureShip(r);
 }
 
@@ -69,6 +70,7 @@ function loadRun() {
 
 function saveRun() {
   if (mode !== 'run' || !campaign?.seed) return;
+  if (typeof syncHangarFromMaps === 'function') syncHangarFromMaps();
   try { localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(campaign)); } catch {}
 }
 
@@ -140,7 +142,10 @@ function refreshBoard() {
     if (enemy === employer && employer !== 'riven') enemy = employer === 'kade' ? 'vesper' : 'kade';
     const template = CONTRACT_TEMPLATES[Math.floor(rand() * CONTRACT_TEMPLATES.length)];
     const seed = hashSeed(campaign.seed, campaign.world, campaign.hop, i, employer, enemy, template);
-    const mission = generateMission({ seed, world: campaign.world, employer, enemy, template });
+    const mission = generateMission({
+      seed, world: campaign.world, employer, enemy, template,
+      depth: campaign.contractsWon, standing: campaign.standing[employer] ?? 0,
+    });
     mission.reward = payFor(mission.reward, campaign.standing[employer] ?? 0);
     board.push({
       id: `${campaign.world}-${campaign.hop}-${i}`,
@@ -156,6 +161,7 @@ function startRun(seed) {
   rememberMode('run');
   campaign = newRun(seed ?? ((Date.now() % 1e9) || 1));
   refreshBoard();
+  refreshMechStock();
   saveRun();
   showStarMap();
 }
@@ -178,6 +184,7 @@ function travelTo(id) {
   campaign.contract = null;
   wearShip('jump');
   refreshBoard();
+  refreshMechStock();
   saveCampaign();
   return true;
 }
@@ -195,6 +202,7 @@ function petition(id) {
   campaign.credits -= cost;
   campaign.standing[id] = clampStanding((campaign.standing[id] ?? 0) + PETITION_GAIN);
   refreshBoard();
+  if (typeof refreshHirePool === 'function') refreshHirePool({ petitionOrigin: id });
   saveCampaign();
   return true;
 }
@@ -232,16 +240,13 @@ function finishContractWin() {
   shiftStanding(job.employer, STANDING_WIN);
   shiftStanding(job.enemy, -STANDING_LOSS);
   campaign.contractsWon++;
+  if (typeof grantHeraldryMarks === 'function') grantHeraldryMarks(MARKS_PER_WIN);
   if (FACTIONS[job.employer].kind === 'house') campaign.houseJobs++;
   campaign.contract = null;
   campaign.hop++;
   campaign.mission = campaign.contractsWon;
-  if (campaign.contractsWon >= TOUR_CONTRACTS) {
-    clearRunSave();
-    showTourComplete();
-    return;
-  }
   refreshBoard();
+  refreshMechStock();
   saveRun();
 }
 
@@ -250,30 +255,76 @@ function endRun() {
   campaign.contract = null;
 }
 
-function showModeSelect() {
+function showModeSelect(ask) {
   phase = 'brief';
   startMission(MISSIONS[0], upgradedStats);
   const savedRun = loadRun();
+  const savedCamp = savedCampaign();
+  if (ask === 'new-run' && savedRun) {
+    const world = worldById(savedRun.world);
+    showScreen(`
+      <p class="kicker"><span>Contract Run</span><em>Confirm</em></p>
+      <h1>New run</h1>
+      ${screenNav(`<button class="start-button" data-action="new-run-now" data-focus>New run</button>
+        <button class="secondary" data-action="modes">Keep run</button>`)}
+      ${cardGrid(
+        statCard('Live', `${savedRun.contractsWon} won`)
+        + statCard('World', world?.name ?? savedRun.world),
+      )}
+      <article class="info-card fr">The live run ends. Campaign, Heraldry, and Logo stay.</article>`);
+    return;
+  }
+  if (ask === 'restart-campaign' && savedCamp) {
+    showScreen(`
+      <p class="kicker"><span>Campaign</span><em>Confirm</em></p>
+      <h1>Restart campaign</h1>
+      ${screenNav(`<button class="start-button" data-action="restart-now" data-focus>Restart</button>
+        <button class="secondary" data-action="modes">Keep campaign</button>`)}
+      ${cardGrid(
+        statCard('Mission', `${savedCamp.mission + 1} of ${MISSIONS.length}`)
+        + statCard('Drop', MISSIONS[savedCamp.mission].name),
+      )}
+      <article class="info-card fr">This erases campaign progress. Heraldry and Logo stay.</article>`);
+    return;
+  }
   const remembered = lastMode();
-  const focus = remembered === 'run' && savedRun ? 'continue-run'
-    : remembered === 'run' ? 'new-run' : 'campaign';
+  const runAction = savedRun ? 'continue-run' : 'new-run';
+  const focus = remembered === 'run' ? runAction : 'campaign';
   const mark = action => action === focus ? ' data-focus' : '';
+  const kind = action => action === focus ? 'start-button' : 'secondary';
+  const campLine = savedCamp
+    ? `<b class="mode-progress">Mission ${savedCamp.mission + 1} of ${MISSIONS.length} · ${MISSIONS[savedCamp.mission].name}</b>`
+    : '';
+  const runLine = savedRun
+    ? `<b class="mode-progress">${savedRun.contractsWon} won · ${worldById(savedRun.world)?.name ?? savedRun.world}</b>`
+    : '';
   showScreen(`
-    <p class="kicker"><span>Ironfall</span><em>Choose a command</em></p>
     <h1>Ironfall</h1>
-    <p>A lance of four mechs. An authored campaign, or a seeded Contract Run across the Crimson Archipelago.</p>
+    ${typeof logoShieldHtml === 'function' ? `<button class="logo-plate" data-action="logo" aria-label="Logo">${logoShieldHtml()}</button>` : ''}
+    <h2>Play</h2>
     <div class="mode-cards">
       <article class="mode-card fr">
         <h2>Campaign</h2>
-        <p>Three authored drops. Retry keeps the lance.</p>
-        <button class="start-button" data-action="campaign"${mark('campaign')}>Campaign</button>
+        <span>Three drops. Retry keeps the lance. Deploy four.</span>
+        ${campLine}
+        <button class="${kind('campaign')}" data-action="campaign"${mark('campaign')}>${savedCamp ? 'Continue campaign' : 'Start campaign'}</button>
+        ${savedCamp ? '<button class="link" data-action="restart-campaign">Restart campaign</button>' : ''}
       </article>
       <article class="mode-card fr">
         <h2>Contract Run</h2>
-        <p>Seeded tour. Wipe ends the run.</p>
-        <button class="secondary" data-action="new-run"${mark('new-run')}>New Contract Run</button>
-        ${savedRun ? `<button class="secondary" data-action="continue-run"${mark('continue-run')}>Continue run</button>` : ''}
+        <span>No win cap. Wipe ends the run. Start with two.</span>
+        ${runLine}
+        ${savedRun
+          ? `<button class="${kind('continue-run')}" data-action="continue-run"${mark('continue-run')}>Continue run</button>
+             <button class="link" data-action="new-run">New run</button>`
+          : `<button class="${kind('new-run')}" data-action="new-run"${mark('new-run')}>Start run</button>`}
       </article>${coopCard()}
+    </div>
+    <h2>Company</h2>
+    <span class="mode-rule">Marks, skins, and the shield persist across both modes.</span>
+    <div class="company-actions">
+      <button class="secondary" data-action="heraldry">Heraldry</button>
+      <button class="secondary" data-action="logo">Logo</button>
     </div>
     <details><summary>Controls</summary>${controlsHelp()}</details>`);
 }
@@ -300,67 +351,163 @@ function starMapHtml() {
   return `<svg class="star-map" viewBox="-6 -4 112 104" role="img" aria-label="Star map of the Crimson Archipelago">${lanes}${nodes}</svg>`;
 }
 
-function showStarMap() {
-  phase = 'brief';
-  mode = 'run';
-  const w = worldById(campaign.world);
-  startMission(campaign.board[0]?.mission ?? generateMission({ seed: campaign.seed, world: campaign.world, employer: w.holder, enemy: 'kade', template: 'assault' }), upgradedStats);
+function hopButtons() {
   const fee = jumpFee();
-  const hops = WORLDS.filter(o => adjacent(campaign.world, o.id)).map(o => `
+  return WORLDS.filter(o => adjacent(campaign.world, o.id)).map(o => `
     <button class="secondary" data-action="travel" data-world="${o.id}" ${campaign.credits < fee || campaign.ship.hp <= 0 ? 'disabled' : ''}>
       Jump to ${o.name} · ${formatCredits(fee)}
     </button>`).join('');
-  const jobs = campaign.board.map(c => `
-    <article class="contract fr" data-kind="${FACTIONS[c.employer].kind}" data-template="${c.template}">
-      <p class="kicker"><span>${FACTIONS[c.employer].name}</span><em>${c.template}</em></p>
-      <h3>${c.mission.name}</h3>
-      <p>vs ${FACTIONS[c.enemy].name}</p>
-      <p class="summary">${c.mission.briefing}</p>
-      <p class="pay">Pay <b>${formatCredits(c.mission.reward)}</b></p>
-      <button class="start-button" data-action="take" data-contract="${c.id}">Take contract</button>
-    </article>`).join('');
-  const locals = localPowers().map(id => `
+}
+
+function petitionButtons() {
+  return localPowers().map(id => `
     <button class="secondary" data-action="petition" data-faction="${id}" ${campaign.credits < petitionCost(id) ? 'disabled' : ''}>
       Petition ${FACTIONS[id].name} · ${formatCredits(petitionCost(id))}
     </button>`).join('');
+}
+
+function showJump() {
+  if (mode !== 'run') return;
+  phase = 'brief';
+  const w = worldById(campaign.world);
   showScreen(`
-    <p class="kicker"><span>Contract Run</span><em>${campaign.contractsWon} / ${TOUR_CONTRACTS}</em></p>
-    <h1>${w.name}</h1>
-    <p class="conditions">${FACTIONS[w.holder].name} · ${conditionsLabel({ conditions: w.conditions })}</p>
-    <p>You have <b>${formatCredits(campaign.credits)}</b>. Seed ${campaign.seed}.</p>
-    ${screenNav(`<button class="secondary" data-action="lab">Mech lab</button>
-      <button class="secondary" data-action="yard">Ship yard</button>
-      <button class="link" data-action="modes">Modes</button>`)}
+    <p class="kicker"><span>Contract Run</span><em>${w.name}</em></p>
+    <h1>Jump</h1>
+    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>`)}
+    ${cardGrid(
+      statCard('Credits', formatCredits(campaign.credits))
+      + statCard('Fee', formatCredits(jumpFee()))
+      + statCard('Hull', `${Math.round(campaign.ship.hp)} / ${shipHullMax()}`),
+    )}
     ${shipStripHtml()}
-    ${starMapHtml()}
-    <h2>Contracts</h2>
-    <div class="board">${jobs}</div>
-    <h2>Jump lanes</h2>
-    <div class="actions">${hops}</div>
-    <h2>Diplomacy</h2>
-    <div class="actions">${locals}
+    <div class="card-grid hops">${hopButtons()}</div>`, true);
+}
+
+function showDiplomacy() {
+  if (mode !== 'run') return;
+  phase = 'brief';
+  const w = worldById(campaign.world);
+  showScreen(`
+    <p class="kicker"><span>Contract Run</span><em>${w.name}</em></p>
+    <h1>Diplomacy</h1>
+    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>`)}
+    ${cardGrid(
+      statCard('Credits', formatCredits(campaign.credits))
+      + statCard('Petition', formatCredits(PETITION_COST))
+      + statCard('Broker', formatCredits(BROKER_COST)),
+    )}
+    <div class="card-grid hops">${petitionButtons()}
       <button class="secondary" data-action="broker" ${campaign.credits < BROKER_COST ? 'disabled' : ''}>Broker · ${formatCredits(BROKER_COST)}</button>
     </div>
     <h2>Standing</h2>
     ${standingRows()}`, true);
 }
 
-function showTourComplete() {
-  phase = 'over';
+function showStarMap() {
+  phase = 'brief';
+  mode = 'run';
+  const w = worldById(campaign.world);
+  startMission(campaign.board[0]?.mission ?? generateMission({ seed: campaign.seed, world: campaign.world, employer: w.holder, enemy: 'kade', template: 'assault' }), upgradedStats);
+  const jobs = campaign.board.map(c => `
+    <article class="contract fr" data-kind="${FACTIONS[c.employer].kind}" data-template="${c.template}">
+      <p class="kicker"><span>${FACTIONS[c.employer].name}</span><em>${c.template}</em></p>
+      <h3>${c.mission.name}</h3>
+      <p>vs ${FACTIONS[c.enemy].name}</p>
+      <p class="summary">${c.mission.summary || c.mission.briefing}</p>
+      <p class="pay">Pay <b>${formatCredits(c.mission.reward)}</b></p>
+      <button class="start-button" data-action="take" data-contract="${c.id}">Take contract</button>
+    </article>`).join('');
   showScreen(`
-    <h1>Tour complete</h1>
-    <p>Eight contracts flown. The lance stands down with <b>${formatCredits(campaign.credits)}</b>.</p>
-    <div class="actions">
-      <button class="start-button" data-action="new-run" data-focus>New Contract Run</button>
-      <button class="secondary" data-action="modes">Modes</button>
-    </div>`);
+    <p class="kicker"><span>Contract Run</span><em>${campaign.contractsWon} won</em></p>
+    <h1>${w.name}</h1>
+    <p class="conditions">${FACTIONS[w.holder].name} · ${conditionsLabel({ conditions: w.conditions })}</p>
+    ${cardGrid(
+      statCard('Credits', formatCredits(campaign.credits))
+      + statCard('Seed', campaign.seed)
+      + statCard('Won', `${campaign.contractsWon}`),
+    )}
+    ${screenNav(`<button class="secondary" data-action="lab">Mech lab</button>
+      <button class="secondary" data-action="yard">Ship yard</button>
+      <button class="secondary" data-action="hangar">Hangar</button>
+      <button class="secondary" data-action="crew">Crew</button>
+      <button class="secondary" data-action="jump">Jump</button>
+      <button class="secondary" data-action="diplomacy">Diplomacy</button>
+      <button class="secondary" data-action="logo">Logo</button>
+      <button class="link" data-action="modes">Modes</button>`)}
+    ${shipStripHtml()}
+    ${starMapHtml()}
+    <h2>Contracts</h2>
+    <div class="board">${jobs}</div>`, true);
+}
+
+function mechMarketHtml() {
+  const stock = campaign.mechStock || [];
+  if (!stock.length) return '<p>No hulls on the local market.</p>';
+  return `<div class="card-grid">${stock.map(s => `
+    <article class="stat-card fr">
+      <small>${UNIT_TYPES[s.type].name}</small>
+      <b>${formatCredits(s.price)}</b>
+      <button class="secondary" data-action="buy-mech" data-stock="${s.id}" ${campaign.credits < s.price || campaign.hangar.length >= hangarCap() ? 'disabled' : ''}>Buy</button>
+    </article>`).join('')}</div>`;
+}
+
+function showCrew() {
+  if (mode !== 'run') return showLab();
+  phase = 'brief';
+  const hired = (campaign.crew || []).map(c => `<article class="stat-card fr">
+    <small>${c.role}${c.wound ? ' · wounded' : ''}</small>
+    <b>${c.name}</b>
+    <span>${crewTalkLine(c)}</span>
+    <button class="secondary" data-action="crew-talk" data-crew="${c.id}">Talk</button>
+    <button class="secondary" data-action="dismiss-crew" data-crew="${c.id}">Dismiss</button>
+    ${c.canPilot ? campaign.hangar.map(m => `<button class="secondary" data-action="assign-pilot" data-crew="${c.id}" data-mech="${m.id}">Seat on ${UNIT_TYPES[m.type].name}</button>`).join('') : ''}
+  </article>`).join('') || '<p>No hired hands.</p>';
+  const pool = (campaign.hirePool || []).map(c => `<article class="stat-card fr">
+    <small>${FACTIONS[c.origin]?.name ?? c.origin} · ${c.role}</small>
+    <b>${c.name}</b>
+    <button class="secondary" data-action="hire-crew" data-crew="${c.id}" ${campaign.credits < c.hire || campaign.crew.length >= crewCap() ? 'disabled' : ''}>Hire ${formatCredits(c.hire)}</button>
+  </article>`).join('') || '<p>No one is looking for a berth. Win a local contract.</p>';
+  showScreen(`
+    <p class="kicker"><span>Contract Run</span><em>Crew ${campaign.crew.length} / ${crewCap()}</em></p>
+    <h1>Crew</h1>
+    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>`)}
+    <h2>Aboard</h2>
+    <div class="card-grid">${hired}</div>
+    <h2>For hire</h2>
+    <div class="card-grid">${pool}</div>`, true);
+}
+
+function showHangar() {
+  if (mode !== 'run') return showLab();
+  phase = 'brief';
+  const rows = campaign.hangar.map(m => {
+    const on = campaign.deployed.includes(m.id);
+    return `<article class="stat-card fr">
+      <small>${UNIT_TYPES[m.type].name}${on ? ' · deployed' : ''}</small>
+      <b>${m.damage ? 'Damaged' : 'Ready'}</b>
+      <button class="secondary" data-action="deploy-mech" data-mech="${m.id}">${on ? 'Stand down' : 'Deploy'}</button>
+      <button class="secondary" data-action="sell-mech" data-mech="${m.id}" ${campaign.hangar.length <= 1 ? 'disabled' : ''}>Sell ${formatCredits(Math.floor(mechPrice(m.type) / 2))}</button>
+    </article>`;
+  }).join('');
+  showScreen(`
+    <p class="kicker"><span>Contract Run</span><em>Hangar ${campaign.hangar.length} / ${hangarCap()}</em></p>
+    <h1>Hangar</h1>
+    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>
+      <button class="secondary" data-action="lab">Mech lab</button>`)}
+    <p>Deploy up to ${LANCE_CAP}. Spare hulls stay aboard.</p>
+    <div class="card-grid">${rows}</div>
+    <h2>Mechs for sale</h2>
+    ${mechMarketHtml()}`, true);
 }
 
 function showRunOver() {
   phase = 'over';
   showScreen(`
     <h1>Run over</h1>
-    <p>The lance is lost. This Contract Run is gone; the campaign save is untouched.</p>
+    ${cardGrid(
+      statCard('Run', 'Gone', 'result-card')
+      + statCard('Campaign', 'Save kept', 'result-card'),
+    )}
     <div class="actions">
       <button class="start-button" data-action="new-run" data-focus>New Contract Run</button>
       <button class="secondary" data-action="campaign">Campaign</button>

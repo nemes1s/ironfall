@@ -30,6 +30,7 @@ const MODULE_ROLES = {
   actuator: { limp: 0.45 },    // speed: every actuator working 1, some `limp`, none 0. Heats as it walks
   sensor:   { without: 0.6 },  // sight × `without` when none works
   sink:     { leak: 0.8 },     // working, it sheds this share of its heat per second
+  jet:      {},                // jump packs: `thrust` and `fuel`; range from kind, count and mech weight
 };
 
 // Heat (heat.js). Every part and module has `heat`, in degrees; heat units = degrees × capacity.
@@ -86,10 +87,62 @@ function biped({ resist, armor: [front, side, rear, top], parts = {}, mounts = {
       sink:    { part: 'torso', accepts: 'sink', size: 'core', stock: 'sink' },
       actL:    { part: 'legL', accepts: 'actuator', size: 'core', stock: 'actuator' },
       actR:    { part: 'legR', accepts: 'actuator', size: 'core', stock: 'actuator' },
+      jetL:    { part: 'torso', accepts: 'jet', size: 'M' },
+      jetR:    { part: 'torso', accepts: 'jet', size: 'M' },
+      ...mounts,
+    },
+    morph: 'biped',
+  };
+}
+
+function walker({ morph, resist, armor: [front, side, rear, top], legs, arms = true, parts = {}, mounts = {} }) {
+  const torsoArmor = plates(front, side, rear, top), limbArmor = plates(...[front, side, rear, top].map(a => Math.round(a * 0.7)));
+  const all = {
+    torso: { hp: 0.7, resist, armor: torsoArmor, depth: 40, faces: { front: 6, left: 3, rear: 6, right: 3 }, at: [0, 0, 1.5], box: [0.45, 0.4, 0.35], doll: [10, 2, 12, 20] },
+  };
+  if (arms) {
+    all.armL = { hp: 0.22, resist, armor: limbArmor, depth: 20, parent: 'torso', severable: true, at: [0, 0.55, 1.5], box: [0.28, 0.12, 0.2], doll: [4, 7, 6, 16], faces: { front: 2, left: 3, rear: 1.5, right: 0 } };
+    all.armR = { hp: 0.22, resist, armor: limbArmor, depth: 20, parent: 'torso', severable: true, at: [0, -0.55, 1.5], box: [0.28, 0.12, 0.2], doll: [22, 7, 6, 16], faces: { front: 2, left: 0, rear: 1.5, right: 3 } };
+  }
+  const n = legs.length;
+  legs.forEach((leg, i) => {
+    const left = leg.y >= 0;
+    all[leg.id] = {
+      hp: 0.55 / n, resist, armor: limbArmor, depth: 20, parent: 'torso', severable: true, onHull: true,
+      at: [leg.x, leg.y, 0.55], box: [0.16, 0.12, 0.5], doll: [left ? 8 : 18, 23, 6, 18],
+      faces: left ? { front: 1.4, left: 2, rear: 1.4, right: 0.2 } : { front: 1.4, left: 0.2, rear: 1.4, right: 2 },
+    };
+  });
+  for (const [id, change] of Object.entries(parts)) {
+    if (change === null) delete all[id];
+    else all[id] = { ...all[id], ...change };
+  }
+  const actMounts = Object.fromEntries(legs.map(leg => ['act' + leg.id.slice(3), { part: leg.id, accepts: 'actuator', size: 'core', stock: 'actuator' }]));
+  return {
+    morph,
+    parts: all,
+    mounts: {
+      reactor: { part: 'torso', accepts: 'reactor', size: 'core', stock: 'reactor' },
+      sensor:  { part: 'torso', accepts: 'sensor', size: 'core', stock: 'sensor' },
+      sink:    { part: 'torso', accepts: 'sink', size: 'core', stock: 'sink' },
+      ...actMounts,
+      jetL:    { part: 'torso', accepts: 'jet', size: 'M' },
+      jetR:    { part: 'torso', accepts: 'jet', size: 'M' },
       ...mounts,
     },
   };
 }
+const QUAD_LEGS = [
+  { id: 'legFL', x: 0.52, y: 0.5 }, { id: 'legFR', x: 0.52, y: -0.5 },
+  { id: 'legBL', x: -0.52, y: 0.5 }, { id: 'legBR', x: -0.52, y: -0.5 },
+];
+const HEX_LEGS = [
+  { id: 'legFL', x: 1.02, y: 0.48 }, { id: 'legFR', x: 1.02, y: -0.48 },
+  { id: 'legML', x: 0, y: 0.56 }, { id: 'legMR', x: 0, y: -0.56 },
+  { id: 'legBL', x: -1.02, y: 0.48 }, { id: 'legBR', x: -1.02, y: -0.48 },
+];
+const quad = opts => walker({ ...opts, morph: 'quad', legs: QUAD_LEGS });
+const hex = opts => walker({ ...opts, morph: 'hex', legs: HEX_LEGS, arms: false });
 // A destroyed severable part tears off with chance base + overkill × (excess damage / its max hp).
 const SEVER = { base: 0.25, overkill: 1.5 };
 
@@ -100,11 +153,12 @@ const DEBRIS = { grace: 1.6, gravity: 700, bounce: 0.35, launch: [50, 130], lift
 
 const gunMount = (part, muzzle, size, stock) => ({ part, accepts: 'weapon', size, muzzle, stock });
 const gearMount = (part, accepts, stock) => ({ part, accepts, size: 'M', stock });
+const bayMount = (kinds, stock) => ({ part: 'torso', accepts: 'droneBay', size: 'M', kinds, ...(stock && { stock }) });
 
 const BODIES = {
   hare: biped({ armor: [20, 12, 8, 8], resist: { kinetic: 0, thermal: 0.1, em: 0.2 }, mounts: {
     gunL: gunMount('armL', 0, 'S', 'hareMg'), gunR: gunMount('armR', 1, 'S', 'hareMg'),
-    designator: gearMount('torso', 'designator', 'designator'), flares: gearMount('torso', 'cm', 'flare'), bay: gearMount('torso', 'droneBay', 'reconBay'),
+    designator: gearMount('torso', 'designator', 'designator'), flares: gearMount('torso', 'cm', 'flare'), bay: bayMount(['recon', 'decoy', 'relay'], 'reconBay'),
   } }),
   bulwark: biped({
     armor: [55, 35, 25, 25],
@@ -119,17 +173,18 @@ const BODIES = {
     armor: [28, 18, 12, 10],
     resist: { kinetic: 0.1, thermal: 0.3, em: 0.3 },
     parts: { armL: { at: [0.3, 0.5, 1.85], box: [0.55, 0.1, 0.18] }, armR: { at: [0.1, -0.5, 1.62], box: [0.18, 0.12, 0.22] } },
-    mounts: { rifle: gunMount('armL', 0, 'M', 'lancerLaser'), gunR: gunMount('armR', 1, 'M'), chaff: gearMount('torso', 'cm', 'chaff') },
+    mounts: { rifle: gunMount('armL', 0, 'M', 'lancerLaser'), gunR: gunMount('armR', 1, 'M'), chaff: gearMount('torso', 'cm', 'chaff'), bay: bayMount(['spotter']) },
   }),
   mortar: biped({
     armor: [28, 20, 15, 10],
     resist: { kinetic: 0.2, thermal: 0.2, em: 0 },
     parts: { armL: { at: [0, 0.6, 1.9], box: [0.32, 0.22, 0.22] }, armR: { at: [0, -0.6, 1.9], box: [0.32, 0.22, 0.22] } },
-    mounts: { tubesL: gunMount('armL', 0, 'M', 'mortarTube'), tubesR: gunMount('armR', 1, 'M', 'mortarTube'), pod: gearMount('torso', 'launcher', 'laserPod') },
+    mounts: { tubesL: gunMount('armL', 0, 'M', 'mortarTube'), tubesR: gunMount('armR', 1, 'M', 'mortarTube'), pod: gearMount('torso', 'launcher', 'laserPod'), bay: bayMount(['spotter', 'loiter', 'strike']) },
   }),
-  raider: biped({ armor: [18, 12, 8, 8], resist: { kinetic: 0.1, thermal: 0, em: 0.1 }, parts: { armL: null, armR: null }, mounts: { gun: gunMount('torso', 0, 'S', 'raiderMg') } }),
+  raider: biped({ armor: [18, 12, 8, 8], resist: { kinetic: 0.1, thermal: 0, em: 0.1 }, parts: { armL: null, armR: null }, mounts: { gun: gunMount('torso', 0, 'S', 'raiderMg'), bay: bayMount(['picket']) } }),
 };
 BODIES.brute = {
+  morph: 'biped',
   parts: BODIES.bulwark.parts,
   mounts: { ...BODIES.bulwark.mounts, cannonL: gunMount('armL', 0, 'M', 'bruteCannon'), cannonR: gunMount('armR', 1, 'M', 'bruteCannon') },
 };

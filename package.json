@@ -3,8 +3,8 @@
   "private": true,
   "description": "Isometric mech squad tactics in the browser. No build step, no dependencies.",
   "scripts": {
-    "test": "node --test test/*.test.js && node test/smoke.js",
-    "test:unit": "node --test test/*.test.js",
+    "test": "node tools/unit.js && node test/smoke.js",
+    "test:unit": "node tools/unit.js",
     "smoke": "node test/smoke.js",
     "playtest": "node playtest/run.js",
     "playtest:quick": "node playtest/run.js --quick",

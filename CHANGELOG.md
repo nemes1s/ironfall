@@ -1,11 +1,65 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-27 Fix: origin co-op/phone and local Contract Run landed on the same files→kept both: jump goes through `applyOrder`, Power help, overwatch plus spotter lasers, co-op card on the title; phone server also serves talk `assets/`. Rsn: merge without losing either side's intent. Gate: npm test, test/orders.test.js, test/coop.test.js, test/talk.test.js cache-bust, test/serve.test.js portraits (red: 404)
+
+2026-12-27 Fix: later co-op tests timed out reconnecting or saw Catching up instead of a leave notice→close each test's pages before the next; `coopNote` shows a live notice before "Catching up…". Rsn: leftover headless tabs kept stepping; merge kept local draw/sim so catch-up hid the handover (red: timed out: back in; leave input Catching up…). Gate: test/coop.test.js
+
+2026-12-27 Tool: `npm test` ran co-op beside the rest of the suite→`tools/unit.js` runs other unit files first, then `test/coop.test.js`. Rsn: co-op uses the real clock; parallel load timed out on orders/room (red: npm test, four players / pause). Gate: npm test
+
+2026-12-27 Bal: starting Hare+Bulwark died on the assault turret or a 1000 hp bunker→two-mech jobs skip turrets; bunker hull scales with lance/4 (500 at the open); index `?v=` bumped so a cached `game.js` cannot keep 1000. Rsn: user said the starting bunker was unkillable with the starting lance. Gate: test/run-play.test.js seed-6 assault (red: bunker 280, run over), test/run.test.js two-mech bunker 500 (red: 1000)
+
+2026-12-27 Feat: star map dumped jump, petition, market and standing under the board→Jump and Diplomacy submenu screens; market stays on Hangar. Rsn: user asked to nest that kind of stuff under a submenu. Gate: test/run.test.js star map keeps the board (red: showJump is not defined)
+
 2026-12-26 Feat: a server restart ended every co-op battle→signed seat keys, `recover`/`restore`: the furthest browser copy goes to all; key kept in `server/.coop-key` or the Durable Object. Rsn: user asked. Gate: server/room_test.go, test/coop.test.js "outlives a crash" (red first), browser/coop.js COOP_OK
 
 2026-12-26 Fix: co-op froze silently when a line died, retried with no screen, leaving looked like a drop and could leave others paused→silence watchdog + server `beat`, backoff, lost screen, `leave` message, asked first, missing players named on the strip, seat kept for a closed tab; 1.25× catch-up drops leftover delay. Rsn: user asked. Gate: test/coop.test.js, server/room_test.go (red first), browser/coop.js COOP_OK
 
 2026-12-26 Fix: no range rings on phones in co-op→they were hidden with more than one mech picked, and two are a player's own; now up to two. Rsn: user missed them. Gate: test/hud.test.js (red first)
+
+2026-12-26 Fix: Take contract did nothing→index scripts share `?v=` so a cached `util.js` cannot load without `hashSeed` beside new `prose.js`. Rsn: click threw `hashSeed is not defined` and left the star map. Gate: test/talk.test.js index scripts share a cache-bust query (red: unbusted local asset: style.css, js/util.js, js/prose.js)
+
+2026-12-26 Feat: take-talk and contract copy were one name slot-fill→`prose.js` seeds voice × job × place × weather × standing × depth into names, card summaries, briefings, petition/broker/crew lines. Rsn: user asked to expand writing into combinatorial meaningful variation. Gate: test/prose.test.js same parties still yield many briefings / take talk is spoken (red: 48 seeds, 1 briefing; "Redwake Syndicates wants Ashfall cache done against House Nacre.")
+
+2026-12-26 Fix: a retina fight painted 4× pixels and clipped overlay grain on every face→High caps at 1.5×, Medium at 1.25×, grain is source-over and skips faces under 10 px, `drawBoxes` fills without a seam stroke, scenery blits with smoothing off, uniform 2×2 rock tiles share one blit, smoke/fire/sparks stamp on a CSS-size layer. Rsn: user reported extremely slow performance. Gate: PERF_PIXELS 1280 and 1920 (red: 32.3 ms / 44.3 ms; later 1080p 33.5), FX_MOTION barrage (red: 17.4 ms), test/graphics.test.js (red: high 2)
+
+2026-12-26 Bal: an endless run kept opening-strength jobs→`generateMission` adds `min(4, floor(contractsWon/2))` escorts. Rsn: infinite Contract Run would snowball with no heat. Gate: test/contracts.test.js later contracts field more enemies (red: depth 8 spawned 12, same as depth 0)
+
+2026-12-26 Feat: Contract Run ended at eight wins→no win cap; board and save stay after every win, wipe is the only end. Rsn: user asked for an infinite rogue-like. Gate: test/run.test.js a Contract Run keeps going after eight wins (red: run save cleared after wins)
+
+2026-12-26 Feat: title mixed Play facts with Campaign cosmetics→`showModeSelect` splits Play/Company, names Start/Continue from saves, confirms New run and Restart campaign. Rsn: user asked to implement the clearer title flow. Gate: test/run.test.js mode select splits Play from Company / names start or continue / new run and restart ask (red: Choose a command; Start campaign false; new run wiped seed 9)
+
+2026-12-26 Feat: three drones and Scout-only bays→orbiters picket/spotter/relay/decoy plus `kitBayKinds` and named bays (Hare/Lancer/Mortar/Raider); strike stays Mortar salvage. Rsn: user asked to execute the nuanced drone map. Gate: test/kits.test.js kit drone bays follow role morph and look (red: picketBay missing), test/drones.test.js spotter/decoy/relay/picket (red: DRONES.picket undefined)
+
+2026-12-26 Bal: every kit could fit a drone bay→only Scout kits (`role` Scout) get empty torso `bay`; Assault/Sniper/Artillery stay gun-only. Rsn: user said not every kit, they need balancing. Gate: test/kits.test.js only Scout kit mechs have an empty torso drone bay (red: kit001–kit127 non-scouts still had bay)
+
+2026-12-26 Feat: kit mechs had no drone bay→empty torso `bay` on every `kit*` (`kits.js`); stock stays empty so enemy kits do not all launch recon. Rsn: only Hare could fit a bay, which blocked the 128-kit hangar. Gate: test/kits.test.js every kit mech has an empty torso drone bay a bay module can fit (red: missing kit000–kit127)
+
+2026-12-26 Tool: stop hook called unit tests red after 600s→per-gate cap 20 min, hook 45 min; loaded runs took 655–761s, check run 389 pass in 534s. Rsn: kit/run/talk tests grew past the 10 min budget. Gate: `npm run check` 389 pass / 0 fail, PLAYTEST_OK, MUTANTS_OK 36/36
+
+2026-12-26 Fix: Cinder talk still showed the old 280×380 primitive face→talk portrait/scene `<img>` src appends `?v=` `TALK_ART` so the browser cannot keep the pre-paint PNG. Rsn: disk files were painted 768×1024; the live plate reused the cached URL. Gate: test/talk.test.js petition/take/crew talk src includes `?v=` (red: `assets/portraits/unsworn.png` with no query)
+
+2026-12-26 Feat: kit chicken and humanoid bipeds were one hull each→`kitLook` families (dart/hopper/strider/gunbird, trooper/bruiser/marksman/gunner) with matching `KIT_STANCE`. Rsn: user asked for more variety after the biped mix. Gate: test/kits.test.js kit bipeds are not one chicken hull and one humanoid hull (red: chicken hulls 1 of 44)
+
+2026-12-26 Feat: talk portraits and faction scenes were primitive fills→Photoshop Firefly concept paintings; talk plate shows `assets/scenes/<id>.png` and painted crew busts `crew-N.png`. Rsn: user asked for actually painted concept art, not generated primitives. Gate: test/talk.test.js painted portraits/scenes (red: unique ~280–440), STYLE_PIXELS talk portrait/scene painted
+
+2026-12-26 Bal: kit catalog was 48 biped / 40 quad / 40 hex, all kit bipeds chicken-kneed→96 bipeds split chicken and humanoid, 20 quads, 12 hexes (`kits.js`). Rsn: user said mechs should be mostly bipeds of chicken and humanoid configs. Gate: test/kits.test.js kit mechs are mostly bipeds, split chicken and humanoid (red: kit bipeds 48)
+
+2026-12-26 Feat: Heraldry store was name-and-price cards→`liverySvg` plates on store, wear picks and worn mech; holos draw chevron/halo/bar marks. Rsn: user said a visual cosmetic store cannot be text-only. Gate: test/heraldry.test.js store and wear cards show each livery (red: 0 livery plates), HERALDRY_PIXELS_OK 28
+
+2026-12-26 Feat: unit hulls were flat lit fills→shared 64² grain on box faces plus cosmetic soot, dirt, heat wash and hit stamps (`skins.js`). Rsn: user asked for efficient dynamic unit textures (charred, dirty). Gate: test/skins.test.js (red: skinTile is not defined), SKINS_PIXELS_OK 3
+
+2026-12-26 Fix: run Refit left the big diagram blank→bay canvas names the chassis and the hangar id (`data-type`/`data-mech`), same as the lance chips. Rsn: Contract Run keys are `m1`…, so `previewMech` looked up `BODIES.m3`. Gate: test/doll.test.js run refit diagram uses the hangar chassis (red: data-type="m1")
+
+2026-12-26 Fix: quad and hex paperdolls were a slanted row of diamonds→top-down rest-pose boxes, front at the top, each leg its own pad. Rsn: lab capture of Harrier 2 and Mule 3 did not read as walkers. Gate: test/doll.test.js quad and hex diagrams read as top-down walkers (red: quad legs sit in one row), quad-doll-pixels.js
+
+2026-12-26 Fix: kit quads and hexes read as bipeds→idle feet plant farther apart and the damage diagram uses a rear-three-quarter so front and back legs stay separate. Rsn: uncached battle capture showed Harrier 2 and Mule 3 as two-legged. Gate: test/kits.test.js idle quads and hexes keep neighbouring feet apart on screen (red: quad min 3.53), test/doll.test.js quad and hex diagrams keep front and back legs apart (red: quadFL=quadBL)
+
+2026-12-26 Feat: every mech walked the same sine→`gaitOf` picks bound/plod/stalk/waddle/trot/tripod from the rig and overlays combat, silent, limp, scrub and jump. Rsn: player asked for more automatic contextual gait variety. Gate: test/gait.test.js (red: gaitOf is not defined)
+
+2026-12-26 Fix: two-mech cache wiped on kit hexes→`contractLance` keeps kit mechs off the two-mech light pool so Brannoc still falls back to raiders. Rsn: seed-1 cache spawned kit088,kit088 after House kits gained hexes. Gate: test/run-play.test.js starting two-mech lance can win the seed-1 Ashfall cache (red: cache lost), test/kits.test.js two-mech contract keeps the old light kit (red: kit088,kit088)
+
+2026-12-26 Fix: Refit Briefing with no contract opened a campaign-labelled drop→`showBriefing` returns to the star map until a contract is held. Rsn: lab refit offered Deploy and Restart campaign on an untaken job. Gate: test/run.test.js run briefing with no contract held (red: Mission 1 of 3)
 
 2026-12-25 Feat: co-op had no internet host→Cloudflare container with no way out behind a Worker door (`server/cloudflare/`), creator password, CSP from the Go server. Rsn: user wants nothing in or out but the game. Gate: test/gate.test.js; container run locally with Podman: battle plays, nothing gets out
 
@@ -24,57 +78,3 @@
 2026-12-25 Fix: every contract of a template dropped southwest on one road net→seed mirrors the generated layout on x and/or y. Rsn: user asked whether roguelike maps all look the same. Gate: test/contracts.test.js same-template contracts (red: starts 1, roads 1, caches 1, quadrants WS)
 
 2026-12-25 Feat: contract cards named the job but not the drop→each `.contract` shows `mission.briefing`. Rsn: user asked to include mission summaries. Gate: test/run.test.js star map contract cards include each mission summary (red: summaries [])
-
-2026-12-24 Fix: a finger drag moved the map about twice as far as the finger, and a swipe glided 4x its length→the glide ran during the drag too, and its speed came from the last two events; it now starts at lift-off, averaged over 100 ms, capped and shorter (`flingOf` input.js). Rsn: user said map move by finger is too quick. Gate: test/camera.test.js "stays under the finger" / "a glide is short" (red: 380px for a 200px drag, 486px glide)
-
-2026-12-24 Feat: panels covered 56% of a portrait phone→one top strip, small map, short cells, one row of 6 orders (beside the cells on short windows); pinch and the cells replace zoom and centre buttons. Rsn: user said the phone UI is too cluttered. Gate: STYLE_PIXELS "panels leave" at --size 390x664 (red: 44%)
-
-2026-12-24 Feat: name callouts and four range rings overlapped on a phone, mechs drawn at 0.7x→numbers only, ring only for a single picked mech, start zoom 0.85 (`compactView`, `startZoom`). Rsn: user said things are hard to see. Gate: test/hud.test.js "on a phone the field is less busy" (red first); zoom: none, a look choice
-
-2026-12-24 Fix: a wrapped employer name shoved that contract card's title, pay and button down→`.board` cards share subgrid rows; kicker gap 10px. Rsn: user said the contract row had ugly alignment. Gate: STYLE_PIXELS contract titles aligned (red: 15.9px)
-
-2026-12-24 Fix: a shot-out fitted module returned to stores at 0 when swapped→lost on the win, stock restored on that mount. Rsn: campaign-refitter-easy-s1 salvage oracle. Gate: test/loadout.test.js shot-out fitted (red: lightLaser stored at 0)
-
-2026-12-24 Fix: Contract Run tactician stood off an open cache after a barrel click→re-issue the reach move until a mech is within 1.5 tiles. Rsn: run-tactician-normal-s1 hop-4 timeout. Gate: test/run-play.test.js worn tour lance cache (red: cache open at 84px)
-
-2026-12-24 Fix: generated relays left the supply cache on rock with no road→same cache clearing and cross-road as Dry Crossing. Rsn: hop-2 Ashfall relays cache unreachable. Gate: test/contracts.test.js hop-2 cache (red: slack 71.6 > 51.2)
-
-2026-12-24 Test: Contract Run playtest stopped after one battle→run jobs start on the star map and play until 8 wins or wipe. Rsn: user asked whether the roguelike was playtested. Gate: test/run-play.test.js, PLAYTEST_OK 113, run-tactician-normal-s1/s2 won 8/8
-
-2026-12-24 Fix: leaving lab/yard/refit/star map meant scrolling past the content→sticky `.screen-nav` under the title keeps Briefing / Lab / Yard / Deploy on screen. Rsn: user said scrolling down for navigation feels wasteful. Gate: smoke:ship yard (red: yard leave-screen nav sits below the hulls), STYLE_PIXELS leaveNavInView (red: no `.screen-nav`)
-
-2026-12-24 Feat: hull diagrams were a few boxes and hexes→each `SHIPS.silhouette` is a side-view ship with canopy, bay, panels and engines. Rsn: user asked for less visually primitive hulls. Gate: test/ship.test.js drawn ship (red: skiff has 3 parts), content silhouette too primitive, STYLE_PIXELS hull ink ≥ 28
-
-2026-12-24 Feat: every dropship used one hex diagram→`SHIPS.silhouette` draws skiff, cutter, hauler and lance apart on the strip, yard doll and hull cards. Rsn: user said hulls should look different from each other. Gate: test/ship.test.js hull silhouettes (red: no data-hull), STYLE_PIXELS hull ink
-
-2026-12-24 Feat: between-battle screens were text lists→ship strip, contract cards, standing meters, mode cards, briefing lance chips. Rsn: user asked for a more visual interface. Gate: test/ship.test.js yard and star map hull diagram, test/browser/style-pixels.js ship strip / yard (STYLE_PIXELS)
-
-2026-12-24 Feat: the lance had no dropship→`SHIPS`/`SHIP_ITEMS` hulls, fittings, jump and battle wear, yard repair, buy a new hull; stock drive keeps jump fee 150. Rsn: user asked to fit, repair, and replace the ship. Gate: test/ship.test.js (red: SHIPS/campaign.ship missing), test/content.test.js SHIPS.skiff, smoke:ship yard
-
-2026-12-24 Fix: Ashfall boards hired remote Houses, debrief named the next board’s employer, petitions hid local powers, star map omitted worlds, last mode unused→`localPowers` is holder/home/adjacent; debrief keeps the hired House; every local petition shown; SVG star map; mode select focuses the last command. Rsn: slice-1 run loop skipped plan locality and map. Gate: test/run.test.js local employers / debrief / petitions / last mode / star map (red: hale+quill on Ashfall; Standing with House Hale)
-
-2026-12-24 Feat: only a 3-mission campaign→Contract Run: seeded star map, House/Empire/Covenant/minor contracts, standing, generated battles, permadeath; campaign kept. Rsn: user asked for a roguelike mercenary mode. Gate: test/world.test.js, test/contracts.test.js, test/run.test.js (red: FACTIONS/startRun missing)
-
-2026-12-24 Tool: no hosting config→Cloudflare Worker serves the repo root as static assets, no build step (`wrangler.jsonc`); `.assetsignore` lets out only index.html, style.css and js/. Rsn: publish the game without tests and notes. Gate: none, `npx wrangler deploy --dry-run` lists what is ignored
-
-2026-12-24 Feat: number keys selected a mech that could be off screen→the same number twice within 400 ms centres the view on it (`DOUBLE_PRESS_MS` input.js). Rsn: user request. Gate: test/camera.test.js double press (red first)
-
-2026-12-24 Feat: the shader pass was half the render time, 5% of frames over 8 ms on a retina M2 Pro→Graphics option (`GRAPHICS` config.js): medium caps the canvas at 1.5x, low at 1x with the 2D grade and half the particles; `option{key,value}` event resizes at once. Rsn: user reported the new look runs slower. Gate: test/graphics.test.js (red first)
-
-2026-12-24 Fix: first plant drawn mid-battle froze the picture ~50 ms→all plant pictures baked on `missionStart`. Rsn: visible hitch. Gate: test/graphics.test.js plants (red first)
-
-2026-12-24 Bal: the Lancer sat outside turret fire→turret range 260→340 (`UNIT_TYPES` and `ITEMS.turretMg`); help no longer says it outranges them; two-finger scroll already panned. Rsn: merge of PR #6. Gate: test/content.test.js "turrets reach past the Lancer" (red: turret 260 vs lancer 330)
-
-2026-12-24 Feat: countermeasures dumped with no count, no inbound warning off the Hare, and no name on the throw→cells show `FLR`/`CHF`/`SMK` charges; any mech a missile is after gets LOCK, doll frame, ring and a threat line; a throw is named over the mech for 1.2s. Rsn: user said countermeasures were poorly telegraphed. Gate: test/missiles.test.js charges / inbound / callout, test/telegraph.test.js inbound line, test/hud.test.js FLR 6 (all red first), MISSILE_PIXELS_OK 20, STYLE_PIXELS_OK 160
-
-2026-12-24 Fix: UI blues read royal (mean S 0.67)→chrome tokens pulled toward slate, deep `#2c3f79`. Rsn: user said the average UI blue was too saturated. Gate: test/style.test.js "average UI blue is slate" (red: mean 0.669), STYLE_PIXELS_OK 160
-
-2026-12-24 Feat: lance diagrams were one humanoid scaled per mech→each paperdoll is that mech's model boxes, rest pose, seen from behind (`dollShapes`). Rsn: user asked paperdolls to match actual mech shapes. Gate: test/doll.test.js rear-view IoU (red: hare 0.283), DOLL_PIXELS_OK 28
-
-2026-12-24 Feat: Refit was two lists of named buttons→hangar with lance chips, a damage diagram, mount bays and module cards; select a mount, then tap a matching store card (`showRefit`). Rsn: user asked for a more visual refit, less of a text website. Gate: test/loadout.test.js hangar + selected-mount Fit (red first), test/icons.test.js mount roles, STYLE_PIXELS_OK
-
-2026-12-24 Tool: stop hook called unit tests red while 279 passed→per-gate spawn timeout 240s killed the 288s suite and pasted the last ✔ lines; gate cap now 10 min, hook 30 min, a timeout says so. Rsn: suite grew past the original budget. Gate: `node --test test/*.test.js` 279 pass / 0 fail (288s); hook must outlast that run
-
-2026-12-23 Test: loadouts had no campaign chain or salvage oracle→refitter bot fits random legal modules; campaign jobs carry damage; oracles `illegal-fit` and `salvage` with mutants. Mission bands held; tactician campaign easy/normal 2/2. Rsn: carried damage needed its own run. Gate: test/loadout.test.js playtest flags (red first), mutants "hare deploys a medium cannon" / "shot-out modules still salvage", PLAYTEST_OK 111
-
-2026-12-23 Feat: mechs walked through trees that never moved→any walker knocks down the plants it touches: trees tip away over 0.9s and stay down, brush is trampled flat (`knockTrees`, `updateTrees` scenery.js). Cosmetic only; scrub still slows. Rsn: user asked for mechs to knock down trees. Gate: test/scenery.test.js felling tests (3 red first), SCENERY_PIXELS_OK fall check (fails with knockTrees off)

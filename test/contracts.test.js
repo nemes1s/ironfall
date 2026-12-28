@@ -98,8 +98,8 @@ test('a generated map can be walked from the landing zone to every objective', (
   const g = loadGame();
   const unreachable = json(g, `(() => {
     const bad = [];
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 11, 42, 99]) for (const template of CONTRACT_TEMPLATES) {
-      const m = generateMission({ seed, world: START_WORLD, employer: 'unsworn', enemy: 'brannoc', template });
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 11, 42, 99]) for (const template of CONTRACT_TEMPLATES) for (const depth of [0, 8]) {
+      const m = generateMission({ seed, world: START_WORLD, employer: 'unsworn', enemy: 'brannoc', template, depth });
       generateMap(m.map);
       const [sx, sy] = spawnPoint(...m.start[0]);
       const targets = m.spawns.filter(s => s[0] !== 'barrel').map(s => {
@@ -143,6 +143,59 @@ test('the seed-1 hop-2 Ashfall relays cache is reachable from the landing zone',
       limit: 1.6 * TILE,
     };
   })()`);
-  assert.equal(got.name, 'Ashfall relays');
+  assert.match(got.name, /Ashfall/);
   assert.ok(got.slack !== null && got.slack <= got.limit, JSON.stringify(got));
+});
+
+test('a two-mech bunker job fields no turret; a three-mech assault still does', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(1);
+    const jobs = [];
+    for (const enemy of ['kade', 'hale', 'riven', 'cinder']) {
+      for (const template of ['assault', 'gate']) {
+        const m = generateMission({ seed: 3, world: 'ashfall', employer: 'unsworn', enemy, template });
+        jobs.push({ enemy, template, types: m.spawns.map(s => s[0]) });
+      }
+    }
+    addHangarMech('lancer');
+    campaign.deployed = campaign.hangar.map(m => m.id);
+    const three = generateMission({ seed: 3, world: 'ashfall', employer: 'unsworn', enemy: 'kade', template: 'assault' });
+    return { jobs, three: three.spawns.map(s => s[0]), two: 2, threeLance: lanceSize() };
+  })()`);
+  for (const job of got.jobs)
+    assert.ok(!job.types.includes('turret'), job.enemy + ' ' + job.template + ' spawned a turret: ' + job.types.join(','));
+  assert.equal(got.threeLance, 3);
+  assert.ok(got.three.includes('turret'), 'three-mech assault lost its turret line: ' + got.three.join(','));
+});
+
+test('later contracts field more enemies than the opening board', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const spec = { seed: 7, world: START_WORLD, employer: 'unsworn', enemy: 'kade', template: 'assault' };
+    const early = generateMission({ ...spec, depth: 0 });
+    const late = generateMission({ ...spec, depth: 8 });
+    startRun(1);
+    const openJob = { ...campaign.board[0] };
+    const open = generateMission({
+      seed: openJob.seed, world: openJob.world, employer: openJob.employer,
+      enemy: openJob.enemy, template: openJob.template, depth: 0,
+    }).spawns.length;
+    const deep = generateMission({
+      seed: openJob.seed, world: openJob.world, employer: openJob.employer,
+      enemy: openJob.enemy, template: openJob.template, depth: 8,
+    }).spawns.length;
+    campaign.contractsWon = 8;
+    refreshBoard();
+    const liveJob = campaign.board[0];
+    const live = liveJob.mission.spawns.length;
+    const liveAtZero = generateMission({
+      seed: liveJob.seed, world: liveJob.world, employer: liveJob.employer,
+      enemy: liveJob.enemy, template: liveJob.template, depth: 0,
+    }).spawns.length;
+    return { early: early.spawns.length, late: late.spawns.length, open, deep, live, liveAtZero };
+  })()`);
+  assert.ok(got.late > got.early, 'depth 8 spawned no more than depth 0: ' + JSON.stringify(got));
+  assert.ok(got.deep > got.open, 'same opening job at depth 8 did not add enemies: ' + JSON.stringify(got));
+  assert.ok(got.live > got.liveAtZero, 'live board at 8 wins ignored depth: ' + JSON.stringify(got));
 });

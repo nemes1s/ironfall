@@ -4,7 +4,7 @@ Read, in order: `docs/DESIGN.md` (what is true) → `CHANGELOG.md` top 10 (why) 
 
 ## Commands
 ```sh
-npm test                    # unit tests + smoke (~7 min)
+npm test                    # unit tests + co-op + smoke (~14 min)
 npm run playtest:quick      # autoplay, bugs only (~2 min) → PLAYTEST_OK
 npm run playtest            # full matrix + balance → playtest/out/report.{md,json}
 npm run playtest -- --job <id> --trace   # replay one finding
@@ -30,3 +30,4 @@ IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a t
 - Content is data (`config.js`, `missions.js`, `objectives.js`); seams are `on/emit` and registries.
 - Sim randomness via `random()` only. Bots act only through `playtest/driver.js`.
 - Every change: CHANGELOG line; DESIGN.md when a fact changed.
+- Never go silent. If a tool aborts or a long check finishes, report in that same turn.

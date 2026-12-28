@@ -15,7 +15,8 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 async function openBrowser({ width = 1280, height = 800, scale = 2, gpu = true } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-chrome-'));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', `--window-size=${width},${height}`,
+    '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
+    '--allow-file-access-from-files', `--window-size=${width},${height}`,
     ...(gpu ? ['--enable-unsafe-swiftshader'] : ['--disable-gpu', '--disable-3d-apis']), 'about:blank'], { stdio: 'ignore' });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(portFile); i++) {
@@ -72,7 +73,8 @@ async function openBrowser({ width = 1280, height = 800, scale = 2, gpu = true }
     },
     async close() {
       ws.close();
-      chrome.kill();
+      chrome.kill('SIGKILL');
+      try { spawn('pkill', ['-9', '-f', profile], { stdio: 'ignore' }); } catch {}
       await sleep(200);
       fs.rmSync(profile, { recursive: true, force: true });
     },

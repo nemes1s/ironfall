@@ -3,7 +3,7 @@
 //   mission-tactician-normal-m2-s1   one mission, as a returning player with expected credits
 //   campaign-tactician-hard-s3       the whole campaign from a fresh save, lab included
 //   campaign-refitter-normal-s1      the same chain, fitting random legal loadouts between missions
-//   run-tactician-normal-s1          a Contract Run from the star map until the tour ends or the lance wipes
+//   run-tactician-normal-s1          a Contract Run from the star map until wipe or the sample cap
 //   fuzz-monkey-normal-m1-s2         random input for FUZZ_SECONDS
 const { loadGame } = require('../test/harness');
 const { Driver } = require('./driver');
@@ -16,6 +16,7 @@ const RENDER_EVERY = 10;          // draw every Nth frame: still catches bad geo
 const MISSION_CAP = 1200;         // battle seconds before a mission counts as a stalemate
 const FUZZ_SECONDS = 240;
 const CAMPAIGN_RETRIES = 2;
+const RUN_SAMPLE = 8;             // playtest sample of an otherwise endless run
 
 const parseJob = id => {
   const m = id.match(/^(mission|campaign|fuzz|run)-(\w+)-(easy|normal|hard)(?:-m(\d+))?-s(\d+)$/);
@@ -85,7 +86,7 @@ function playJob(jobOrId, { trace = false, patch, cap = MISSION_CAP } = {}) {
     catch (e) { add('crash', `${what}: ${e.message}\n${e.stack.split('\n').slice(1, 4).join('\n')}`); return false; }
   };
   let nextThink = 0, retries = 0, done = false, outcome = 'running', lastMissionCount = 0;
-  const legs = job.mode === 'campaign' ? 3 * (1 + CAMPAIGN_RETRIES) : job.mode === 'run' ? 8 : 1;
+  const legs = job.mode === 'campaign' ? 3 * (1 + CAMPAIGN_RETRIES) : job.mode === 'run' ? RUN_SAMPLE : 1;
   const budget = job.mode === 'fuzz' ? FUZZ_SECONDS : (cap + 120) * legs;
 
   while (!done) {
@@ -107,8 +108,9 @@ function playJob(jobOrId, { trace = false, patch, cap = MISSION_CAP } = {}) {
       log(`mission ${last.mission} ${last.won ? 'won' : 'lost'} in ${last.time.toFixed(0)}s`);
       if (job.mode === 'mission') { outcome = last.won ? 'won' : 'lost'; break; }
       if (job.mode === 'run') {
-        if (!last.won) { outcome = 'lost'; break; }
-        if (g.run('campaign.contractsWon >= TOUR_CONTRACTS')) { outcome = 'won'; break; }
+        if (!last.won) {
+          if (!g.run('typeof fightableHangar === "function" && fightableHangar().length')) { outcome = 'lost'; break; }
+        } else if (g.run(`campaign.contractsWon >= ${RUN_SAMPLE}`)) { outcome = 'survived'; break; }
       }
       if (job.mode === 'campaign') {
         if (last.won && v.buttons.some(b => b.action === 'restart-now')) { outcome = 'won'; break; }

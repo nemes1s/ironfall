@@ -1,6 +1,90 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-25 Feat: mechs could only walk around rock→jump packs (`jetLight`/`jetMid`/`jetHeavy`/`jetDrop`) spend fuel by distance × weight / thrust; `J` then a walkable landing. Rsn: player asked for jet modules gated by kind, count and weight. Gate: test/jet.test.js (red: refillJets is not defined)
+
+2026-12-25 Feat: a two-mech run could not grow a lance→win salvage recovers torso-left hulls; hangar cap by ship; world stock 0–2 local mechs. Rsn: lower start needs a way to obtain mechs. Gate: test/hangar.test.js recoverable wreck / market / cap (red: hangar stayed Hare+Bulwark)
+
+2026-12-25 Feat: a run had no hired hands→procgen crew, berth cap, optional pilots, upkeep after a win. Rsn: user asked for hireable characters and Crew. Gate: test/crew.test.js pool / cap / upkeep / wounded pilot (red: makeCrew undefined)
+
+2026-12-25 Feat: between-battle screens dumped help and briefings as paragraphs→small wrapping `.card-grid` cards (148px min, 72px help); pause Resume stays in sticky nav. Rsn: user asked for cards over walls of text, then small cards for mobile. Gate: test/style.test.js between-battle screens use small cards (red: no .card-grid), STYLE_PIXELS pause help cards share a row, smoke:cards
+
+2026-12-25 Feat: petition and take spent or briefed with no face→authored faction portraits, crew part-sheet busts, cinematic talk; choices spend only after a pick; matching talker unlocks `petition-favor`. Rsn: user asked for immersive faction dialogues. Gate: test/talk.test.js portrait / petition talk / talker favour (red: openFactionTalk undefined), STYLE_PIXELS talk portrait
+
+2026-12-25 Feat: cosmetics had no purse→persistent `ironfall-heraldry` marks, skins and holos; store on mode select and lab; draw reads `heraldryColors`, sim does not. Rsn: user asked for a heraldry store with its own currency. Gate: test/heraldry.test.js marks / wipe / campaign wear (red: heraldry undefined)
+
+2026-12-25 Bal: two damaged starters faced four-lance contracts→`contractLance` scales generated kits and escorts to the deployed count. Rsn: seed-1 cache was unwinnable at 50% Hare+Bulwark. Gate: test/run-play.test.js starting two-mech lance can win the seed-1 Ashfall cache (red: cache lost)
+
+2026-12-25 Fix: Heraldry from a live run contract returned to Modes→Back goes to briefing while a contract is held. Rsn: opening the store from the lab abandoned the drop. Gate: test/heraldry.test.js heraldry opened from a run briefing (red: back was modes)
+
+2026-12-25 Tool: run bots skipped hangar and hire after the first map visit→tactician deploys, buys a hull, hires, seats a pilot, and buys a skin with marks; run bands replace implicit 8/8. Rsn: lower-start metagame needs the same UI actions as the player. Gate: test/run-play.test.js later-hop hire (red: crew stayed empty) and heraldry skin buy (red: skins stock), mutants hangar / upkeep / portrait / heraldry
+
+2026-12-25 Bal: two-mech tours no longer treated as 8/8 clears→run bands tour win 20–100% and mean wins 1.5–8; full matrix flies seeds 1–5. Rsn: seeds 1–5 finished 1/5, mean 4.2 wins. Gate: playtest run-win / run-wins
+
+2026-12-25 Fix: tactician ping-ponged a side depot and a turret for 1200s→while a primary is open, ignore non-primary side structures; run jobs keep going after a non-wipe loss. Rsn: run-tactician-normal-s5 timeout. Gate: test/run-play.test.js seed-5 tour does not timeout (red: timeout after 3 wins)
+
+2026-12-25 Tool: talk portrait `getImageData` threw on the file:// pixel runner→Chrome `--allow-file-access-from-files`; a tainted canvas fails the empty-box check. Rsn: STYLE_PIXELS talk portrait. Gate: `node test/browser/run.js style` (red: SecurityError tainted canvas)
+
+2026-12-25 Feat: run hangar only sold the original six bipeds→morphology kits add 128 mechs (biped/quad/hex) to market and salvage; campaign `ROSTER` stays four. Rsn: player asked for 128 more mechs including quadrupeds and hexapods. Gate: test/kits.test.js (red: extra 0 !== 128)
+
+2026-12-25 Feat: progression had no persistent crest→Logo constructor (`logo.js`) beside Heraldry; parts unlock on wins and locked wear fails; sim ignores it. Rsn: player asked for a heraldic constructor at the centre of progression. Gate: test/logo.test.js (red: no data-action="logo")
+
+2026-12-25 Feat: Contract Run opened with the campaign four at full kit→hangar instances start Hare+Bulwark at field floor, `RUN_START_CREDITS` 320; spawn/HUD/lab read deployed ids. Rsn: user asked to start rogue-like progression lower. Gate: test/run.test.js new run hangar Hare+Bulwark (red: hangar [])
+
+2026-12-24 Tool: stop hook called unit tests red while 279 passed→per-gate spawn timeout 240s killed the 288s suite and pasted the last ✔ lines; gate cap now 10 min, hook 30 min, a timeout says so. Rsn: suite grew past the original budget. Gate: `node --test test/*.test.js` 279 pass / 0 fail (288s); hook must outlast that run
+
+2026-12-24 Feat: Refit was two lists of named buttons→hangar with lance chips, a damage diagram, mount bays and module cards; select a mount, then tap a matching store card (`showRefit`). Rsn: user asked for a more visual refit, less of a text website. Gate: test/loadout.test.js hangar + selected-mount Fit (red first), test/icons.test.js mount roles, STYLE_PIXELS_OK
+
+2026-12-24 Feat: lance diagrams were one humanoid scaled per mech→each paperdoll is that mech's model boxes, rest pose, seen from behind (`dollShapes`). Rsn: user asked paperdolls to match actual mech shapes. Gate: test/doll.test.js rear-view IoU (red: hare 0.283), DOLL_PIXELS_OK 28
+
+2026-12-24 Fix: a wrapped employer name shoved that contract card's title, pay and button down→`.board` cards share subgrid rows; kicker gap 10px. Rsn: user said the contract row had ugly alignment. Gate: STYLE_PIXELS contract titles aligned (red: 15.9px)
+
+2026-12-24 Fix: a shot-out fitted module returned to stores at 0 when swapped→lost on the win, stock restored on that mount. Rsn: campaign-refitter-easy-s1 salvage oracle. Gate: test/loadout.test.js shot-out fitted (red: lightLaser stored at 0)
+
+2026-12-24 Fix: Contract Run tactician stood off an open cache after a barrel click→re-issue the reach move until a mech is within 1.5 tiles. Rsn: run-tactician-normal-s1 hop-4 timeout. Gate: test/run-play.test.js worn tour lance cache (red: cache open at 84px)
+
+2026-12-24 Fix: leaving lab/yard/refit/star map meant scrolling past the content→sticky `.screen-nav` under the title keeps Briefing / Lab / Yard / Deploy on screen. Rsn: user said scrolling down for navigation feels wasteful. Gate: smoke:ship yard (red: yard leave-screen nav sits below the hulls), STYLE_PIXELS leaveNavInView (red: no `.screen-nav`)
+
+2026-12-24 Test: Contract Run playtest stopped after one battle→run jobs start on the star map and play until 8 wins or wipe. Rsn: user asked whether the roguelike was playtested. Gate: test/run-play.test.js, PLAYTEST_OK 113, run-tactician-normal-s1/s2 won 8/8
+
+2026-12-24 Fix: generated relays left the supply cache on rock with no road→same cache clearing and cross-road as Dry Crossing. Rsn: hop-2 Ashfall relays cache unreachable. Gate: test/contracts.test.js hop-2 cache (red: slack 71.6 > 51.2)
+
+2026-12-24 Feat: between-battle screens were text lists→ship strip, contract cards, standing meters, mode cards, briefing lance chips. Rsn: user asked for a more visual interface. Gate: test/ship.test.js yard and star map hull diagram, test/browser/style-pixels.js ship strip / yard (STYLE_PIXELS)
+
+2026-12-24 Feat: every dropship used one hex diagram→`SHIPS.silhouette` draws skiff, cutter, hauler and lance apart on the strip, yard doll and hull cards. Rsn: user said hulls should look different from each other. Gate: test/ship.test.js hull silhouettes (red: no data-hull), STYLE_PIXELS hull ink
+
+2026-12-24 Feat: hull diagrams were a few boxes and hexes→each `SHIPS.silhouette` is a side-view ship with canopy, bay, panels and engines. Rsn: user asked for less visually primitive hulls. Gate: test/ship.test.js drawn ship (red: skiff has 3 parts), content silhouette too primitive, STYLE_PIXELS hull ink ≥ 28
+
+2026-12-24 Feat: the lance had no dropship→`SHIPS`/`SHIP_ITEMS` hulls, fittings, jump and battle wear, yard repair, buy a new hull; stock drive keeps jump fee 150. Rsn: user asked to fit, repair, and replace the ship. Gate: test/ship.test.js (red: SHIPS/campaign.ship missing), test/content.test.js SHIPS.skiff, smoke:ship yard
+
+2026-12-24 Fix: Ashfall boards hired remote Houses, debrief named the next board’s employer, petitions hid local powers, star map omitted worlds, last mode unused→`localPowers` is holder/home/adjacent; debrief keeps the hired House; every local petition shown; SVG star map; mode select focuses the last command. Rsn: slice-1 run loop skipped plan locality and map. Gate: test/run.test.js local employers / debrief / petitions / last mode / star map (red: hale+quill on Ashfall; Standing with House Hale)
+
+2026-12-24 Feat: only a 3-mission campaign→Contract Run: seeded star map, House/Empire/Covenant/minor contracts, standing, generated battles, permadeath; campaign kept. Rsn: user asked for a roguelike mercenary mode. Gate: test/world.test.js, test/contracts.test.js, test/run.test.js (red: FACTIONS/startRun missing)
+
+2026-12-24 Tool: no hosting config→Cloudflare Worker serves the repo root as static assets, no build step (`wrangler.jsonc`); `.assetsignore` lets out only index.html, style.css and js/. Rsn: publish the game without tests and notes. Gate: none, `npx wrangler deploy --dry-run` lists what is ignored
+
+2026-12-24 Feat: the shader pass was half the render time, 5% of frames over 8 ms on a retina M2 Pro→Graphics option (`GRAPHICS` config.js): medium caps the canvas at 1.5x, low at 1x with the 2D grade and half the particles; `option{key,value}` event resizes at once. Rsn: user reported the new look runs slower. Gate: test/graphics.test.js (red first)
+
+2026-12-24 Feat: number keys selected a mech that could be off screen→the same number twice within 400 ms centres the view on it (`DOUBLE_PRESS_MS` input.js). Rsn: user request. Gate: test/camera.test.js double press (red first)
+
+2026-12-24 Fix: first plant drawn mid-battle froze the picture ~50 ms→all plant pictures baked on `missionStart`. Rsn: visible hitch. Gate: test/graphics.test.js plants (red first)
+
+2026-12-24 Bal: the Lancer sat outside turret fire→turret range 260→340 (`UNIT_TYPES` and `ITEMS.turretMg`); help no longer says it outranges them; two-finger scroll already panned. Rsn: merge of PR #6. Gate: test/content.test.js "turrets reach past the Lancer" (red: turret 260 vs lancer 330)
+
+2026-12-24 Feat: countermeasures dumped with no count, no inbound warning off the Hare, and no name on the throw→cells show `FLR`/`CHF`/`SMK` charges; any mech a missile is after gets LOCK, doll frame, ring and a threat line; a throw is named over the mech for 1.2s. Rsn: user said countermeasures were poorly telegraphed. Gate: test/missiles.test.js charges / inbound / callout, test/telegraph.test.js inbound line, test/hud.test.js FLR 6 (all red first), MISSILE_PIXELS_OK 20, STYLE_PIXELS_OK 160
+
+2026-12-24 Fix: UI blues read royal (mean S 0.67)→chrome tokens pulled toward slate, deep `#2c3f79`. Rsn: user said the average UI blue was too saturated. Gate: test/style.test.js "average UI blue is slate" (red: mean 0.669), STYLE_PIXELS_OK 160
+
+2026-12-24 Fix: a finger drag moved the map about twice as far as the finger, and a swipe glided 4x its length→the glide ran during the drag too, and its speed came from the last two events; it now starts at lift-off, averaged over 100 ms, capped and shorter (`flingOf` input.js). Rsn: user said map move by finger is too quick. Gate: test/camera.test.js "stays under the finger" / "a glide is short" (red: 380px for a 200px drag, 486px glide)
+
+2026-12-24 Feat: panels covered 56% of a portrait phone→one top strip, small map, short cells, one row of 6 orders (beside the cells on short windows); pinch and the cells replace zoom and centre buttons. Rsn: user said the phone UI is too cluttered. Gate: STYLE_PIXELS "panels leave" at --size 390x664 (red: 44%)
+
+2026-12-24 Feat: name callouts and four range rings overlapped on a phone, mechs drawn at 0.7x→numbers only, ring only for a single picked mech, start zoom 0.85 (`compactView`, `startZoom`). Rsn: user said things are hard to see. Gate: test/hud.test.js "on a phone the field is less busy" (red first); zoom: none, a look choice
+
+2026-12-23 Feat: mechs walked through trees that never moved→any walker knocks down the plants it touches: trees tip away over 0.9s and stay down, brush is trampled flat (`knockTrees`, `updateTrees` scenery.js). Cosmetic only; scrub still slows. Rsn: user asked for mechs to knock down trees. Gate: test/scenery.test.js felling tests (3 red first), SCENERY_PIXELS_OK fall check (fails with knockTrees off)
+
+2026-12-23 Test: loadouts had no campaign chain or salvage oracle→refitter bot fits random legal modules; campaign jobs carry damage; oracles `illegal-fit` and `salvage` with mutants. Mission bands held; tactician campaign easy/normal 2/2. Rsn: carried damage needed its own run. Gate: test/loadout.test.js playtest flags (red first), mutants "hare deploys a medium cannon" / "shot-out modules still salvage", PLAYTEST_OK 111
+
 2026-12-23 Feat: reactors, sensors, sinks and actuators were chassis constants→core items (`reactorHeavy`, `sensorSuite`, `sensorLight`, `sinkDeep`, `actuatorFast`); Dry Crossing brutes carry the salvage-only ones; hawk/nest wrecks yield strike/loiter bays. Rsn: cores must be swappable, and every catalog item must be obtainable. Gate: test/loadout.test.js heavy reactor / sensor suite / actuators / catalog (red first)
 
 2026-12-23 Feat: fitted guns were invisible→arms draw the fitted kind (`drawFittedGuns`); DATA tab and fire sounds use the item. Rsn: mixed loadouts must read at a glance. Gate: test/loadout.test.js HUD names + mixed gun kinds (red first)
@@ -44,7 +128,9 @@
 2026-12-23 Feat: no enemy used seekers, jamming or drones→heat and radar missile launchers, a jammer truck (EMP rockets, so EM reaches your mechs) and a drone nest, placed across all three missions; Lancer beam pen 45 → 70 (through tanks' fronts and raiders). Rsn: something for locks, countermeasures and point defense to do. Gate: test/enemies.test.js (4 red first), test/armor.test.js "lancer's beam", ENEMY_PIXELS_OK 14
 
 2026-12-23 Test: body tests rolled limb severing from whatever stream the mission's spawns left→seeded in setup. Rsn: adding units turned them red. Gate: none (test isolation; asserts unchanged)
+
 2026-12-23 Feat: nothing flew but missiles and nothing shot them down→drone bays (recon sees over rock, loiter hunts a blip, piloted strike falls to a jammer's link cut), jammer and point-defense modules (bulwark/brute carry PD); `perception` and `damage-conservation` now fail the run (they were only warnings). Rsn: scouting, standoff strike and counters to them. Gate: test/drones.test.js (6 red before; map-edge red with clamp reverted), mutants "point defense ignores range", "ground reading passed off as aerial", drone checks in test/browser/missile-pixels.js
+
 2026-12-23 Fix: the mech lab threw on opening, and SIL/LOCK/RKT flags ran over a cell's core figure, and "Zoom out" wrapped beside the ninth button→the lab draws each mech with stats, team and an id no lock can match; flags wrap, phone cells are taller, landscape buttons wider, the briefing column narrows on small windows. Rsn: the lock warning reads a battle unit, and the new flags arrived after the cells were sized. Gate: test/hud.test.js "lab draws a diagram", STYLE_PIXELS_OK (both red first)
 
 2026-12-23 Feat: every missile only needed line or designation→IR, radar, anti-radiation and dual seekers that decoys can draw off, and flare/chaff/smoke dispensers that fire on their own (`C` holds; hare, bulwark/brute, lancer). Smoke blocks light: sight, designators, wires, lasers. Rsn: something to do about a lock; EM and seekers reach the field with the missile tank. Gate: test/missiles.test.js (8 red before), playtest:missile, MISSILE_PIXELS_OK 14
@@ -74,32 +160,61 @@
 2026-12-23 Feat: every hit was the same kind of hit→weak spot (central 15% of a face, penetrating rounds) takes a module outright; destroyed ammo guns cook off in their part; a reactor hit at ≥70° breaches into the torso; override fire past the hold line can jam a gun 3s; card flashes the part, jam pip. Rsn: swingy moments that reward aim and punish heat abuse. Gate: test/crits.test.js (6 red before), playtest:fired-module jammed + mutant "jammed module fires", DOLL_PIXELS_OK 31 (red with flash off)
 
 2026-12-23 Feat: a round stopped at the first thing it hit→direct fire with pen ≥ plate/cos + part `depth` goes through: the part takes 45% of what is left, the rest flies on to the next part, then the next unit, with the leftover pen (`strike`, `flyThrough`). Shells and grazes never; structures too deep for current guns. Rsn: big guns on thin targets should punch through. Gate: test/armor.test.js overpen (4 red before), playtest:damage-conservation + mutant "overpenetration duplicates damage"
+
 2026-12-23 Tool: a disarmed bot mech stood forever (timeout hard M1 s4)→tactician remembers every crate it saw; mechs without a gun walk to any of them. Rsn: a player would; repairs keep the mission open. Gate: test/regressions.test.js "disarmed mech to a crate" (red: went exploring)
+
 2026-12-23 Feat: every round did full damage wherever it landed→armor per part/face (`pen` per weapon vs plate / cos θ): bounce under half, partial under all, else through; hits wear plates, EM passes through, a clean hit doubles the module chance; non-mechs armored; doll rims show front plate. Rsn: where and what you shoot with must matter. Gate: test/armor.test.js (5 red before), doll.test.js rim, playtest:armor + mutant "bounce still damages", DOLL_PIXELS_OK 28 (red with rim off)
+
 2026-12-23 Feat: a hit picked a part by side weights, whatever line the round flew→each part has a `box`; direct rounds are traced (`raycastBody` ballistics.js, `hitRay` body.js) to the first part on their line, a round in the hit cylinder that clips no box grazes the nearest one; splash keeps the side weights. Gunners aim at the torso; mg spread .17→.15 to keep far hits in band. Rsn: where you stand decides what you break. Gate: test/armor.test.js (5 red before); content: box inside the hit cylinder
+
 2026-12-23 Fix: a lance whose last mech lost its gun stood forever (timeout in 5/105 jobs)→the stranded rule also loses a lance with no live gun and no crate that could repair one (`cannotFight` game.js). Rsn: playtest timeout; all primaries are destroy targets. Gate: test/body.test.js "no gun left" (red: still playing)
+
 2026-12-23 Bal: far shots hit 92–97% in battle, so misses barely happened→spread mg .06→.17, cannon .04→.16, laser .012→.05, mortar .05→.09; new hit-rate bands (near/far) and friendly-fire ≤ 5%. Now far: mg 50%, cannon 63%, laser 76%. Win rates above band (tactician normal 100%, hard 87%), retune after armor/sensors/missiles. Rsn: spread must make range matter. Gate: playtest:hit-rate (3 red before); mutants "spread ignores distance", "misses never resolve" 21/21
+
 2026-12-23 Fix: a gun barrel poking into a rock corner made a one-gun mech walk into its target forever→`gunPoint` fires from the centre line then. Rsn: playtest:stuck, hare 21px from a raider. Gate: test/ballistics.test.js "barrel poking into a rock corner" (red: 0 shots)
+
 2026-12-23 Fix: units stood firing into rock, so battles ran to the 1200s cap→`hasShot`: skip covered targets, keep walking until the line clears; lobbed shells exempt. Rsn: 8 of 9 timeouts had rock between shooter and target. Gate: test/ballistics.test.js rock tests (4 red before)
+
 2026-12-23 Feat: every aimed round hit, and only its target→weapons.js/ballistics.js: seeded spread (moving, off-axis, sensor lost, hot barrel), lead, misses fly on to range × 1.3 into any unit or rock, splash hurts both sides, mechs hold fire and sidestep when a squadmate is in line. Overheat mutant repinned (14/90 jobs still catch it). Rsn: misses are geometric, friendly fire is real. Gate: test/ballistics.test.js (7 red before); playtest:shot-accounting
+
+2026-12-23 Fix: a mech boxed by two squadmates stepped left and right forever→`sidestep` picks the nearest spot (up to 4 × `SIDESTEP` each way) it can walk straight to and shoot from, else holds. Rsn: playtest:stuck, lancer never fired. Gate: test/ballistics.test.js "behind two squadmates" (red: 0 shots)
+
 2026-12-22 Ref: shots hit only if the target stood within size+12 of the aim point on arrival→ballistics.js `sweepSegment`/`cylinderEntry` test each tick's flight segment against the target's cylinder (radius, ground to `unitTop`); lasers are a raycast. Rsn: seam for physical spread, armor rays. Gate: suite 77/77 + smoke + PLAYTEST_OK before and after
+
 2026-12-22 Feat: no zoom, and a finger drag drew a selection box, so phones could only scroll via minimap→`camera.zoom` 0.5–1.75 (canvas scale, `fromClient`/`viewSpan` iso.js); touch drag pans with fling, pinch zooms about the fingers, hold 400ms then drag = box; wheel/trackpad pinch zoom at cursor, trackpad scroll + middle-drag pan; box at edge scrolls; 2nd click on a selected card follows (replaces dblclick centre); phones start at 0.7. Rsn: mobile play. Gate: test/camera.test.js (11 red before), regressions:HUD at ZOOM_MIN/MAX + 2 phone sizes (red with zoom-less south bound), test/browser/zoom-pixels.js ZOOM_PIXELS_OK
+
 2026-12-22 Tool: bots never pressed H, so override, overheating and burn went unplayed (overheat mutant caught in 1/90 jobs)→driver `heatOverride()` + view `override`/`hot` (OVR and hot pips on the card); tactician fires through while fighting, back to hold on any hot pip; rusher leaves it on. Walls/lost-arm/overheat mutants repinned to 3 detecting jobs each. Rsn: oracles must see the feature played. Gate: mutants "overheated module still works" now 9/90 jobs; MUTANTS_OK 19/19
+
 2026-12-22 Bal: torso hp share 0.6→0.7. Landfall losses per tactician win 3.2→1.2 (target 0.3–2.5); all win-rate bands now hold (tactician normal 93%, hard 73%; rusher normal 47%, hard 20%). Rsn: limbs soak hits but torsos still fell first. Gate: playtest balance/losses
+
 2026-12-22 Fix: a lance whose last mechs lost their legs stood alive for good beside turrets, so the battle never ended→mission lost once every surviving mech is `stranded` (no live actuator on an intact leg) for `STRANDED_GRACE` 6s; a running win countdown still wins; a hot reactor doesn't count. Rsn: immobile-but-alive must not softlock. Gate: test/body.test.js stranded tests; regressions "a lance that can no longer walk" replays mission-rusher-hard-m3-s5 (red: timeout after 1200s)
+
 2026-12-22 Feat: cards showed one hp bar→paperdoll canvas per card (`drawPaperdoll` doll.js, 32×52 doll units): part box filled from the bottom by hp (ok/worn <60%/critical <30%), destroyed dark + red cross, severed outline only, module pips (ok/worn/lost/hot), part heat glow above 40% limit, yellow frame + OVR when heat override is on. Phone cards keep 65px with a smaller doll and 13px name. Rsn: telegraph body and heat state. Gate: test/doll.test.js (8 red); test/browser/doll-pixels.js DOLL_PIXELS_OK 26 checks at 390px and 795px (red on blank doll and on cut-off names)
+
 2026-12-22 Feat: sustained fire ran guns hot→`readyWeapons` skips a module whose next shot passes `HEAT.hold` 85% of limit; `H` toggles `heatOverride` on selected player mechs (fire through, overheat, burn); enemies always hold. Cooling upgrade is now +25%/level heat loss (`dissipation`), reload stays base; lab shows Cooling ×. Rsn: heat discipline the player can break on purpose. Gate: test/heat.test.js sustained-fire/override/H/cooling (red: hare peak 101, H no-op, reload cut); mutant "overheated module still works"→fired-module
+
 2026-12-22 Feat: no heat→heat.js: firing heats the weapon module (per shot, bodies.js), walking heats working actuators, a working reactor heats itself; heat conducts module↔part↔parent (`HEAT.conduct`), leaks per node (sinks ×0.8); hot at `HEAT.limit` 100 (`overheat` event) until < `restart` 70 and then doesn't work; while hot it burns thermal damage into itself; thermal hits heat the node struck. Sustained fire reaches hold in ~9–14s (mortar never). Rsn: overheating system. Gate: test/heat.test.js (9 red); new `fired-module` oracle + mutant "lost arm still fires"; content check heat per shot below hold
+
 2026-12-22 Feat: limbs only broke→a destroyed severable part tears off with chance `SEVER` 0.25 + 1.5×overkill/max; it becomes debris (body.js): flies outward, bounces off ground/rock/map edge, settles for good at `DEBRIS.grace` 1.6s, stays as wreckage (cap 80), seeded random, in hot-reload snapshot (SAVE_VERSION 5). Rsn: severing reads as loss. Gate: test/debris.test.js; new `debris` oracle + mutant "debris never settles"
+
 2026-12-22 Feat: mech models were one function→`MECH_MODELS` models.js: one draw fn per BODIES part id (legs per side in `drawLegs`); destroyed parts draw `CHARRED`, severed ones vanish. Content checks bodies (parents, faces, doll rects, roles, muzzles, damage shares). Rsn: render puppet shares body part ids. Gate: test/content.test.js (MODELS parts = BODIES parts; broken-body case)
+
 2026-12-22 Feat: modules do things→`MODULE_ROLES`: weapon per muzzle (reload × fitted/working), actuators (one leg limps 0.45, none 0; route kept), sensor (sight ×0.6), reactor (off: no move/fire); crates repair every attached node, broken ones too. Stuck oracle skips mechs that can't walk; new `body` oracle (node hp in range, state matches hp, alive iff torso+reactor). Rsn: losing a part or module must cost what it carries. Gate: test/body.test.js modules block; mutants "part hp goes below zero"→body, "crate heal not clamped"→hp-overflow (now patches body repair)
+
 2026-12-22 Feat: mechs had one hp pool→`BODIES` bodies.js: torso, arms, legs + modules, each hp share and kinetic/thermal/em resist; side from attacker bearing to torso, weighted part roll, module hit 15% (EM up to ×2), spill module→part→parent; `u.hp` = maxHp × min(torso, reactor); dies on either. Rsn: positional damage. Gate: test/body.test.js
+
 2026-12-22 Ref: damage() takes `{types, from}`; `WEAPON_DAMAGE` bodies.js splits each weapon/blast into kinetic/thermal/em; shots keep their firing spot. Rsn: positional damage needs type and direction. Gate: suite green before/after (no behaviour change)
+
 2026-12-22 Tool: autoloop playtest→agent→gates→commit per finding; rejects fixes without a test that fails on the old code. Rsn: unattended bug fixing must stay red-green. Gate: playtest/autoloop-selftest.js (AUTOLOOP_SELFTEST_OK 3/3)
+
 2026-12-22 Tool: stop hook reruns unit+smoke+quick playtest when code hash changed since last green; red → follow-up to agent. Rsn: no agent stops on red. Gate: planted failing test → followup_message
+
 2026-12-22 Test: mutants.js plants 15 defects (NaN, stuck, walls, heal overflow, economy, softlock, overlay, pause, selection, misclick, dropped order, crash, listener, nondeterminism, damage share); each must be caught, baseline clean. Rsn: oracles that can't fail prove nothing. Gate: MUTANTS_OK 15/15
+
 2026-12-22 Tool: harness IRONFALL_PATCH=<module> applies a source patch to every load; no-op patches throw. Rsn: prove a test red with its fix reverted, no git games. Gate: regressions red under revert patches
+
 2026-12-22 Tool: stuck/order-dropped findings carry exact unit + neighbours state. Rsn: exact-state regression tests without frame tracing. Gate: none (reporting)
+
 2026-12-22 Fix: HUD covered south-edge ground (worse in narrow windows: cards stack over minimap)→camera south bound + live `hudCover()`. Rsn: up to 45 walkable tiles could never be clicked. Gate: regressions:every walkable tile can be scrolled clear of the HUD (4 window sizes); browser elementFromPoint sweep 0/2307 covered
 
 2026-12-22 Tool: harness lays out HUD panels per style.css (incl. @media ≤700px, card wrap); driver reads panel rects from the page. Rsn: headless clicks meet the panels a player does. Gate: harness rects = browser rects at 591×684
@@ -125,6 +240,7 @@
 2026-12-22 Test: content validation for every data table. Rsn: bad rows fail at load, not mid-battle. Gate: test/content.test.js (broken-content case)
 
 2026-12-22 Ref: headless loader extracted to test/harness.js; smoke uses it. Rsn: one harness for unit, smoke, playtest. Gate: smoke green before/after
-2026-12-23 Fix: a mech boxed by two squadmates stepped left and right forever→`sidestep` picks the nearest spot (up to 4 × `SIDESTEP` each way) it can walk straight to and shoot from, else holds. Rsn: playtest:stuck, lancer never fired. Gate: test/ballistics.test.js "behind two squadmates" (red: 0 shots)
+
 2026-12-22 Feat: ground was flat per-tile fill→procedural 128² tiles layered at unaligned angles/scales, terrain-weighted (`GROUND_LAYERS` ground.js); paint uses its own `seededRandom`, so ground edits no longer move battles (this switch moved every seeded battle once). Rsn: Warhead-style ground without shipping textures. Gate: test/ground.test.js (6 red before); test/browser/ground-pixels.js GROUND_PIXELS_OK (old ground failed: detail 1.8, tile-border 3.55 vs inside 0.19)
+
 2026-12-22 Doc: rules for design doc + changelog, red-green-refactor, architecture, playtest loop (.cursor/rules). Rsn: agents keep docs/tests current. Gate: none (docs)

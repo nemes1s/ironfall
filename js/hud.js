@@ -4,7 +4,10 @@
 
 const unitInSlot = slot => playerUnits().find(u => u.slot === slot);
 
-const PART_NAMES = { torso: 'Torso', armL: 'L arm', armR: 'R arm', legL: 'L leg', legR: 'R leg' };
+const PART_NAMES = {
+  torso: 'Torso', armL: 'L arm', armR: 'R arm', legL: 'L leg', legR: 'R leg',
+  legFL: 'FL leg', legFR: 'FR leg', legML: 'ML leg', legMR: 'MR leg', legBL: 'BL leg', legBR: 'BR leg',
+};
 const moduleName = id => id === 'pd' ? 'PD' : id.replace(/(L|R)$/, ' $1').replace(/^./, c => c.toUpperCase());
 
 // Class for a 0..1 share of health, at the diagram's thresholds.
@@ -19,13 +22,16 @@ function drawDoll(canvas, u) {
 const dollCanvas = attributes => `<canvas class="doll" width="${DOLL.w * 4}" height="${DOLL.h * 4}" ${attributes}></canvas>`;
 
 function buildCards() {
-  cardBar.innerHTML = ROSTER.map((type, i) => `
+  cardBar.innerHTML = (typeof lanceIds === 'function' ? lanceIds() : ROSTER).map((id, i) => {
+    const type = typeof mechType === 'function' ? mechType(id) : id;
+    return `
     <button class="card fr" data-slot="${i}">
       <span class="head"><b>${i + 1}</b>${UNIT_TYPES[type].name}<i class="who"></i></span>
       <span class="health"><i></i></span>
       ${dollCanvas('')}
       <span class="read"></span>
-    </button>`).join('');
+    </button>`;
+  }).join('');
 }
 
 // Share of the heat limit reached by the mech's hottest part or module.
@@ -54,7 +60,7 @@ function moduleState(m) {
 function unitData(u) {
   const parts = Object.entries(u.body.parts).map(([id, p]) => {
     const gone = p.state !== 'ok', share = gone ? 0 : p.hp / p.max;
-    return `<tr><th>${PART_NAMES[id]}</th><td class="${gone ? 'crit' : wear(share)}">${gone ? 'OUT' : Math.round(share * 100) + '%'}</td>`
+    return `<tr><th>${PART_NAMES[id] || id}</th><td class="${gone ? 'crit' : wear(share)}">${gone ? 'OUT' : Math.round(share * 100) + '%'}</td>`
       + `<td>${gone ? '–' : Math.round(p.armor.front)}</td><td>${gone ? '–' : Math.round(p.armor.rear)}</td></tr>`;
   }).join('');
   const guns = Object.entries(u.body.modules).filter(([id]) => ['weapon', 'launcher', 'cm', 'pd', 'droneBay'].includes(moduleOf(u, id).role)).map(([id, m]) => {
@@ -88,7 +94,7 @@ function updateHud() {
     ['Time', formatTime(missionTime)],
     ['Kills', String(kills).padStart(2, '0')],
     ['Bounty', Math.round(bounty)],
-    ['Lance', `${playerUnits().length}/${ROSTER.length}`],
+    ['Lance', `${playerUnits().length}/${typeof lanceSize === 'function' ? lanceSize() : ROSTER.length}`],
   ].map(([label, value]) => `<span><small>${icon(label.toLowerCase())}${label}</small>${value}</span>`).join('');
 
   const done = objectives.filter(o => o.status === 'done').length;

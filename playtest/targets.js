@@ -32,4 +32,7 @@ module.exports = {
   friendlyFire: 0.05,      // most of the lance's damage it may do to itself
   // Tactician wins, any difficulty: each side objective done at least this often.
   sideObjectiveRate: 0.2,
+  // Contract Run, tactician normal, two-mech damaged start. The run itself is endless; playtest samples 8 contracts.
+  runWin: { tactician: { normal: [0.2, 1] } },
+  runWins: [1.5, 8],
 };

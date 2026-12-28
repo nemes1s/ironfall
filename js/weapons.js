@@ -71,15 +71,19 @@ const CM_TRIGGER = 260; // px at which an incoming missile is noticed
 const CLUTTER = 0.3;
 
 // Drones a `droneBay` launches on its own (missiles.js); they fly DRONE_HEIGHT up, over rock.
-// recon orbits its carrier and watches; loiter circles a last-known enemy, finds and dives;
-// strike is flown from the carrier onto a seen enemy while the link holds (`link` px, no jammer),
-// and flies home when it breaks.
+// Orbiters: recon/picket/decoy circle the carrier; relay circles the lance; spotter holds a seen
+// target and paints it. Munitions: loiter hunts a blip and dives; strike needs the carrier link.
 const DRONES = {
-  recon:  { sensors: ['optics', 'ir'], sight: 220, speed: 90,  life: 45, hp: 20, orbit: 150, cooldown: 5 },
-  loiter: { sensors: ['optics', 'ir'], sight: 130, speed: 110, life: 18, hp: 15, orbit: 60,  cooldown: 8, range: 500, warhead: 'loiterCharge' },
+  recon:   { sensors: ['optics', 'ir'], sight: 220, speed: 90,  life: 45, hp: 20, orbit: 150, cooldown: 5 },
+  picket:  { sensors: ['optics'],       sight: 140, speed: 80,  life: 25, hp: 16, orbit: 80,  cooldown: 5 },
+  spotter: { sensors: ['optics', 'ir'], sight: 200, speed: 85,  life: 30, hp: 16, orbit: 70,  cooldown: 6, range: 420, paint: 340 },
+  relay:   { sensors: ['esm'],          sight: 0,   speed: 90,  life: 35, hp: 16, orbit: 100, cooldown: 6 },
+  decoy:   { sensors: [],               sight: 0,   speed: 100, life: 12, hp: 12, orbit: 90,  cooldown: 7, thermal: 5, radar: 5 },
+  loiter:  { sensors: ['optics', 'ir'], sight: 130, speed: 110, life: 18, hp: 15, orbit: 60,  cooldown: 8, range: 500, warhead: 'loiterCharge' },
   overwatch: { sensors: ['optics', 'ir'], sight: 220, speed: 220, life: 15, hp: 40, orbit: 60, cooldown: 0, lases: true }, // the Hare's ultimate (powers.js)
-  strike: { sensors: [],               sight: 0,   speed: 130, life: 20, hp: 20, orbit: 0,   cooldown: 8, range: 400, link: 500, warhead: 'strikeCharge' },
+  strike:  { sensors: [],               sight: 0,   speed: 130, life: 20, hp: 20, orbit: 0,   cooldown: 8, range: 400, link: 500, warhead: 'strikeCharge' },
 };
+const ORBIT_DRONES = ['recon', 'picket', 'decoy', 'relay', 'spotter'];
 const DRONE_HEIGHT = 80;
 const JAMMED = 0.3; // radar signature of a unit inside its own side's jamming
 

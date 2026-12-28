@@ -13,25 +13,36 @@ function solveKnee(hip, ankle, thigh, shin, reverseKnee) {
 
 // Draws pelvis and the legs still attached, then returns the torso's frame (which turns on
 // its own). `look(partId)` is the palette for that part, or null once it is severed.
+const BIPED_LEGS = [
+  { id: 'legL', x: 0, y: 1, phase: PI },
+  { id: 'legR', x: 0, y: -1, phase: 0 },
+];
 function drawLegs(u, size, rig, look) {
   const blend = u.moveBlend, phase = u.gaitPhase;
-  const hull = frame([u.x, u.y, 0], u.heading);
-  // Crouch slightly while walking and bob twice per stride.
-  const hipZ = (rig.hipHeight - 0.08 * blend + Math.cos(phase * 2) * 0.06 * blend) * size;
+  const g = typeof gaitOf === 'function' ? gaitOf(u, rig) : { stride: 0.5, lift: 0.42, crouch: 0.08, bob: 0.06, sway: 0, hop: 0, tuck: 0 };
+  const sway = g.sway * Math.sin(phase) * blend * size;
+  const hull = frame([u.x - Math.sin(u.heading) * sway, u.y + Math.cos(u.heading) * sway, u.z || 0], u.heading);
+  // Crouch while walking and bob twice per stride; a bound adds a hop on the rise.
+  const hop = g.hop * Math.max(0, Math.sin(phase * 2)) * blend;
+  const hipZ = (rig.hipHeight - g.crouch * blend + Math.cos(phase * 2) * g.bob * blend + hop) * size;
   modelPart = 'torso';
   part(hull, size, [0, 0, hipZ / size], [0.22, rig.stance * 0.95, 0.13], look('torso').frame);
 
-  for (const side of [-1, 1]) {
-    modelPart = side > 0 ? 'legL' : 'legR';
+  const legs = rig.legs || BIPED_LEGS;
+  for (const leg of legs) {
+    modelPart = leg.id;
     const col = look(modelPart);
     if (!col) continue;
     // Legs are half a stride apart. While sin > 0 the foot swings forward in the air;
     // otherwise it is planted and slides back as the body moves over it.
-    const legPhase = phase + (side > 0 ? PI : 0);
-    const footX = -Math.cos(legPhase) * 0.5 * blend * size;
-    const lift = Math.max(0, Math.sin(legPhase)) * 0.42 * blend * size;
-    const y = side * rig.stance * size, w = rig.limbWidth * size;
-    const hip = [0, y, hipZ], ankle = [footX, y, lift + size * 0.14];
+    const yShare = (rig.legs ? 1 : rig.stance) * (leg.y ?? 0);
+    const legPhase = phase + (leg.phase || 0);
+    const drag = typeof gaitDrag === 'function' ? gaitDrag(u, leg.id) : 1;
+    const footX = ((leg.x || 0) - Math.cos(legPhase) * g.stride * blend * drag) * size;
+    const swing = Math.max(0, Math.sin(legPhase)) * g.lift * blend * drag;
+    const lift = (g.tuck ? 0.55 : swing) * size;
+    const y = yShare * size, w = rig.limbWidth * size;
+    const hip = [(leg.x || 0) * size, y, hipZ], ankle = [footX, y, lift + size * 0.14];
     const knee = solveKnee(hip, ankle, rig.thigh * size, rig.shin * size, rig.reverseKnee);
 
     limb(hull, hip, knee, w, w * 1.1, col.armor);                              // thigh
@@ -43,7 +54,7 @@ function drawLegs(u, size, rig, look) {
 
   // Big guns kick the torso back a little.
   const kick = Math.max(...u.recoil) * 0.05 * size;
-  return frame([u.x - Math.cos(u.torso) * kick, u.y - Math.sin(u.torso) * kick, hipZ], u.torso);
+  return frame([u.x - Math.cos(u.torso) * kick, u.y - Math.sin(u.torso) * kick, hipZ + (u.z || 0)], u.torso);
 }
 
 // Mechs are drawn part by part, keyed by BODIES part ids (legs come from drawLegs), so a
@@ -172,12 +183,18 @@ function drawFittedGuns(u, t, s, col) {
     if (!kind) continue;
     const k = u.recoil[side > 0 ? 0 : 1] || 0;
     modelPart = part;
-    drawGun(t, s, state === 'ok' ? col : CHARRED, kind, side, y, z, k);
+    const gunCol = state === 'ok' ? col : CHARRED;
+    drawGun(t, s, typeof wearPalette === 'function' ? wearPalette(u, part, gunCol) : gunCol, kind, side, y, z, k);
   }
 }
 
 function drawMech(u, s, rig, col) {
-  const look = id => { const state = u.body?.parts[id]?.state ?? 'ok'; return state === 'ok' ? col : state === 'destroyed' ? CHARRED : null; };
+  const look = id => {
+    const state = u.body?.parts[id]?.state ?? 'ok';
+    if (state === 'severed') return null;
+    const base = state === 'ok' ? col : CHARRED;
+    return typeof wearPalette === 'function' ? wearPalette(u, id, base) : base;
+  };
   const t = drawLegs(u, s, rig, look);
   for (const [id, draw] of Object.entries(MECH_MODELS[u.type])) {
     const palette = look(id);
@@ -336,13 +353,20 @@ Object.assign(MODELS, {
 
 function drawUnit(u) {
   const size = UNIT_TYPES[u.type].size;
-  drawOnGround(u.x, u.y, 0, () => {
+  drawOnGround(u.x, u.y, u.z || 0, () => {
     ctx.fillStyle = '#00000045';
     ctx.beginPath(); ctx.ellipse(5, 5, size * 1.15, size, 0, 0, 7); ctx.fill();
   });
-  if (MECH_MODELS[u.type]) drawMech(u, size, RIGS[u.type], TEAM_COLORS[u.team]);
-  else MODELS[u.type](u, size, RIGS[u.type], TEAM_COLORS[u.team], u.recoil);
+  let look = u.team === PLAYER && typeof heraldryColors === 'function' ? heraldryColors(u) : TEAM_COLORS[u.team];
+  if (typeof noteSkinUnit === 'function') noteSkinUnit(u);
+  if (MECH_MODELS[u.type]) drawMech(u, size, RIGS[u.type], look);
+  else {
+    if (typeof wearPalette === 'function') look = wearPalette(u, 'hull', look);
+    modelPart = 'hull';
+    MODELS[u.type](u, size, RIGS[u.type], look, u.recoil);
+  }
   drawBoxes(1 + u.hitFlash * 6 * tune('fx.hitFlash'));
+  if (typeof noteSkinUnit === 'function') noteSkinUnit(null);
 
   // Blinking lamps on the bunker's and relay's masts.
   const lamp = u.type === 'bunker' ? [0.6, -0.6, 2] : u.type === 'relay' ? [0, 0, 3.05] : null;

@@ -1,0 +1,19 @@
+---
+description: Never go silent. Report after every blocked, aborted, or long step, and never end a turn without a user-facing status.
+alwaysApply: true
+---
+
+# No stall
+
+The user must never have to ask "????" or "nothing seems to be happening".
+
+## Every turn
+- Open with the current status in one or two sentences before more tool work if the previous turn ended without a user-facing report.
+- If a tool aborts, times out, or a capture/reload fails: say so in the same turn. Retry once if the retry is cheap; otherwise report the block.
+- After any wait longer than ~30s (tests, browser, playtest): report the token or the failure. Do not start a second long job without that report.
+- A turn that did work ends with: what changed, what the eye/gate showed, what is still open.
+
+## Forbidden
+- Ending a turn on a tool call with no message.
+- Waiting on a hung reload/capture instead of reporting and switching path (headless capture, curl, hard refresh).
+- Treating "I'll finish docs next" as done.

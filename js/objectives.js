@@ -28,7 +28,7 @@ const OBJECTIVE_TYPES = {
   },
   noLosses: {
     settle: true,
-    check: () => playerUnits().length < ROSTER.length ? 'failed' : null,
+    check: () => playerUnits().length < (typeof lanceSize === 'function' ? lanceSize() : ROSTER.length) ? 'failed' : null,
   },
   time: {
     fields: ['limit'],

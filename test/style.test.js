@@ -121,6 +121,63 @@ test('briefing heads its sections and says which mission', () => {
   for (const heading of ['Situation', 'Objectives', 'Pay']) assert.ok(html.includes(`<h2>${heading}</h2>`), heading);
 });
 
+// Long copy belongs on a card. A bare paragraph over this length is a wall of text.
+const WALL = 80;
+const CARD = 'info-card|help-card|mode-card|contract|hull-card|obj-card|pay-card|stat-card|result-card|mech|mod';
+const cardClass = new RegExp(`(?:^|[\\s"])(?:${CARD})(?:[\\s"]|$)`);
+function stripCards(html) {
+  let out = html, prev;
+  const re = new RegExp(`<(article|section|div|button)\\b([^>]*\\bclass="[^"]*(?:${CARD})[^"]*"[^>]*)>[\\s\\S]*?<\\/\\1>`, 'gi');
+  do { prev = out; out = out.replace(re, ''); } while (out !== prev);
+  return out;
+}
+function wallsOfText(html) {
+  const walls = [];
+  const bare = stripCards(html);
+  for (const m of bare.matchAll(/<(p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const text = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (text.length > WALL) walls.push(text.slice(0, 72));
+  }
+  return walls;
+}
+function cardsIn(html) {
+  return [...html.matchAll(/class="([^"]*)"/g)].filter(m => cardClass.test(' ' + m[1] + ' ')).length;
+}
+
+test('between-battle screens use small cards instead of walls of text', () => {
+  // Compact enough to wrap on a phone: two columns inside a 390px dialog.
+  assert.match(css, /\.card-grid\s*\{[^}]*minmax\(\s*1[2-6]\dpx/);
+  const minH = css.match(/\.help-card[^{]*\{[^}]*min-height:\s*(\d+)px/);
+  assert.ok(minH && +minH[1] >= 64 && +minH[1] <= 96, 'help cards are not small: ' + (minH?.[1] ?? 'no min-height'));
+
+  const g = loadGame();
+  const screens = {
+    modes: () => g.run('showModeSelect()'),
+    brief: () => g.run('enterCampaign(); showBriefing()'),
+    pause: () => g.run("enterCampaign(); showBriefing(); phase = 'play'; overlay.hidden = true; togglePause()"),
+    star: () => g.run('startRun(1); showStarMap()'),
+    lab: () => g.run('enterCampaign(); showLab()'),
+    yard: () => g.run('enterCampaign(); showShipYard()'),
+    heraldry: () => g.run('enterCampaign(); showHeraldry()'),
+  };
+  for (const [name, open] of Object.entries(screens)) {
+    open();
+    const html = g.elements.dialog.innerHTML;
+    assert.ok(cardsIn(html) >= 2, name + ' has fewer than two cards: ' + cardsIn(html));
+    assert.deepEqual(wallsOfText(html), [], name + ' still has a wall of text');
+  }
+
+  g.run('enterCampaign(); showBriefing()');
+  const brief = g.elements.dialog.innerHTML;
+  const snip = g.run('MISSIONS[0].briefing').slice(0, 40);
+  assert.match(brief, /class="[^"]*info-card/);
+  assert.ok(brief.includes(snip), 'briefing situation missing from a card');
+
+  g.run("enterCampaign(); showBriefing(); phase = 'play'; overlay.hidden = true; togglePause()");
+  const pause = g.elements.dialog.innerHTML;
+  assert.ok((pause.match(/help-card/g) || []).length >= 6, 'pause help is not a card grid');
+});
+
 test('mech lab shows each mech with its diagram, levels as segments', () => {
   const g = loadGame();
   g.run("campaign.credits = 2000; buyUpgrade('hare', 'armor'); showLab()");

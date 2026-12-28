@@ -35,7 +35,7 @@ const SNAPSHOT = `JSON.stringify((() => {
       if (alive !== (u.hp > 0)) bad.push(['body', name(u) + ' hp ' + u.hp.toFixed(1) + ' but torso ' + u.body.parts.torso.state + ', reactor ' + u.body.modules.reactor.hp.toFixed(1)]);
     }
     if (u.x < 0 || u.y < 0 || u.x > WORLD_W || u.y > WORLD_H) bad.push(['bounds', name(u) + ' at ' + u.x.toFixed(0) + ',' + u.y.toFixed(0)]);
-    else if (s.speed > 0 && !isWalkableAt(u.x, u.y)) bad.push(['unwalkable', name(u) + ' on blocked tile ' + Math.floor(u.x / TILE) + ',' + Math.floor(u.y / TILE)]);
+    else if (s.speed > 0 && !u.jump && !isWalkableAt(u.x, u.y)) bad.push(['unwalkable', name(u) + ' on blocked tile ' + Math.floor(u.x / TILE) + ',' + Math.floor(u.y / TILE)]);
   }
   for (const s of shots) if (![s.x, s.y, s.targetX, s.targetY, s.damage].every(finite)) bad.push(['nan', 'shot from ' + s.sourceId]);
   // Every round fired ends exactly once (hit or miss), within its flight time.
@@ -95,10 +95,18 @@ const SNAPSHOT = `JSON.stringify((() => {
   }
   if (missiles.length > 200) bad.push(['leak', 'missiles ' + missiles.length]);
   if (!(campaign.credits >= 0)) bad.push(['economy', 'credits ' + campaign.credits]);
-  for (const t of ROSTER) {
+  for (const t of (typeof lanceIds === 'function' ? lanceIds() : ROSTER)) {
     if (powerUsed(t) > powerSupply(t)) bad.push(['economy', t + ' power ' + powerUsed(t) + ' > ' + powerSupply(t)]);
     for (const k in UPGRADES) { const l = levelOf(t, k); if (!(Number.isInteger(l) && l >= 0 && l <= MAX_UPGRADE_LEVEL)) bad.push(['economy', t + ' ' + k + ' level ' + l]); }
   }
+  const hullCap = SHIPS[campaign.ship?.hull]?.hangar ?? 4;
+  if (mode === 'run' && (campaign.hangar || []).length > hullCap)
+    bad.push(['hangar-overflow', 'hangar ' + campaign.hangar.length + ' > cap ' + hullCap]);
+  if (mode === 'run' && typeof crewCap === 'function' && (campaign.crew || []).length > crewCap())
+    bad.push(['hangar-overflow', 'crew ' + campaign.crew.length + ' > berths ' + crewCap()]);
+  const html = overlay.hidden ? '' : (dialog.innerHTML || '');
+  if (html.includes('talk-choice') && !html.includes('talk-portrait') && !html.includes('assets/portraits/'))
+    bad.push(['portrait', 'talk overlay without a portrait']);
   if (!(soundsPlaying >= 0 && soundsPlaying <= MAX_SOUNDS)) bad.push(['sound', 'soundsPlaying ' + soundsPlaying]);
   if (particles.length > 6000 || shots.length > 600 || beams.length > 300 || pings.length > 200)
     bad.push(['leak', 'particles ' + particles.length + ' shots ' + shots.length + ' beams ' + beams.length + ' pings ' + pings.length]);
@@ -107,6 +115,12 @@ const SNAPSHOT = `JSON.stringify((() => {
     bad, t: missionTime, phase, battle: __battle,
     primariesDone: objectives.length > 0 && objectives.filter(o => o.primary).every(o => o.status === 'done'),
     movers: units.filter(u => statsOf(u).speed > 0).map(u => [u.id, name(u), u.team, u.x, u.y, u.path.length, u.order, u.path.at(-1) ?? null, mobility(u) > 0 && !planted(u)]),
+    mode, credits: campaign.credits, wins: campaign.contractsWon || 0,
+    marks: typeof heraldry !== 'undefined' ? heraldry.marks : 0,
+    crew: (campaign.crew || []).map(c => ({ id: c.id, upkeep: c.upkeep, loyalty: c.loyalty })),
+    reward: currentMission()?.reward || 0, bounty,
+    sides: objectives.filter(o => !o.primary && o.status === 'done').reduce((n, o) => n + (o.reward || 0), 0),
+    html,
   };
 })())`;
 
@@ -116,6 +130,7 @@ class Watcher {
   constructor(game, { orders = true } = {}) {
     this.g = game; this.watchOrders = orders;
     this.seen = new Set(); this.track = new Map(); this.orders = new Map(); this.doneSince = null; this.lastT = 0;
+    this.lastPlay = null; this.lastMarks = null; this.lastCredits = null;
     game.run(`globalThis.__battle = 0; on('missionStart', () => __battle++);`); // unit ids restart each battle
     game.run(`globalThis.__shotLedger = { fired: 0, resolved: 0 };
       on('missionStart', () => { __shotLedger.fired = __shotLedger.resolved = 0; });
@@ -237,6 +252,25 @@ class Watcher {
       found.push({ kind, detail, t: +s.t.toFixed(1), ...(unitId !== undefined && { state: this.stateAround(unitId) }) });
     };
     for (const [kind, detail] of s.bad) add(kind, detail);
+    if (s.mode === 'run' && s.phase === 'play')
+      this.lastPlay = { credits: s.credits, crew: s.crew, wins: s.wins, reward: s.reward };
+    if (this.lastPlay && s.wins > this.lastPlay.wins && s.phase !== 'play') {
+      let purse = this.lastPlay.credits, paid = 0;
+      for (const hand of this.lastPlay.crew) {
+        const now = s.crew.find(c => c.id === hand.id);
+        if (!now) continue;
+        if (purse >= hand.upkeep) { purse -= hand.upkeep; paid += hand.upkeep; }
+        else if (now.loyalty >= hand.loyalty)
+          add('unpaid-upkeep', hand.id + ' stayed at loyalty ' + now.loyalty + ' without paying ' + hand.upkeep);
+      }
+      const earned = (this.lastPlay.reward || 0) + s.bounty + s.sides;
+      if (s.credits !== this.lastPlay.credits - paid + earned)
+        add('unpaid-upkeep', 'credits ' + s.credits + ' after win, expected ' + (this.lastPlay.credits - paid + earned) + ' (upkeep ' + paid + ', earned ' + earned + ')');
+      this.lastPlay = { ...this.lastPlay, wins: s.wins };
+    }
+    if (this.lastMarks != null && s.marks < this.lastMarks && s.credits < this.lastCredits)
+      add('heraldry-credits', 'marks ' + this.lastMarks + '→' + s.marks + ' and credits ' + this.lastCredits + '→' + s.credits);
+    this.lastMarks = s.marks; this.lastCredits = s.credits;
 
     if (s.battle !== this.battle) { this.battle = s.battle; this.track.clear(); this.orders.clear(); this.lastT = s.t; }
     if (s.phase === 'paused' && s.t !== this.lastT && this.lastPhase === 'paused') add('pause', 'battle time moved while paused');
@@ -273,7 +307,8 @@ class Watcher {
 // Bugs fail the run. UX findings (clicks that didn't do what a player meant) and
 // balance findings are warnings unless --strict.
 const BUG_KINDS = new Set(['crash', 'power', 'nan', 'hp-overflow', 'body', 'debris', 'fired-module', 'shot-accounting', 'armor', 'damage-conservation', 'perception', 'missile', 'drone', 'point-defense', 'bounds', 'unwalkable', 'selection', 'economy', 'sound', 'leak',
-  'objective', 'phase', 'overlay', 'pause', 'stuck', 'stuck-enemy', 'order-dropped', 'softlock', 'listener-error', 'nondeterminism', 'illegal-fit', 'salvage']);
+  'objective', 'phase', 'overlay', 'pause', 'stuck', 'stuck-enemy', 'order-dropped', 'softlock', 'listener-error', 'nondeterminism', 'illegal-fit', 'salvage',
+  'hangar-overflow', 'unpaid-upkeep', 'portrait', 'heraldry-credits']);
 const UX_KINDS = new Set(['misclick', 'hud-blocked']);
 const severityOf = kind => BUG_KINDS.has(kind) ? 'bug' : UX_KINDS.has(kind) ? 'ux' : 'balance';
 

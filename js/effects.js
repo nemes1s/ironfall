@@ -404,6 +404,8 @@ function updateParticles(dt) {
 
 const PUFF_SHAPES = 6, SPRITE = 64;
 const spriteCache = new Map();
+let fxPaint = ctx; // air particles may stamp onto a CSS-size layer; scorch stays on the view
+let fxLayer = null, fxLayerW = 0, fxLayerH = 0;
 
 const rgba = (hex, a) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`;
 
@@ -444,7 +446,7 @@ function sprite(shape, color) {
 }
 
 function stamp(image, x, y, rx, ry = rx) {
-  if (rx > 0.2 && ry > 0.2) ctx.drawImage(image, x - rx, y - ry, 2 * rx, 2 * ry);
+  if (rx > 0.2 && ry > 0.2) fxPaint.drawImage(image, x - rx, y - ry, 2 * rx, 2 * ry);
 }
 
 // A tongue of light along a barrel, in screen space.
@@ -458,39 +460,39 @@ function drawTongue(x, y, angle, length, color) {
     dy /= n;
   }
   const w = length * 0.2;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x - dy * w, y + dx * w);
-  ctx.lineTo(x + dx * length, y + dy * length);
-  ctx.lineTo(x + dy * w, y - dx * w);
-  ctx.lineTo(x + (dx * 0.25 + dy) * w * 2.2, y + (dy * 0.25 - dx) * w * 2.2); // side spurs
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + (dx * 0.25 - dy) * w * 2.2, y + (dy * 0.25 + dx) * w * 2.2);
-  ctx.closePath();
-  ctx.fill();
+  fxPaint.fillStyle = color;
+  fxPaint.beginPath();
+  fxPaint.moveTo(x - dy * w, y + dx * w);
+  fxPaint.lineTo(x + dx * length, y + dy * length);
+  fxPaint.lineTo(x + dy * w, y - dx * w);
+  fxPaint.lineTo(x + (dx * 0.25 + dy) * w * 2.2, y + (dy * 0.25 - dx) * w * 2.2); // side spurs
+  fxPaint.lineTo(x, y);
+  fxPaint.lineTo(x + (dx * 0.25 - dy) * w * 2.2, y + (dy * 0.25 + dx) * w * 2.2);
+  fxPaint.closePath();
+  fxPaint.fill();
 }
 
 const DRAW_PARTICLE = {
   light(p, x, y, t) {
     const r = p.radius * (0.7 + 0.3 * t);
-    ctx.globalAlpha = p.alpha * (1 - t) ** 2 * Math.min(1, tune('fx.glow'));
+    fxPaint.globalAlpha = p.alpha * (1 - t) ** 2 * Math.min(1, tune('fx.glow'));
     stamp(sprite('glow', p.color), x, y, r, r / 2);
   },
   ring(p, x, y, t) {
     const r = p.radius + p.swell * (1 - (1 - t) ** 3);
-    ctx.strokeStyle = p.color;
+    fxPaint.strokeStyle = p.color;
     for (const [width, alpha] of [[4 + 10 * t, 0.05], [2 + 4 * t, 0.07]]) { // soft-edged: never an outline
-      ctx.globalAlpha = (1 - t) * alpha;
-      ctx.lineWidth = width;
-      ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, 0, 2 * PI); ctx.stroke();
+      fxPaint.globalAlpha = (1 - t) * alpha;
+      fxPaint.lineWidth = width;
+      fxPaint.beginPath(); fxPaint.ellipse(x, y, r, r / 2, 0, 0, 2 * PI); fxPaint.stroke();
     }
   },
   flash(p, x, y, t) {
     const glow = tune('fx.glow'), fade = 1 - t * t;
-    ctx.globalAlpha = Math.min(1, p.alpha * fade * glow);
+    fxPaint.globalAlpha = Math.min(1, p.alpha * fade * glow);
     stamp(sprite('glow', p.color), x, y, p.radius * 2.1);
     if (p.angle !== null) drawTongue(x, y, p.angle, p.radius * 3.4 * (1 - 0.4 * t), p.color);
-    ctx.globalAlpha = Math.min(1, fade);
+    fxPaint.globalAlpha = Math.min(1, fade);
     stamp(sprite('glow', '#ffffff'), x, y, p.radius * 0.8);
   },
   fire(p, x, y, t) {
@@ -498,49 +500,49 @@ const DRAW_PARTICLE = {
     const r = radiusOf(p) * 1.25 * (1 + 0.16 * Math.sin(p.age * 38 + p.phase)), tall = r * p.stretch;
     const cy = y - (tall - r) * 0.7, shape = p.stretch > 1 ? 'flame' + Math.floor(p.phase % 3) : p.shape;
     const wide = p.stretch > 1 ? r * (0.7 + (p.phase % 1) * 0.7) : r;
-    ctx.globalCompositeOperation = 'source-over'; // the body occludes; the halo adds light
-    ctx.globalAlpha = fade * (1 - k);
+    fxPaint.globalCompositeOperation = 'source-over'; // the body occludes; the halo adds light
+    fxPaint.globalAlpha = fade * (1 - k);
     stamp(sprite(shape, a), x, cy, wide, tall);
-    ctx.globalAlpha = fade * k;
+    fxPaint.globalAlpha = fade * k;
     stamp(sprite(shape, b), x, cy, wide, tall);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.min(1, fade * (1 - t) * 0.4 * p.halo * tune('fx.glow'));
+    fxPaint.globalCompositeOperation = 'lighter';
+    fxPaint.globalAlpha = Math.min(1, fade * (1 - t) * 0.4 * p.halo * tune('fx.glow'));
     stamp(sprite('glow', a), x, cy, r * 1.4, tall * 1.3);
   },
   smoke(p, x, y, t) {
     const r = radiusOf(p) * 1.25;
-    ctx.globalAlpha = Math.min(1, p.alpha * Math.min(1, p.age / p.fadeIn) * (1 - t) ** p.fade * tune('fx.smoke'));
+    fxPaint.globalAlpha = Math.min(1, p.alpha * Math.min(1, p.age / p.fadeIn) * (1 - t) ** p.fade * tune('fx.smoke'));
     stamp(sprite(p.shape, p.color), x, y, r, r * p.flat);
   },
   soot(p, x, y, t) {
-    ctx.globalAlpha = 0.6 * Math.min(1, p.age / 0.1) * (t < 0.7 ? 1 : (1 - t) / 0.3);
+    fxPaint.globalAlpha = 0.6 * Math.min(1, p.age / 0.1) * (t < 0.7 ? 1 : (1 - t) / 0.3);
     stamp(sprite(p.shape, '#14100d'), x, y, p.radius * 1.4, p.radius);
   },
   heat(p, x, y, t) {
     const [a, b, k] = fireRamp(0.1 + t * 0.7), r = p.radius * (1 - 0.35 * t);
-    ctx.globalAlpha = (1 - t) * Math.min(1, tune('fx.glow'));
+    fxPaint.globalAlpha = (1 - t) * Math.min(1, tune('fx.glow'));
     stamp(sprite('glow', k < 0.5 ? a : b), x, y, r * 2);
-    ctx.globalAlpha = (1 - t) ** 2;
+    fxPaint.globalAlpha = (1 - t) ** 2;
     stamp(sprite('glow', '#ffffff'), x, y, r * 0.7);
   },
   spark(p, x, y, t) { // a streak along the last instant of flight
     const [tx, ty] = toScreen(p.x - p.vx * 0.022, p.y - p.vy * 0.022, Math.max(0, p.z - p.vz * 0.022));
-    ctx.globalAlpha = 1 - t * t;
-    ctx.strokeStyle = t > 0.65 ? '#ff6a24' : p.color;
-    ctx.lineWidth = p.radius * (1 - 0.5 * t);
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+    fxPaint.globalAlpha = 1 - t * t;
+    fxPaint.strokeStyle = t > 0.65 ? '#ff6a24' : p.color;
+    fxPaint.lineWidth = p.radius * (1 - 0.5 * t);
+    fxPaint.beginPath(); fxPaint.moveTo(tx, ty); fxPaint.lineTo(x, y); fxPaint.stroke();
   },
   chunk(p, x, y, t) {
     const a = p.age * 14, r = p.radius * 0.85;
-    ctx.globalAlpha = t < 0.75 ? 0.9 : (1 - t) * 3.6;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    for (const [turn, reach] of [[1.4, 0.7], [2.9, 1.1], [4.6, 0.75]]) ctx.lineTo(x + Math.cos(a + turn) * r * reach, y + Math.sin(a + turn) * r * reach);
-    ctx.fill();
+    fxPaint.globalAlpha = t < 0.75 ? 0.9 : (1 - t) * 3.6;
+    fxPaint.fillStyle = p.color;
+    fxPaint.beginPath();
+    fxPaint.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    for (const [turn, reach] of [[1.4, 0.7], [2.9, 1.1], [4.6, 0.75]]) fxPaint.lineTo(x + Math.cos(a + turn) * r * reach, y + Math.sin(a + turn) * r * reach);
+    fxPaint.fill();
   },
   mote(p, x, y, t) {
-    ctx.globalAlpha = 1 - t;
+    fxPaint.globalAlpha = 1 - t;
     stamp(sprite('glow', p.color), x, y, p.radius * 2.4);
   },
 };
@@ -548,44 +550,45 @@ const ADDITIVE = { light: true, ring: true, flash: true, spark: true, mote: true
 
 // A ragged patch on the ground: `radius` px wide, squashed into the floor, edge uneven.
 function patch(x, y, radius, noise, color, alpha) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = color;
-  ctx.beginPath();
+  fxPaint.globalAlpha = alpha;
+  fxPaint.fillStyle = color;
+  fxPaint.beginPath();
   for (let i = 0; i < 23; i++) {
     const a = i / 23 * 2 * PI, r = radius * (0.7 + noise() * 0.55);
-    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r / 2);
+    fxPaint.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r / 2);
   }
-  ctx.closePath();
-  ctx.fill();
+  fxPaint.closePath();
+  fxPaint.fill();
 }
 
 function drawCrater(p, x, y, fade) {
   const noise = seededRandom(Math.abs(Math.round(p.x * 31 + p.y)) + 1), r = p.radius;
   const earth = mixHex(airNow().dust, '#3a2c1c', 0.6);
-  ctx.fillStyle = earth;
+  fxPaint.fillStyle = earth;
   for (let i = 0; i < 11; i++) { // streaks of what was thrown out
     const a = i * 0.57 + noise() * 0.5, out = r * (1.9 + noise() * noise() * 3), w = 0.07 + noise() * 0.13;
-    ctx.globalAlpha = (0.35 + noise() * 0.3) * fade;
-    ctx.beginPath();
-    ctx.moveTo(x + Math.cos(a - w) * r, y + Math.sin(a - w) * r / 2);
-    ctx.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out / 2);
-    ctx.lineTo(x + Math.cos(a + w) * r, y + Math.sin(a + w) * r / 2);
-    ctx.fill();
+    fxPaint.globalAlpha = (0.35 + noise() * 0.3) * fade;
+    fxPaint.beginPath();
+    fxPaint.moveTo(x + Math.cos(a - w) * r, y + Math.sin(a - w) * r / 2);
+    fxPaint.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out / 2);
+    fxPaint.lineTo(x + Math.cos(a + w) * r, y + Math.sin(a + w) * r / 2);
+    fxPaint.fill();
   }
   patch(x, y, r * 1.35, noise, mixHex(airNow().dust, '#ffffff', 0.08), 0.35 * fade); // the lip
   patch(x + 1, y + 1, r, noise, earth, 0.7 * fade);
-  ctx.globalAlpha = 0.9 * fade;
+  fxPaint.globalAlpha = 0.9 * fade;
   stamp(sprite('glow', '#24190e'), x, y + 0.5, r * 0.95, r * 0.48); // the bowl, soft-sided
   for (let i = 0; i < 16; i++) { // clods lying about
     const a = noise() * 2 * PI, d = r * (1.3 + noise() * 1.8), size = 0.6 + noise() * 1.5;
-    ctx.globalAlpha = 0.6 * fade;
-    ctx.fillStyle = '#2f2317';
-    ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d / 2, size * 1.5, size);
+    fxPaint.globalAlpha = 0.6 * fade;
+    fxPaint.fillStyle = '#2f2317';
+    fxPaint.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d / 2, size * 1.5, size);
   }
 }
 
 // Everything that lies on the ground or hugs it, painted before anything stands there.
 function drawScorch() {
+  fxPaint = ctx;
   for (const p of particles) {
     if (p.delay > 0) continue;
     const t = clamp(p.age / p.life, 0, 1);
@@ -595,36 +598,62 @@ function drawScorch() {
     if (p.kind === 'print') { // a sole, broad at the toe, pointing the way it walked
       const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
       const at = (ahead, side) => toScreen(p.x + (cos * ahead - sin * side) * p.radius, p.y + (sin * ahead + cos * side) * p.radius, 0);
-      ctx.globalAlpha = 0.32 * fade;
-      ctx.fillStyle = '#1a130c';
-      ctx.beginPath();
+      fxPaint.globalAlpha = 0.32 * fade;
+      fxPaint.fillStyle = '#1a130c';
+      fxPaint.beginPath();
       for (const [ahead, side] of [[-1, -0.45], [0.2, -0.5], [0.5, -0.85], [1.15, -0.75], [0.9, 0], [1.15, 0.75], [0.5, 0.85], [0.2, 0.5], [-1, 0.45]])
-        ctx.lineTo(...at(ahead, side));
-      ctx.closePath();
-      ctx.fill();
+        fxPaint.lineTo(...at(ahead, side));
+      fxPaint.closePath();
+      fxPaint.fill();
       continue;
     }
     const [x, y] = toScreen(p.x, p.y, 0), shape = Math.abs(Math.round(p.x + p.y)) % PUFF_SHAPES;
     if (p.rim) { drawCrater(p, x, y, fade); continue; }
-    ctx.globalAlpha = p.alpha * fade;
+    fxPaint.globalAlpha = p.alpha * fade;
     stamp(sprite(shape, '#14100d'), x, y, p.radius * 1.3, p.radius * 0.72);
   }
-  ctx.globalAlpha = 1;
+  fxPaint.globalAlpha = 1;
 }
 
 // Ground light and rings first, then everything standing in the air, oldest first.
-function drawParticles() {
-  ctx.lineCap = 'round';
+function paintAirParticles(keep = () => true) {
+  fxPaint.lineCap = 'round';
   const [w, h] = viewSpan();
   for (const floor of [true, false]) {
     for (const p of particles) {
       if ((p.kind === 'light' || p.kind === 'ring' || p.kind === 'soot') !== floor || p.delay > 0 || p.low || p.kind === 'emitter' || p.kind === 'scorch' || p.kind === 'print') continue;
+      if (!keep(p.kind)) continue;
       const [x, y] = toScreen(p.x, p.y, p.z);
       if (x < camera.x - 160 || x > camera.x + w + 160 || y < camera.y - 160 || y > camera.y + h + 160) continue;
-      ctx.globalCompositeOperation = ADDITIVE[p.kind] ? 'lighter' : 'source-over';
+      fxPaint.globalCompositeOperation = ADDITIVE[p.kind] ? 'lighter' : 'source-over';
       DRAW_PARTICLE[p.kind](p, x, y, clamp(p.age / p.life, 0, 1));
     }
   }
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
+  fxPaint.globalCompositeOperation = 'source-over';
+  fxPaint.globalAlpha = 1;
+}
+
+function drawParticles() {
+  if (pixelRatio > 1 && viewW > 0 && viewH > 0) {
+    if (fxLayerW !== viewW || fxLayerH !== viewH) {
+      fxLayer = canvasOf(viewW, viewH);
+      fxLayerW = viewW;
+      fxLayerH = viewH;
+    }
+    fxPaint = fxLayer.getContext('2d');
+    fxPaint.setTransform(1, 0, 0, 1, 0, 0);
+    fxPaint.clearRect(0, 0, viewW, viewH);
+    fxPaint.setTransform(camera.zoom, 0, 0, camera.zoom, -camera.x * camera.zoom, -camera.y * camera.zoom);
+    paintAirParticles(kind => kind !== 'flash' && kind !== 'light' && kind !== 'heat' && kind !== 'mote' && kind !== 'ring');
+    fxPaint = ctx;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(fxLayer, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    paintAirParticles(kind => kind === 'flash' || kind === 'light' || kind === 'heat' || kind === 'mote' || kind === 'ring');
+    return;
+  }
+  fxPaint = ctx;
+  paintAirParticles();
 }

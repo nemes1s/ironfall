@@ -13,14 +13,15 @@ function captureMech(u) {
     const def = moduleOf(u, id), stock = BODIES[u.type].mounts[id]?.stock;
     if (stock && def.item === stock) continue; // stock kit is replaced free
     modules[id] = { share: m.max ? m.hp / m.max : 0, item: def.item };
-    if (campaign.fitted?.[u.type]?.[id]) {
+    const key = typeof unitKey === 'function' ? unitKey(u) : u.type;
+    if (campaign.fitted?.[key]?.[id]) {
       if (!(modules[id].share > 0)) { // shot-out fitted kit is lost, same as enemy salvage
-        delete campaign.fitted[u.type][id];
+        delete campaign.fitted[key][id];
         const stock = BODIES[u.type].mounts[id]?.stock;
-        if (stock) campaign.loadouts[u.type][id] = stock;
-        else delete campaign.loadouts[u.type][id];
+        if (stock) campaign.loadouts[key][id] = stock;
+        else delete campaign.loadouts[key][id];
         delete modules[id];
-      } else campaign.fitted[u.type][id].condition = modules[id].share;
+      } else campaign.fitted[key][id].condition = modules[id].share;
     }
   }
   return { parts, modules, wrecked: u.hp <= 0 };
@@ -28,15 +29,16 @@ function captureMech(u) {
 
 function snapshotLance() {
   campaign.damage = {};
-  for (const type of ROSTER) {
-    const u = units.find(o => o.team === PLAYER && o.type === type);
-    if (u) campaign.damage[type] = captureMech(u);
+  const keys = typeof lanceIds === 'function' ? lanceIds() : ROSTER;
+  for (const key of keys) {
+    const u = units.find(o => o.team === PLAYER && (typeof unitKey === 'function' ? unitKey(o) : o.type) === key);
+    if (u) campaign.damage[key] = captureMech(u);
   }
-  fieldRepairAll();
+  if (mode !== 'run') fieldRepairAll();
 }
 
 function applyCondition(u) {
-  const saved = campaign.damage?.[u.type];
+  const saved = campaign.damage?.[typeof unitKey === 'function' ? unitKey(u) : u.type];
   if (!saved || !u.body) return;
   const plate = BODIES[u.type].parts;
   for (const [id, part] of Object.entries(u.body.parts)) {
@@ -78,16 +80,18 @@ function fieldRepair(saved, type) {
 
 function fieldRepairAll() {
   if (!campaign.damage) return;
-  for (const type of ROSTER) if (campaign.damage[type]) fieldRepair(campaign.damage[type], type);
+  const keys = typeof lanceIds === 'function' ? [...new Set([...(campaign.hangar || []).map(m => m.id), ...lanceIds()])] : ROSTER;
+  for (const key of keys) if (campaign.damage[key]) fieldRepair(campaign.damage[key], typeof mechType === 'function' ? mechType(key) : key);
 }
 
 function missingCondition(type) {
   const saved = campaign.damage?.[type];
   if (!saved) return 0;
+  const chassis = typeof mechType === 'function' ? mechType(type) : type;
   let miss = 0;
-  for (const [id, p] of Object.entries(saved.parts)) {
+  for (const [id, p] of Object.entries(saved.parts || {})) {
     miss += (1 - p.share) * 100;
-    const stock = BODIES[type].parts[id].armor;
+    const stock = BODIES[chassis].parts[id].armor;
     for (const face of ['front', 'side', 'rear', 'top']) miss += Math.max(0, stock[face] - (p.armor[face] ?? stock[face]));
   }
   for (const m of Object.values(saved.modules)) miss += (1 - m.share) * 100;

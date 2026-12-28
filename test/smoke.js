@@ -348,3 +348,17 @@ run(`{
   mode = 'campaign'; campaign = newCampaign();
 }`);
 console.log('ok ship yard');
+
+// ---- Small cards on between-battle screens --------------------------------------
+run(`{
+  showModeSelect();
+  if (!dialog.innerHTML.includes('card-grid') || !dialog.innerHTML.includes('help-card')) throw new Error('mode select missing cards');
+  enterCampaign();
+  showBriefing();
+  if (!dialog.innerHTML.includes('info-card') || !dialog.innerHTML.includes('obj-card')) throw new Error('briefing missing cards');
+  phase = 'play'; overlay.hidden = true; togglePause();
+  if ((dialog.innerHTML.match(/help-card/g) || []).length < 6) throw new Error('pause help is not a card grid');
+  togglePause();
+  mode = 'campaign'; campaign = newCampaign();
+}`);
+console.log('ok cards');

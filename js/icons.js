@@ -30,6 +30,7 @@ const ICONS = {
   cm: 'M3 13c2-6 4-8 6-8c2 0 4 2 6 8M6 9l1 2M12 9l-1 2',
   droneBay: 'M4 7h10v5H4zM2 6h3M13 6h3M7 4h4v3H7z',
   pd: 'M9 2l6 3v4c0 3-3 5-6 6c-3-1-6-3-6-6V5zM6 8h6',
+  jet: 'M3 12l6-9l6 9M9 3v10M5 13h8',
   drive: 'M2 8h8l3-4h3v8h-3l-3-4H2zM4 6v4',
   array: 'M9 2v3M9 11v3M3 8h3M12 8h3M9 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4zM4 4l2 2M14 4l-2 2',
   hold: 'M3 5h12v8H3zM3 8h12M7 5v8',
