@@ -147,6 +147,55 @@ func loadGame(root string) (map[string]file, string, string, error) {
 	return files, build, rules, nil
 }
 
+// pageHeaders go with every game file, from here or from Cloudflare.
+func (s *server) pageHeaders() [][2]string {
+	return [][2]string{
+		{"X-Content-Type-Options", "nosniff"},
+		{"Referrer-Policy", "no-referrer"},
+		{"Content-Security-Policy", s.rules},
+		{"Cross-Origin-Opener-Policy", "same-origin"},
+	}
+}
+
+// export writes the game as static files for Cloudflare: the same stamped page and rules as served
+// here, so its build matches this server's, plus the pictures.
+func (s *server) export(root, out string) error {
+	files := map[string][]byte{}
+	for name, f := range s.files {
+		if name != "/" {
+			files[name] = []byte(f.body)
+		}
+	}
+	pictures, err := filepath.Glob(filepath.Join(root, "assets", "*", "*.png"))
+	if err != nil {
+		return err
+	}
+	for _, p := range pictures {
+		name, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		if files[name], err = os.ReadFile(p); err != nil {
+			return err
+		}
+	}
+	headers := "/*\n  Strict-Transport-Security: max-age=31536000\n"
+	for _, h := range s.pageHeaders() {
+		headers += "  " + h[0] + ": " + h[1] + "\n"
+	}
+	files["_headers"] = []byte(headers)
+	for name, body := range files {
+		to := filepath.Join(out, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(to, body, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func newServer(root string, key []byte) (*server, error) {
 	files, build, rules, err := loadGame(root)
 	if err != nil {
@@ -159,6 +208,8 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /rooms", s.createRoom)
 	mux.HandleFunc("GET /ws", s.socket)
+	// Open co-op pages call this so the hosted server is not put to sleep under them.
+	mux.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		f, ok := s.files[r.URL.Path]
 		if !ok {
@@ -168,10 +219,9 @@ func (s *server) handler() http.Handler {
 		h := w.Header()
 		h.Set("Content-Type", f.kind)
 		h.Set("Cache-Control", "no-cache")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", s.rules)
-		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		for _, p := range s.pageHeaders() {
+			h.Set(p[0], p[1])
+		}
 		w.Write([]byte(f.body))
 	})
 	return mux
@@ -344,6 +394,7 @@ func main() {
 	addr := flag.String("addr", ":8090", "address to listen on")
 	ipHeader := flag.String("ip-header", "", "header your proxy puts the player's address in; only set it behind that proxy")
 	keyFile := flag.String("key-file", "", "keeps the key that lets battles survive a restart; made if missing (or set COOP_KEY)")
+	export := flag.String("export", "", "write the game as static files to this folder, and stop")
 	flag.Parse()
 	key, err := signingKey(*keyFile)
 	if err != nil {
@@ -352,6 +403,12 @@ func main() {
 	s, err := newServer(*root, key)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if *export != "" {
+		if err := s.export(*root, *export); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	s.ipHeader = *ipHeader
 	go func() {

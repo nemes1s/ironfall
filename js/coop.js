@@ -77,7 +77,7 @@ function enterCoop(token) {
   showScreen('<h1>Co-op</h1><p>Connecting…</p>');
   const mine = coop, awake = setInterval(() => {
     if (coop !== mine) clearInterval(awake);
-    else fetch('/style.css', { method: 'HEAD', cache: 'no-store' }).catch(() => {});
+    else fetch('/awake', { method: 'POST' }).catch(() => {});
   }, AWAKE_MS);
   connectCoop();
 }

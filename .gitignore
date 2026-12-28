@@ -3,6 +3,8 @@ node_modules/
 playtest/out/
 .cursor/hooks/state/
 .wrangler/
+# the game as static files, made on each deploy
+dist/
 # local copy of the co-op creator password
 .dev.vars*
 # signs co-op seat keys (npm run coop)

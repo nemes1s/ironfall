@@ -27,3 +27,58 @@ jobs:
         with:
           node-version: 22
       - run: node test/smoke.js 9000 ${{ matrix.mission }}
+
+  server:
+    name: Co-op server and its door
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:server
+      - run: node --test test/gate.test.js
+      - run: node --test test/coop.test.js # alone: it uses the real clock
+      - run: npx --yes wrangler@4.177.0 deploy --dry-run # the setup and the image still build
+
+  # Setup, once: docs/MULTIPLAYER.md, Hosting. The only job that sees the secrets.
+  deploy:
+    name: Deploy to Cloudflare
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [smoke, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency: deploy
+    env:
+      SITE: https://ironfall.dmitriyzadorozniy.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CREATOR_PASSWORD: ${{ secrets.CREATOR_PASSWORD }}
+        run: |
+          umask 077
+          jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
+          npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+      - name: The live site plays, opens a room for the owner and refuses others
+        env:
+          CREATOR_PASSWORD: ${{ secrets.CREATOR_PASSWORD }}
+        run: |
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          for try in $(seq 20); do # the first container can take minutes; 5 tries a minute are allowed
+            made=$(printf %s "$CREATOR_PASSWORD" | status -X POST -H "Origin: $SITE" --data-binary @- "$SITE/rooms" || true)
+            echo "room: $made"
+            [ "$made" = 200 ] && break
+            sleep 15
+          done
+          [ "$made" = 200 ]
+          curl -sf "$SITE/" | grep -q COOP_BUILD
+          [ "$(status -X POST -H 'Origin: https://evil.example' "$SITE/rooms")" = 403 ]
+          [ "$(status "$SITE/server/main.go")" = 404 ]

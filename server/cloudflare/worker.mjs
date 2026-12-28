@@ -1,4 +1,5 @@
 // Runs the co-op server (server/*.go) in one Cloudflare container with no way out, behind gate.mjs.
+// The game's files are static assets (wrangler.jsonc); only what is not one of them comes here.
 import { DurableObject } from 'cloudflare:workers';
 import { gate } from './gate.mjs';
 
@@ -6,7 +7,10 @@ const PORT = 8090, IDLE_MS = 10 * 60 * 1000; // as long as the server keeps an e
 
 export class CoopServer extends DurableObject {
   async fetch(request) {
-    if (!this.ctx.container.running) this.up = false;
+    if (!this.ctx.container.running) {
+      this.up = false;
+      if (new URL(request.url).pathname === '/awake') return new Response(null, { status: 204 }); // keeps awake, never wakes
+    }
     if (!this.up) await (this.starting ??= this.start().then(() => { this.up = true; }).finally(() => { this.starting = null; }));
     return this.ctx.container.getTcpPort(PORT).fetch(request);
   }
@@ -40,11 +44,7 @@ export default {
     const inside = await gate(request, env);
     if (inside instanceof Response) return inside;
     try {
-      const answer = await env.COOP.getByName('only').fetch(inside); // one: rooms live in its memory
-      if (answer.status === 101) return answer;
-      const sent = new Response(answer.body, answer);
-      sent.headers.set('strict-transport-security', 'max-age=31536000');
-      return sent;
+      return await env.COOP.getByName('only').fetch(inside); // one: rooms live in its memory
     } catch (e) {
       console.error(e); // the visitor learns nothing
       return new Response('starting, try again', { status: 503, headers: { 'retry-after': '5' } });
