@@ -28,7 +28,7 @@ function savedCampaign() {
   return null;
 }
 function saveCampaign() {
-  if (mode === 'coop' || mode === 'tour') return;
+  if (mode === 'coop' || mode === 'duel' || mode === 'tour') return;
   if (mode === 'run') { saveRun(); return; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(campaign)); } catch {}
 }
@@ -36,7 +36,7 @@ let campaign = loadCampaign();
 
 const currentMission = () => mode === 'run'
   ? (campaign.contract?.mission ?? campaign.board?.[0]?.mission ?? MISSIONS[0])
-  : mode === 'tour' ? TOUR : MISSIONS[campaign.mission];
+  : mode === 'tour' ? TOUR : mode === 'duel' ? duelGround : MISSIONS[campaign.mission];
 const formatCredits = n => `${Math.round(n).toLocaleString('en-US')} cr`;
 
 // ---- Upgrades -------------------------------------------------------------------
@@ -405,6 +405,7 @@ function showRefit(type) {
 
 function togglePause() {
   if (mode === 'coop') { coopTogglePause(); return; }
+  if (mode === 'duel') { toggleDuelMenu(); return; }
   if (phase === 'paused') { phase = 'play'; overlay.hidden = true; return; }
   if (phase !== 'play') return;
   phase = 'paused';

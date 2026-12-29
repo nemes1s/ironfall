@@ -1,6 +1,12 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-26 Fix: two-mech cache wiped on kit hexes→`contractLance` keeps kit mechs off the two-mech light pool so Brannoc still falls back to raiders. Rsn: seed-1 cache spawned kit088,kit088 after House kits gained hexes. Gate: test/run-play.test.js starting two-mech lance can win the seed-1 Ashfall cache (red: cache lost), test/kits.test.js two-mech contract keeps the old light kit (red: kit088,kit088)
+
+2026-12-26 Fix: Refit Briefing with no contract opened a campaign-labelled drop→`showBriefing` returns to the star map until a contract is held. Rsn: lab refit offered Deploy and Restart campaign on an untaken job. Gate: test/run.test.js run briefing with no contract held (red: Mission 1 of 3)
+
+2026-12-25 Feat: co-op had no internet host→Cloudflare container with no way out behind a Worker door (`server/cloudflare/`), creator password, CSP from the Go server. Rsn: user wants nothing in or out but the game. Gate: test/gate.test.js; container run locally with Podman: battle plays, nothing gets out
+
 2026-12-25 Feat: no multiplayer→co-op for 2–4 over a link: lockstep in the browsers (`coop.js`), Go server orders turns and keeps a snapshot (`server/`), portable trig, mechs shared out, pause/rejoin/repair; a page that missed the leader's win is sent back to the lobby. Rsn: user asked for co-op. Gate: test/coop.test.js, server/room_test.go, browser/coop.js COOP_OK
 
 2026-12-25 Feat: mechs had no strong move of their own→one ultimate each (`ULTIMATES`, powers.js), `F` / Power button, PWR on cells; bots use them; recharge 100s, as 75s won 87% on hard (band 30–85). Rsn: user asked to spice up controlling a mech. Gate: test/powers.test.js, playtest:power + mutant

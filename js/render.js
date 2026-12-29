@@ -303,10 +303,25 @@ function drawBeams() {
 }
 
 // Contacts the lance can't see: a dashed circle of the uncertainty with a mark at its centre.
+// A duel's radar hints as [x, y, size, fade]: bright when found, dim by the time they are renewed.
+const hintSquares = () => (duelHints?.squares ?? []).map(i => {
+  const across = MAP_W / DUEL.square, size = DUEL.square * TILE;
+  return [i % across * size, Math.floor(i / across) * size, size, 1 - 0.6 * clamp((missionTime - duelHints.at) / DUEL.sweep, 0, 1)];
+});
+
 function drawContacts() {
   ctx.save();
   ctx.strokeStyle = TEAM_DOT[ENEMY];
   ctx.lineWidth = 1.5;
+  for (const [x, y, size, fade] of hintSquares()) {
+    const corners = [[x, y], [x + size, y], [x + size, y + size], [x, y + size]].map(([cx, cy]) => toScreen(cx, cy));
+    ctx.beginPath();
+    for (const corner of corners) ctx.lineTo(...corner);
+    ctx.closePath();
+    ctx.fillStyle = TEAM_DOT[ENEMY];
+    ctx.globalAlpha = 0.14 * fade; ctx.fill();
+    ctx.globalAlpha = 0.7 * fade; ctx.setLineDash([10, 8]); ctx.stroke();
+  }
   for (const c of contacts()) {
     const [sx, sy] = toScreen(c.x, c.y), r = c.err * ISO * Math.SQRT2;
     ctx.globalAlpha = Math.max(0.35, 1 - c.age / DETECT.memory);
@@ -347,6 +362,12 @@ function drawMinimap() {
   m.drawImage(groundCanvas, 0, 0);
   m.drawImage(fogCanvas, 0, 0, MAP_W, MAP_H, 0, 0, WORLD_W, WORLD_H);
   drawGrid(m, 8, 'rgba(130, 164, 255, 0.3)', 1 / MINIMAP_SCALE); // unexplored ground still reads as map
+  for (const [x, y, size, fade] of hintSquares()) {
+    m.globalAlpha = 0.45 * fade;
+    m.fillStyle = TEAM_DOT[ENEMY];
+    m.fillRect(x, y, size, size);
+    m.globalAlpha = 1;
+  }
   for (const c of contacts()) { // blips: hollow, where last heard of
     m.strokeStyle = TEAM_DOT[ENEMY];
     m.lineWidth = 1.5 / MINIMAP_SCALE; // a thinner line washes into the fog

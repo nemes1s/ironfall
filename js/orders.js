@@ -33,8 +33,8 @@ const ORDERS = {
     });
   },
   attack(group, { target }) {
-    const foe = liveUnit(target);
-    if (!foe || foe.team === PLAYER) return;
+    const foe = duel ? duelKnows(group[0].team, target) : liveUnit(target);
+    if (!foe || foe.team === group[0].team) return;
     for (const u of group) { u.order = 'attack'; u.targetId = foe.id; u.repathTimer = 0; }
   },
   stop(group) { for (const u of group) { u.path = []; u.order = null; } },
@@ -43,11 +43,14 @@ const ORDERS = {
 };
 
 // `player` gave this order; in co-op it can come from someone else's browser, so nothing in it
-// is trusted: only their own live mechs, known kinds and finite numbers, on the map.
+// is trusted: only their own live mechs, known kinds and finite numbers, on the map. In a duel
+// the referee applies it, and `player` is the side.
 function applyOrder(order, player = localPlayer) {
   if (!order || !Object.hasOwn(ORDERS, order.kind) || !Array.isArray(order.ids)) return;
-  const group = [...new Set(order.ids)].map(liveUnit).filter(u => u?.team === PLAYER && (!owners || owners[u.slot] === player));
+  const side = duel ? player : PLAYER;
+  const group = [...new Set(order.ids)].map(liveUnit).filter(u => u?.team === side && (!owners || owners[u.slot] === player));
   const { x = 0, y = 0 } = order;
   if (!group.length || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (duel) duel.side = side;
   ORDERS[order.kind](group, { ...order, x: onMap(x, WORLD_W), y: onMap(y, WORLD_H) });
 }

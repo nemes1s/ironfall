@@ -40,7 +40,7 @@ const POWERS = {
       damage(hit.unit, statsOf(u).damage * rules.damage, u, { types: WEAPON_DAMAGE.laser, from: { x: u.x, y: u.y }, ray: { origin: [mx, my, z], dir }, pen: rules.pen });
       impactEffects([at[0], at[1], z], 'laser', '#d6e4ff', hit.unit);
     }
-    for (const lift of [-1.5, 0, 1.5]) beams.push({ from: [mx, my, mz + lift], to: [end[0], end[1], end[2] + lift], life: 0.7, color: '#d6e4ff' });
+    for (const lift of [-1.5, 0, 1.5]) beams.push({ team: u.team, from: [mx, my, mz + lift], to: [end[0], end[1], end[2] + lift], life: 0.7, color: '#d6e4ff' });
     u.body.modules[gun].heat = Math.max(u.body.modules[gun].heat, HEAT.limit * rules.heat);
     u.firedAt = missionTime;
     SOUNDS.laser(u);

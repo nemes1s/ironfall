@@ -51,8 +51,8 @@ function signature(u, channel) {
 }
 
 // What `observers` make of `u`: the best reading, where it was read from, and which of
-// them identify it on their own.
-function readSignal(observers, u) {
+// them identify it on their own. `only`: with these sensors.
+function readSignal(observers, u, only = null) {
   let score = 0, capped = 0, by = null, aerial = false;
   const seers = [];
   for (const o of observers) {
@@ -60,6 +60,7 @@ function readSignal(observers, u) {
     let sight = null, own = 0; // line of sight, worked out once and only if needed
     const drone = o.drone && DRONES[o.kind], stats = drone || statsOf(o);
     for (const kind of drone ? drone.sensors : sensorsOf(o)) {
+      if (only && !only.includes(kind)) continue;
       const sensor = SENSORS[kind];
       const range = sensor.range ?? (stats.sight ?? stats.aggro ?? stats.range ?? 0) * (drone ? 1 : sightScale(o));
       const s = signature(u, sensor.channel) * (range / d) ** 2;
@@ -78,13 +79,14 @@ function readSignal(observers, u) {
 const trackLevel = q => q >= DETECT.tracked ? 3 : q >= DETECT.identified ? 2 : q >= DETECT.contact ? 1 : 0;
 
 // One sensor sweep for `team`, every DETECT.step seconds. `instant` skips the build-up.
-// The player also tracks neutral objects; the enemy only the lance.
+// The player also tracks neutral objects, as both sides of a duel do; the enemy only the lance.
+// In a duel it takes sight of the ground: what radar makes of the fog is much less (duelSweep).
 function updateSenses(team = PLAYER, instant = false) {
   const observers = [...units.filter(o => o.team === team && o.hp > 0), ...drones.filter(d => d.team === team)], table = tracks[team], alive = new Set();
   for (const u of units) {
-    if (u.team === team || u.hp <= 0 || (team === ENEMY && u.team !== PLAYER)) continue;
+    if (u.team === team || u.hp <= 0 || (team === ENEMY && u.team !== PLAYER && !duel)) continue;
     alive.add(u.id);
-    const { score, by, seers, aerial } = readSignal(observers, u);
+    const { score, by, seers, aerial } = readSignal(duel && !inView(team, u) ? [] : observers, u);
     let t = table.get(u.id);
     if (score >= DETECT.contact) {
       if (!t) table.set(u.id, t = { q: 0 });
@@ -118,12 +120,12 @@ const trackOf = (team, u) => tracks[team].get(u.id);
 
 // The player sees own units, identified units its sensors hold right now, and structures
 // once discovered. An enemy unit (`from`) sees what it identifies itself, or what one in
-// datalink reach does.
+// datalink reach does. In a duel both sides see the way the player does.
 function canSee(team, u, from) {
-  if (team === PLAYER) {
-    if (u.team === PLAYER) return true;
-    if (statsOf(u).kind === 'structure' && explored[tileIndexOf(u)] === 1) return true;
-    const t = trackOf(PLAYER, u);
+  if (team === PLAYER || duel) {
+    if (u.team === team) return true;
+    if (statsOf(u).kind === 'structure' && fogOf(team).explored[tileIndexOf(u)] === 1) return true;
+    const t = trackOf(team, u);
     return !!t && t.level >= 2 && t.age === 0;
   }
   const t = trackOf(team, u);
@@ -133,8 +135,9 @@ function canSee(team, u, from) {
   return t.seers.some(id => id === from.id || (o => o && distance(from, o) < reach)(eye(id)));
 }
 
-// What the player knows of enemies it can't see now: blips at the last known spot.
-const contacts = () => [...tracks[PLAYER]].flatMap(([id, t]) => {
+// What a side knows of enemies it can't see now: blips at the last known spot. In a duel the
+// page is told them (duel-client.js).
+const contacts = (team = PLAYER) => duelBlips ?? [...tracks[team]].flatMap(([id, t]) => {
   const u = liveUnit(id);
-  return u && u.team === ENEMY && !canSee(PLAYER, u) ? [{ id, ...t }] : [];
+  return u && u.team === otherSide(team) && !canSee(team, u) ? [{ id, ...t }] : [];
 });

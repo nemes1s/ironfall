@@ -325,3 +325,91 @@ test('a snapshot that could write into the page is refused', () => {
   for (const bad of [state.replace('"hare"', '"<img src=x>"'), state.replace('"hare"', '"\\u003cimg"'), state.replace('"hare"', '"nobody"'), '{', '{}'])
     assert.equal(g.run(`loadBattleState(${JSON.stringify(bad)})`), false, bad.slice(0, 40));
 });
+
+// ---- Duels: the same rooms, but the battle runs on the server (server/referee.js) ----------------
+
+async function duel() {
+  const a = await tab(), { session } = a;
+  a.press('duel-create');
+  await enter(a, 'Ann');
+  await until('a duel', () => a.run('!!coop.room.duel'));
+  const b = await tab(a.location.hash, { width: 390, height: 664 });
+  await until('asked for a name', () => /You are challenged to a duel/.test(b.run('dialog.innerHTML')));
+  await enter(b, 'Ben');
+  return { a, b, session };
+}
+async function fighting() {
+  const all = await duel();
+  all.b.press('coop-ready');
+  await until('ready', () => all.a.run('coop.room.players.length === 2 && coop.room.players[1].ready'));
+  all.a.press('coop-start');
+  await until('begun', () => [all.a, all.b].every(p => p.run(`mode === 'duel' && phase === 'play' && units.length > 0`)));
+  return all;
+}
+
+test('a duel: a link for two, a lance each, and nothing of the other one in the page', { skip }, async () => {
+  const { a, b } = await fighting();
+  assert.match(a.location.hash, /^#duel=[\w-]{22}$/);
+  for (const p of [a, b]) {
+    assert.equal(p.run('playerUnits().length'), 4);
+    assert.equal(p.run('units.filter(u => u.team === ENEMY).length'), 0);
+    assert.doesNotMatch(p.run('statusPanel.innerHTML'), /Bounty/);
+  }
+  assert.ok(a.run('playerUnits().every(u => u.x < WORLD_W / 3)') && b.run('playerUnits().every(u => u.x > WORLD_W / 1.5)'), 'not in opposite corners');
+  const from = JSON.parse(b.run('JSON.stringify([playerUnits()[0].x, playerUnits()[0].y])'));
+  order(b, `{ kind: 'move', ids: playerUnits().map(u => u.id), x: ${from[0] - 250}, y: ${from[1] + 40} }`);
+  await until('b walks', () => b.run(`Math.hypot(playerUnits()[0].x - ${from[0]}, playerUnits()[0].y - ${from[1]}) > 40`));
+  assert.equal(a.run('units.filter(u => u.team === ENEMY).length'), 0);
+
+  a.run('togglePause()'); // there is no pause: only this page's menu
+  assert.match(a.run('dialog.innerHTML'), /Leave and lose/);
+  const at = a.run('missionTime');
+  await until('the battle goes on behind the menu', () => a.run('missionTime') > at + 0.5);
+  a.press('resume');
+  assert.equal(a.run('phase'), 'play');
+
+  const third = await tab(a.location.hash);
+  third.press('coop-join');
+  await until('refused', () => /already begun/.test(third.run('dialog.innerHTML')));
+
+  a.press('coop-leave');
+  await until('b won', () => /Duel won/.test(b.run('dialog.innerHTML')));
+  assert.match(b.run('dialog.innerHTML'), /They left the battle/);
+  b.press('coop-lobby');
+  await until('the lobby', () => /1 of 2 here/.test(b.run('dialog.innerHTML')));
+  assert.equal(b.session['ironfall-campaign'] ?? null, null);
+});
+
+test('a duelist who drops out comes back to the same battle, reloaded or not', { skip }, async () => {
+  const { a, b } = await fighting();
+  order(b, `{ kind: 'move', ids: playerUnits().map(u => u.id), x: playerUnits()[0].x - 200, y: playerUnits()[0].y }`);
+  await sleep(1000);
+  a.run('realSocket = null; 1');
+  network(a, true);
+  a.run('coop.socket.close(); 1');
+  await until('b is told', () => /Ann lost connection/.test(b.run('coopNote()')));
+  b.run('coop.notice = null; 1'); // the news is over, Ann still missing
+  assert.match(b.run('coopNote()'), /Ann lost connection and loses in (55|60) s/);
+  const at = a.run('missionTime');
+  network(a, false);
+  await until('back by itself', () => a.run(`!coop.watch.stale && coop.watch.views.length > 0 && missionTime > ${at} + 1`));
+  assert.equal(a.run('playerUnits().length'), 4);
+
+  const { session, location: { hash } } = b;
+  b.close();
+  const again = await tab(hash, { session });
+  await until('reloaded', () => again.run(`!!coop?.room`) || (/coop-join/.test(again.run('dialog.innerHTML')) && again.press('coop-join'), false));
+  await until('in the battle', () => again.run(`mode === 'duel' && phase === 'play' && playerUnits().length === 4`));
+  assert.ok(again.run('missionTime') > at);
+  assert.ok(again.run('localPlayer') === 1 && again.run('playerUnits().every(u => u.x > WORLD_W / 2)'), 'not on its own side');
+});
+
+test('a duel cannot outlive the server: both are back in its lobby', { skip }, async () => {
+  const { a, b } = await fighting();
+  server.kill('SIGKILL');
+  await until('noticed', () => [a, b].every(p => p.run('coop.tries') > 0));
+  await startServer();
+  await until('the lobby', () => [a, b].every(p => p.run(`!!coop.room?.duel && coop.room.phase === 'lobby' && !coop.watch`)), 30000);
+  a.press('coop-lobby');
+  assert.match(a.run('dialog.innerHTML'), /Duel[\s\S]*2 of 2 here/);
+});

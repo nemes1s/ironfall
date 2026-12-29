@@ -134,7 +134,7 @@ test('nothing in the container setup opens a way in or out', () => {
   assert.match(worker, /env: { COOP_KEY: key }/); // or a crash would end running battles
   assert.doesNotMatch(worker, /interceptOutbound|enableInternet: true/);
   assert.doesNotMatch(worker, /inspect\(\)[^']*\.image/, 'a differently spelled image name once ended running battles');
-  assert.match(fs.readFileSync(path.join(root, 'server/cloudflare/Dockerfile'), 'utf8'), /FROM scratch[^]*USER 65532/);
+  assert.match(fs.readFileSync(path.join(root, 'server/cloudflare/Dockerfile'), 'utf8'), /FROM gcr\.io\/distroless\/nodejs22-debian12:nonroot\n[^]*USER 65532/);
   // wrangler pipes the Dockerfile in, so only an ignore file in the project root counts
   assert.match(fs.readFileSync(path.join(root, '.dockerignore'), 'utf8'), /^\*$/m);
   assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /^\.dev\.vars\*$/m, 'a local password never reaches git');

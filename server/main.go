@@ -1,4 +1,4 @@
-// Ironfall co-op server: hands out the game's files and runs the rooms (room.go).
+// Ironfall co-op server: hands out the game's files and runs the rooms (room.go) and duels (duel.go).
 //
 //	go run . -root .. -addr :8090
 //
@@ -106,6 +106,7 @@ type server struct {
 	rules    string // Content-Security-Policy: what a page may load and run
 	ipHeader string
 	key      []byte // signs seat keys
+	duels    duels
 
 	mu     sync.Mutex
 	rooms  map[string]*room
@@ -202,7 +203,7 @@ func newServer(root string, key []byte) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &server{key: key, build: build, files: files, rules: rules, rooms: map[string]*room{}, counts: map[string]int{}}, nil
+	return &server{key: key, build: build, files: files, rules: rules, rooms: map[string]*room{}, counts: map[string]int{}, duels: duels{node: "node", root: root, max: 6}}, nil
 }
 
 func (s *server) handler() http.Handler {
@@ -301,7 +302,7 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) newRoom(token string) *room {
-	return &room{emptyAt: time.Now(), newKey: func(seat int) string { return s.seatKey(token, seat, time.Now()) }}
+	return &room{emptyAt: time.Now(), duels: &s.duels, newKey: func(seat int) string { return s.seatKey(token, seat, time.Now()) }}
 }
 
 // sweep forgets rooms nobody is in, and lobby places nobody came back to.
@@ -432,6 +433,8 @@ func main() {
 	addr := flag.String("addr", ":8090", "address to listen on")
 	ipHeader := flag.String("ip-header", "", "header your proxy puts the player's address in; only set it behind that proxy")
 	keyFile := flag.String("key-file", "", "keeps the key that lets battles survive a restart; made if missing (or set COOP_KEY)")
+	node := flag.String("node", "node", "Node program that referees duels (referee.js)")
+	most := flag.Int("duels", 6, "duels at once; each needs about 100 MB")
 	export := flag.String("export", "", "write the game as static files to this folder, and stop")
 	flag.Parse()
 	key, err := signingKey(*keyFile)
@@ -448,7 +451,7 @@ func main() {
 		}
 		return
 	}
-	s.ipHeader = *ipHeader
+	s.ipHeader, s.duels.node, s.duels.max = *ipHeader, *node, int32(*most)
 	go func() {
 		for now := range time.Tick(10 * time.Second) {
 			s.sweep(now)

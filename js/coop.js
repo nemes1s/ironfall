@@ -1,4 +1,5 @@
-// Co-op: 2–4 browsers play one lance. The server (server/) puts everyone's orders into numbered
+// Co-op: 2–4 browsers play one lance. (Rooms, seats and the lobby serve duels too; those battles
+// are quite different: duel.js.) The server (server/) puts everyone's orders into numbered
 // turns, 100 ms each; every browser runs the same turns through the same simulation. The leader,
 // the first player there, also sends the server a snapshot now and then, for anyone who drops
 // out and comes back or whose battle has come to differ. Design: docs/MULTIPLAYER.md.
@@ -17,12 +18,13 @@ const SPRINT_MS = 12; // time a frame may spend catching up
 const PLAYER_COLORS = ['#ffd62e', '#ff9ad5', '#a5e06a', '#cdb0ff'];
 const COOP_ERRORS = {
   gone: 'This link no longer leads anywhere. Ask for a new one.',
-  full: 'All four places in this lance are taken.',
+  full: 'All the places in this battle are taken.',
   started: 'This battle has already begun. Ask to be let in before the next one.',
   moved: 'You opened this battle in another tab or window.',
 };
 
 let joining = null; // the room the name screen leads to
+let opening = 'coop'; // what the menu's button is for: coop or duel
 let coop = null; // { token, socket, room, turns, turn, tick, time, begun, mission, difficulty, note, over, tries, heard, lostAt, lost, away }
 
 const coopOffered = () => !!globalThis.COOP_BUILD; // only pages from the co-op server have one
@@ -54,8 +56,10 @@ function takeCoopName() {
   if (field) try { localStorage.setItem(COOP_NAME, cleanName(field.value)); } catch {}
 }
 const nameField = () => `<div class="invite"><input id="coop-name" maxlength="${NAME_LENGTH}" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${coopName()}" data-focus></div>`;
-const linkedRoom = () => /^#coop=([\w-]{22})$/.exec(globalThis.location?.hash ?? '')?.[1];
-const coopLink = () => `${location.origin}${location.pathname}#coop=${coop.token}`;
+const linkedRoom = () => /^#(?:coop|duel)=([\w-]{22})$/.exec(globalThis.location?.hash ?? '')?.[1];
+const duelLink = () => /^#duel=/.test(globalThis.location?.hash ?? '');
+const coopLink = () => `${location.origin}${location.pathname}#${coop.room.duel ? 'duel' : 'coop'}=${coop.token}`;
+const roomKind = () => (coop?.room?.duel || duelLink() ? 'Duel' : 'Co-op');
 
 async function createCoop(password = '') {
   try {
@@ -64,7 +68,7 @@ async function createCoop(password = '') {
     if (!answer.ok) throw new Error(answer.status);
     const seat = await answer.json();
     saveSeat(seat);
-    history.replaceState(null, '', '#coop=' + seat.token);
+    history.replaceState(null, '', `#${opening}=${seat.token}`);
     if (password) enterCoop(seat.token); // the name was asked with it
     else askCoopName(seat.token);
   } catch { showCoopError('The server is not taking new battles right now. Try again in a minute.'); }
@@ -72,12 +76,12 @@ async function createCoop(password = '') {
 
 // The hosted server (server/cloudflare/) lets only its owner open battles; friends need just the link.
 function askCoopPassword(wrong) {
-  showScreen(`<h1>Co-op</h1><p>${wrong || 'Opening a battle here needs the creator password. Friends join with just the link.'}</p>
+  showScreen(`<h1>${opening === 'duel' ? 'Duel' : 'Co-op'}</h1><p>${wrong || 'Opening a battle here needs the creator password. Friends join with just the link.'}</p>
     ${nameField()}
     <div class="invite"><input type="password" id="coop-password" autocomplete="current-password" placeholder="Creator password" aria-label="Creator password"></div>
-    <div class="actions"><button class="start-button" data-action="coop-create">Open the battle</button>
+    <div class="actions"><button class="start-button" data-action="${opening}-create">Open the battle</button>
     <button class="secondary" data-action="modes">Back to menu</button></div>`);
-  submitOnEnter('coop-create');
+  submitOnEnter(opening + '-create');
 }
 function submitOnEnter(action) {
   for (const field of dialog.querySelectorAll('.invite input')) field.addEventListener('keydown', e => {
@@ -91,7 +95,7 @@ function askCoopName(token) {
   if (!explored) startMission(MISSIONS[0], upgradedStats); // a field to show behind the screen
   phase = 'brief';
   joining = token;
-  showScreen(`<h1>Co-op</h1><p>${seatKeyFor(token) ? 'Your place is kept for you.' : 'You are invited to share a lance.'} What should the others call you?</p>
+  showScreen(`<h1>${roomKind()}</h1><p>${seatKeyFor(token) ? 'Your place is kept for you.' : duelLink() ? 'You are challenged to a duel.' : 'You are invited to share a lance.'} What should the others call you?</p>
     ${nameField()}
     <p>Opened from a chat app? Switch to your own browser first, then join.</p>
     <div class="actions"><button class="start-button" data-action="coop-join">Join</button>
@@ -105,7 +109,7 @@ function enterCoop(token) {
   mode = 'coop';
   phase = 'brief';
   sendOrder = order => coopSend({ t: 'cmd', order });
-  showScreen('<h1>Co-op</h1><p>Connecting…</p>');
+  showScreen(`<h1>${roomKind()}</h1><p>Connecting…</p>`);
   const mine = coop, awake = setInterval(() => {
     if (coop !== mine) clearInterval(awake);
     else fetch('/awake', { method: 'POST' }).catch(() => {});
@@ -126,6 +130,7 @@ const seatKeyFor = token => [savedSeat(), keptSeat()].find(s => s.token === toke
 function connectCoop() {
   const mine = coop, old = coop.socket;
   coop.socket = null; old?.close();
+  if (coop.watch) coop.watch.stale = true; // until the referee starts over
   coop.heard = performance.now();
   const socket = coop.socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: mine.token, build: COOP_BUILD, seatKey: seatKeyFor(mine.token), name: coopName() }));
@@ -149,7 +154,7 @@ function watchCoopLine() {
   if (!coop.tries || coop.lost || now - coop.lostAt < LOST_MS) return;
   coop.lost = true;
   drag = null;
-  showScreen(`<h1>Connection lost</h1><p>Trying to reconnect by itself.${begun && !over ? ' The others fight on. After 15 seconds your mechs pass to them, and you get them back when you return.' : ''}</p>
+  showScreen(`<h1>Connection lost</h1><p>Trying to reconnect by itself.${begun && !over ? room?.duel ? ` The duel goes on. After ${DUEL.away} seconds away you lose it.` : ' The others fight on. After 15 seconds your mechs pass to them, and you get them back when you return.' : ''}</p>
     <div class="actions"><button class="start-button" data-action="coop-retry" data-focus>Try now</button>
     <button class="secondary" data-action="coop-leave">Leave</button></div>`);
 }
@@ -168,7 +173,7 @@ function leaveCoop() {
   const socket = coop?.socket;
   coop = null;
   socket?.close();
-  owners = null; localPlayer = 0; sendOrder = null; battleDifficulty = null; aiming = -1;
+  owners = null; localPlayer = 0; sendOrder = null; battleDifficulty = null; aiming = -1; duelBlips = null; duelHints = null;
   usePortableMath(false);
   try { sessionStorage.removeItem(COOP_KEY); } catch {}
   history.replaceState(null, '', location.pathname);
@@ -177,9 +182,10 @@ function leaveCoop() {
 }
 
 function showCoopError(text) {
+  const kind = roomKind();
   if (coop) leaveCoop();
   phase = 'brief';
-  showScreen(`<h1>Co-op</h1><p>${text}</p><div class="actions"><button class="start-button" data-action="modes" data-focus>Back to menu</button></div>`);
+  showScreen(`<h1>${kind}</h1><p>${text}</p><div class="actions"><button class="start-button" data-action="modes" data-focus>Back to menu</button></div>`);
 }
 
 // ---- From the server --------------------------------------------------------------------
@@ -188,10 +194,10 @@ const COOP_MESSAGES = {
   seat({ seatKey }) { saveSeat({ token: coop.token, seatKey }); coop.note = ''; coop.tries = 0; },
   // The server restarted and forgot us: hand it our copy of the battle, run up to the last turn we have.
   recover() {
-    if (coop.begun && !coop.over) coopFrame(0, true);
+    if (coop.begun && !coop.over && !coop.watch) coopFrame(0, true);
     if (!coop) return;
     const { begun, turn, room } = coop, copy = begun && !coop.over && { turn, state: battleState(), seed: begun.seed, mission: begun.mission ?? 0, difficulty: begun.difficulty, home: begun.owners, owners };
-    coopSend({ t: 'restore', players: room?.players, ...copy });
+    coopSend({ t: 'restore', players: room?.players, ...(room?.duel ? { duel: true } : copy) }); // a duel's only copy is gone with the server
   },
   room(m) {
     const before = coop.room;
@@ -199,6 +205,9 @@ const COOP_MESSAGES = {
     for (const p of m.players) coop.names[p.seat] = cleanName(p.name);
     coop.note = m.phase === 'recover' ? 'The server restarted. Bringing the battle back…' : '';
     localPlayer = m.you;
+    coop.busy = false;
+    if (duelLink() && !m.duel && m.phase === 'lobby' && isLeader()) { coopSend({ t: 'duel' }); return; } // opened as one
+    if (coop.watch && !coop.over && m.phase === 'lobby') { missedCoopEnd(); return; }
     if (!coop.begun) { owners = null; showLobby(); return; }
     if (coop.lobby || (coop.lost && coop.over)) showLobby();
     coop.lost = false;
@@ -210,13 +219,16 @@ const COOP_MESSAGES = {
     }
     if (m.phase !== 'recover') for (const q of before?.players ?? []) if (!coop.over && !m.players.some(p => p.seat === q.seat)) coopNotice(`${playerName(q.seat)} left the battle`);
   },
-  begin(m) { beginCoopBattle(m); },
+  begin(m) { (m.duel ? beginDuel : beginCoopBattle)(m); },
+  view(m) { takeReport(m); },
+  over(m) { if (coop.begun) endDuelScreen(m); },
   turn({ n, cmds }) {
     if (!coop.begun) return;
     coop.turns.push({ n, cmds });
     if (document.hidden) coopFrame(0, true); // no frames in a hidden tab, but the battle goes on
   },
   error({ code }) {
+    if (code === 'busy') { coop.busy = true; showLobby(); return; }
     if (code === 'gone' && coop.room) { showCoopError('The server no longer has this battle. Start a new one.'); return; }
     if (code !== 'reload') { showCoopError(COOP_ERRORS[code] ?? 'The server closed this battle.'); return; }
     if (savedSeat().reloaded) { showCoopError('This page is out of date. Close it and open the link again.'); return; }
@@ -235,6 +247,7 @@ function coopNote() {
   if (coop.notice && performance.now() < coop.notice.until) return coop.notice.text;
   if (coop.turns.length > 20) return 'Catching up…';
   if (!coop.begun || coop.over) return '';
+  if (coop.room.duel) return duelNote();
   return Object.entries(coop.away).map(([seat, since]) => { // for as long as they are missing
     if (!owners.includes(+seat)) return `${playerName(+seat)} is away`;
     const left = Math.max(5, 5 * Math.ceil((HANDOVER_MS - performance.now() + since) / 5000)); // by fives: read aloud on each change
@@ -269,6 +282,7 @@ function beginCoopBattle(m) {
 // Runs as many ticks as the time calls for and the turns in hand allow; faster when behind.
 function coopFrame(dt, all = false) {
   watchCoopLine();
+  if (coop.watch) { duelFrame(dt); return; }
   if (!coop.begun) return;
   const from = performance.now(), sprint = all || coop.turns.length > 3;
   coop.time += dt * (coop.turns.length > 1 ? CATCH_UP : 1);
@@ -339,8 +353,9 @@ function endCoopBattle(won) {
 // The leader's battle ended while we were away or apart: no more turns will come for ours.
 function missedCoopEnd() {
   coop.over = true;
+  coop.watch = null;
   phase = 'brief';
-  showScreen(`<h1>Battle over</h1><p>It ended while you were out of step with the others.</p>
+  showScreen(`<h1>Battle over</h1><p>It ended while you were ${coop.room.duel ? 'away' : 'out of step with the others'}.</p>
     <div class="actions"><button class="start-button" data-action="coop-lobby" data-focus>Back to the lobby</button></div>`);
 }
 
@@ -388,19 +403,24 @@ const coopCard = () => !coopOffered() ? '' : `
     <h2>Co-op</h2>
     <p>Two to four players share the lance. Send them a link.</p>
     <button class="secondary" data-action="coop-create">New co-op battle</button>
+  </article>
+  <article class="mode-card fr">
+    <h2>Duel</h2>
+    <p>Your lance against a friend's. Send them a link.</p>
+    <button class="secondary" data-action="duel-create">New duel</button>
   </article>`;
 
 function showLobby() {
   coop.lobby = true;
   phase = 'brief';
-  const { players, owners: shared, phase: at } = coop.room, me = players.find(p => p.seat === localPlayer), here = players.filter(p => p.here);
-  const waiting = here.length < 2 ? 'Waiting for another player.' : here.some(p => !p.ready && p.seat !== coop.room.leader) ? 'Waiting for everyone to be ready.' : '';
+  const { players, owners: shared, phase: at, duel: versus } = coop.room, me = players.find(p => p.seat === localPlayer), here = players.filter(p => p.here);
+  const waiting = coop.busy ? 'The server has no room for another duel right now. Try again in a few minutes.' : here.length < 2 ? 'Waiting for another player.' : here.some(p => !p.ready && p.seat !== coop.room.leader) ? 'Waiting for everyone to be ready.' : '';
   const choice = (key, options) => `<select data-coop="${key}">${options.map(([value, label]) => `<option value="${value}" ${String(coop[key]) === String(value) ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
   showScreen(`
-    <p class="kicker"><span>Co-op</span><em>${here.length} of 4 here</em></p>
+    <p class="kicker"><span>${roomKind()}</span><em>${here.length} of ${versus ? 2 : 4} here</em></p>
     <h1>Lobby</h1>
-    ${screenNav(`${at === 'recover' ? '<button class="start-button" disabled>Restoring…</button>' : at === 'battle' ? '<button class="start-button" disabled>Others are still fighting</button>' : isLeader()
-      ? `<button class="start-button" data-action="coop-start" ${waiting ? 'disabled' : 'data-focus'}>Start</button>`
+    ${screenNav(`${at === 'recover' ? '<button class="start-button" disabled>Restoring…</button>' : at === 'battle' ? `<button class="start-button" disabled>${versus ? 'Starting…' : 'Others are still fighting'}</button>` : isLeader()
+      ? `<button class="start-button" data-action="coop-start" ${waiting && !coop.busy ? 'disabled' : 'data-focus'}>Start</button>`
       : `<button class="start-button" data-action="coop-ready" data-focus>${me?.ready ? 'Not ready' : 'Ready'}</button>`}
       <button class="secondary" data-action="coop-leave">Leave</button>`)}
     <p>${waiting || (isLeader() ? 'Everyone is ready.' : 'Waiting for the start.')}</p>
@@ -410,13 +430,13 @@ function showLobby() {
       ${globalThis.navigator?.share ? '<button class="small" data-action="coop-share">Share</button>' : ''}</div>
     <h2>Players</h2>
     <ul class="objectives">${players.map(p => `<li><span>${playerTag(p.seat)}</span><em>${!p.here ? 'away' : p.seat === coop.room.leader ? 'leads' : p.ready ? 'ready' : 'not ready'}</em></li>`).join('')}</ul>
-    <h2>Mechs</h2>
+    ${versus ? duelRules() : `<h2>Mechs</h2>
     <p>Tap a mech to swap it for one of yours.</p>
     <div class="lance-strip">${ROSTER.map((type, i) => `
       <button class="chip fr${shared[i] === localPlayer ? ' on' : ''}" data-action="coop-swap" data-slot="${i}">${dollCanvas(`data-type="${type}"`)}
         <span>${UNIT_TYPES[type].name}</span>${playerTag(shared[i])}<small>${ULTIMATES[type].name}</small></button>`).join('')}</div>
     <h2>Mission</h2>
-    ${isLeader() ? `<p class="choices">${choice('mission', MISSIONS.map((m, i) => [i, m.name]))} ${choice('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]))}</p>` : `<p>${playerTag(coop.room.leader)} picks the mission.</p>`}
+    ${isLeader() ? `<p class="choices">${choice('mission', MISSIONS.map((m, i) => [i, m.name]))} ${choice('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]))}</p>` : `<p>${playerTag(coop.room.leader)} picks the mission.</p>`}`}
     <details><summary>Controls</summary>${controlsHelp()}</details>`);
   for (const canvas of dialog.querySelectorAll('canvas.doll')) {
     const type = canvas.dataset.type, stats = UNIT_TYPES[type];
@@ -425,7 +445,8 @@ function showLobby() {
 }
 
 const COOP_ACTIONS = {
-  'coop-create': () => { takeCoopName(); createCoop(dialog.querySelector('#coop-password')?.value); },
+  'coop-create': () => { opening = 'coop'; takeCoopName(); createCoop(dialog.querySelector('#coop-password')?.value); },
+  'duel-create': () => { opening = 'duel'; takeCoopName(); createCoop(dialog.querySelector('#coop-password')?.value); },
   'coop-join': () => { takeCoopName(); enterCoop(joining); },
   'coop-leave': quitCoop,
   'coop-quit': askCoopQuit,
@@ -435,7 +456,7 @@ const COOP_ACTIONS = {
   'coop-ready': () => coopSend({ t: 'ready' }),
   'coop-swap': button => coopSend({ t: 'swap', mech: +button.dataset.slot }),
   'coop-start': () => coopSend({ t: 'start', mission: +coop.mission, difficulty: coop.difficulty }),
-  'coop-share': () => navigator.share({ title: 'Ironfall co-op', url: coopLink() }).catch(() => {}), // closed without sharing
+  'coop-share': () => navigator.share({ title: `Ironfall ${roomKind().toLowerCase()}`, url: coopLink() }).catch(() => {}), // closed without sharing
   'coop-copy': async button => {
     const field = dialog.querySelector('.invite input');
     field.select();

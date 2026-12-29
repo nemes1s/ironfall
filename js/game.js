@@ -20,7 +20,8 @@ let fogTimer = 0;
 const statsOf = u => u.stats;
 // Units destroyed this frame stay in `units` until the end of the tick; these skip them.
 const liveUnit = id => units.find(u => u.id === id && u.hp > 0);
-const playerUnits = () => units.filter(u => u.team === PLAYER && u.hp > 0);
+const lanceOf = team => units.filter(u => u.team === team && u.hp > 0);
+const playerUnits = () => lanceOf(PLAYER);
 
 function spawnUnit(type, team, [x, y], { slot = -1, tag = null, stats = UNIT_TYPES[type], heading = random() * 2 * PI, fit, lanceId } = {}) {
   const unit = {
@@ -103,10 +104,11 @@ fogCanvas.height = MAP_H;
 const fogCtx = fogCanvas.getContext('2d');
 const fogPixels = fogCtx.createImageData(MAP_W, MAP_H);
 
-function updateFog() {
+// Marks every tile `team` has in view now, in its own two maps.
+function lookAround(team, { visible, explored }) {
   visible.fill(0);
-  const eyes = [...playerUnits().map(u => [u, statsOf(u).sight * sightScale(u), false]),
-    ...drones.filter(d => d.team === PLAYER && DRONES[d.kind].sight).map(d => [d, DRONES[d.kind].sight, true])];
+  const eyes = [...lanceOf(team).map(u => [u, statsOf(u).sight * sightScale(u), false]),
+    ...drones.filter(d => d.team === team && DRONES[d.kind].sight).map(d => [d, DRONES[d.kind].sight, true])];
   for (const [u, reach, aloft] of eyes) { // aloft: over the rocks, but not through smoke
     const r = reach / TILE, cx = u.x / TILE, cy = u.y / TILE;
     for (let y = Math.floor(cy - r); y <= cy + r; y++)
@@ -117,6 +119,14 @@ function updateFog() {
           explored[tileIndex(x, y)] = 1;
         }
   }
+}
+
+function updateFog() {
+  lookAround(PLAYER, { visible, explored });
+  paintFog();
+}
+
+function paintFog() {
   for (let i = 0; i < MAP_W * MAP_H; i++) {
     const p = i * 4;
     fogPixels.data[p] = 8; fogPixels.data[p + 1] = 10; fogPixels.data[p + 2] = 9;
@@ -262,7 +272,7 @@ function fire(u, target, stats, offAxis = 0, only = null, slowOnly = 1, group = 
   if (stats.weapon !== 'laser') { shots.push(shot); return; }
   // A laser arrives at once: the whole line is one sweep.
   const stop = flyThrough(shot, muzzle, end), to = stop?.at ?? end;
-  beams.push({ from: muzzle, to: surfaceOf(stop?.unit, to), life: 0.25, color: u.team === PLAYER ? '#4f86ff' : '#ff4a3c' }); // ends where it is seen to burn
+  beams.push({ team: u.team, from: muzzle, to: surfaceOf(stop?.unit, to), life: 0.25, color: u.team === PLAYER ? '#4f86ff' : '#ff4a3c' }); // ends where it is seen to burn
   resolveShot(shot, stop?.unit ?? null, to);
   impactEffects(to, 'laser', u.team === PLAYER ? '#d6e4ff' : '#ff8a7a', stop?.unit);
 }
@@ -298,7 +308,7 @@ function damage(target, amount, source, { types = WEAPON_DAMAGE.mg, from = sourc
   if (target.hp <= 0) return;
   if (target.type === 'bunker' && target.hp === statsOf(target).maxHp) SOUNDS.alarm(target); // first hit
   const { playerTakes, enemyTakes } = difficulty();
-  const shield = !burn && target.team === PLAYER && shielded(target) ? ULTIMATES.bulwark.takes : 1; // Bastion
+  const shield = !burn && shielded(target) ? ULTIMATES.bulwark.takes : 1; // Bastion
   const multiplier = (target.team === PLAYER ? playerTakes : target.team === ENEMY ? enemyTakes : 1) * shield, taken = amount * multiplier;
   let hit = null;
   if (pen !== null && !at) hit = strike(target, taken, types, { ray, from, face, pen, sure });
@@ -311,10 +321,19 @@ function damage(target, amount, source, { types = WEAPON_DAMAGE.mg, from = sourc
   target.hitFlash = 0.15;
   emit('damage', { target, amount: taken, source, types, round, ...hit });
   if (source) target.lastHitBy = source.id;
-  if (target.team === ENEMY && source?.team === PLAYER) reveal(ENEMY, source);
-  if (target.team === ENEMY && source && (target.targetId < 0 || statsOf(target).kind === 'structure')) alertSquad(target, source);
+  if (!duel && target.team === ENEMY && source?.team === PLAYER) reveal(ENEMY, source);
+  if (!duel && target.team === ENEMY && source && (target.targetId < 0 || statsOf(target).kind === 'structure')) alertSquad(target, source);
   if (target.hp <= 0) destroy(target);
   return through && { amount: through.amount / multiplier, pen: through.pen };
+}
+
+// Leaves a scorch mark and wreckage in the ground texture for good.
+function markWreck(x, y, size) {
+  const g = groundCanvas.getContext('2d');
+  g.fillStyle = '#1a120c66';
+  g.beginPath(); g.arc(x, y, size * 1.4, 0, 7); g.fill();
+  g.fillStyle = '#2a2522';
+  for (let i = 0; i < 4; i++) g.fillRect(x + jitter(size * 1.6), y + jitter(size * 1.6), 4 + random() * 6, 3 + random() * 4);
 }
 
 function destroy(u) {
@@ -323,14 +342,9 @@ function destroy(u) {
   selected.delete(u.id);
   emit('destroy', { unit: u });
 
-  // Leave a scorch mark and wreckage in the ground texture for good.
-  const g = groundCanvas.getContext('2d');
-  g.fillStyle = '#1a120c66';
-  g.beginPath(); g.arc(u.x, u.y, size * 1.4, 0, 7); g.fill();
-  g.fillStyle = '#2a2522';
-  for (let i = 0; i < 4; i++) g.fillRect(u.x + jitter(size * 1.6), u.y + jitter(size * 1.6), 4 + random() * 6, 3 + random() * 4);
+  markWreck(u.x, u.y, size);
 
-  if (u.team === ENEMY) {
+  if (u.team === ENEMY && !duel) {
     kills++;
     bounty += statsOf(u).bounty || 0;
     if (statsOf(u).kind !== 'structure' && random() < CRATE_CHANCE) crates.push({ x: u.x, y: u.y });
@@ -390,16 +404,16 @@ const shotProgress = s => 1 - Math.hypot(s.targetX - s.x, s.targetY - s.y) / (s.
 
 function thinkPlayer(u, stats, dt) {
   if (u.jump) return;
-  const target = u.order === 'attack' ? liveUnit(u.targetId) : null;
+  const target = u.order === 'attack' ? (duel ? duelTarget(u) : liveUnit(u.targetId)) : null; // a duel's may be where it was last known
   if (u.order === 'attack' && !target) { u.order = null; u.path = []; }
 
   if (target) { // chase until in range, then stand and shoot
     const close = mixedGuns(u) ? engageRange(u) : stats.range, far = mixedGuns(u) ? maxGunRange(u) : stats.range;
     const gap = distance(u, target) - statsOf(target).size;
-    if (gap <= close && hasShot(u, target)) {
+    if (gap <= close && !target.lost && hasShot(u, target)) {
       if (!dodging(u)) u.path = [];
       aimAndFire(u, target, stats, dt);
-    } else if (gap <= far && hasShot(u, target)) {
+    } else if (gap <= far && !target.lost && hasShot(u, target)) {
       aimAndFire(u, target, stats, dt);
       if ((u.repathTimer -= dt) <= 0) {
         u.repathTimer = 0.8;
@@ -412,7 +426,7 @@ function thinkPlayer(u, stats, dt) {
     return;
   }
   // Otherwise shoot whatever comes in range, even on the move; idle torsos scan around.
-  const enemy = nearestTarget(u, ENEMY, mixedGuns(u) ? maxGunRange(u) : stats.range, { accept: o => canSee(PLAYER, o) && hasShot(u, o) });
+  const enemy = nearestTarget(u, otherSide(u.team), mixedGuns(u) ? maxGunRange(u) : stats.range, { accept: o => canSee(u.team, o) && hasShot(u, o) });
   if (enemy) aimAndFire(u, enemy, stats, dt);
   else u.torso = turnToward(u.torso, u.heading + (u.moveBlend > 0.5 ? 0 : Math.sin(missionTime * 0.6 + u.id) * 0.8), dt * 1.5);
   if (u.order === 'move' && !u.path.length) u.order = null;
@@ -494,7 +508,7 @@ function followPath(u, stats, dt) {
   // can clip a wall corner. Enemies slide along the wall; player mechs never slide, they
   // plan again from where they stand, so an order is never silently dropped. A route is only
   // good from the spot it was planned at; a push of under a pixel can make it clip again.
-  const canSlide = shift => u.team !== PLAYER && Math.abs(shift) > step * 0.05;
+  const canSlide = shift => u.team !== PLAYER && !duel && Math.abs(shift) > step * 0.05;
   const plannedHere = u.plannedAt?.[0] === u.x && u.plannedAt[1] === u.y;
   if (isWalkableAt(nx, ny)) { u.x = nx; u.y = ny; }
   else if (canSlide(nx - u.x) && isWalkableAt(nx, u.y)) u.x = nx;
@@ -552,14 +566,13 @@ function pickUpCrates() {
 // ---- Tick --------------------------------------------------------------------
 
 // No mech left can walk, or none has a gun and no crate on the field could bring one back.
-function cannotFight() {
-  const lance = playerUnits();
+function cannotFight(lance = playerUnits()) {
   return lance.every(stranded) || lance.every(u => disarmed(u) && !(crates.length && rearmable(u)));
 }
 
 function update(dt) {
   missionTime += dt;
-  if ((fogTimer -= dt) <= 0) { fogTimer = DETECT.step; updateFog(); updateSenses(); updateSenses(ENEMY); }
+  if ((fogTimer -= dt) <= 0) { fogTimer = DETECT.step; if (duel) duelSenses(); else { updateFog(); updateSenses(); updateSenses(ENEMY); } }
 
   for (const u of units) {
     if (u.hp <= 0) continue;
@@ -567,11 +580,12 @@ function update(dt) {
     u.cooldown -= dt;
     if (u.groupCd) for (const k of Object.keys(u.groupCd)) u.groupCd[k] -= dt;
     if (dodging(u) && (u.dodge -= dt) <= 0 && u.path[0] === u.dodgeSpot) u.path = [];
-    if (u.team === PLAYER) thinkPlayer(u, stats, dt);
+    if (duel) duel.side = u.team; // whose word the routes go by
+    if (u.team === PLAYER || (duel && u.team === ENEMY)) thinkPlayer(u, stats, dt);
     else if (u.team === ENEMY) thinkEnemy(u, stats, dt);
     if (!(typeof updateJump === 'function' && updateJump(u, dt))) followPath(u, stats, dt);
     if (dt > 0) { u.vx = (u.x - oldX) / dt; u.vy = (u.y - oldY) / dt; } // gunners lead by this
-    if (u.team === ENEMY && mobility(u)) unstickEnemy(u, stats, dt);
+    if (u.team === ENEMY && !duel && mobility(u)) unstickEnemy(u, stats, dt);
     if (u.body) heatStep(u, dt);
 
     u.hitFlash = Math.max(0, u.hitFlash - dt);
@@ -599,6 +613,7 @@ function update(dt) {
   for (const p of pings) p.life -= dt;
   pings = pings.filter(p => p.life > 0);
   updateParticles(dt);
+  if (duel) return; // no crates, no objectives; duelTick ends it
   pickUpCrates();
 
   updateDirector();
