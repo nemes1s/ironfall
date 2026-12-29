@@ -299,7 +299,8 @@ function showModeSelect(ask) {
   }
   const remembered = lastMode();
   const runAction = savedRun ? 'continue-run' : 'new-run';
-  const focus = remembered === 'run' ? runAction : 'campaign';
+  const hint = tourHintDue(); // the tour takes the lead on a first visit
+  const focus = hint ? 'tour' : remembered === 'run' ? runAction : 'campaign';
   const mark = action => action === focus ? ' data-focus' : '';
   const kind = action => action === focus ? 'start-button' : 'secondary';
   const campLine = savedCamp
@@ -311,6 +312,7 @@ function showModeSelect(ask) {
   showScreen(`
     <h1>Ironfall</h1>
     ${typeof logoShieldHtml === 'function' ? `<button class="logo-plate" data-action="logo" aria-label="Logo">${logoShieldHtml()}</button>` : ''}
+    ${hint ? tourHint() : ''}
     <h2>Play</h2>
     <div class="mode-cards">
       <article class="mode-card fr">
@@ -330,6 +332,7 @@ function showModeSelect(ask) {
           : `<button class="${kind('new-run')}" data-action="new-run"${mark('new-run')}>Start run</button>`}
       </article>${coopCard()}
     </div>
+    ${hint ? '' : '<button class="secondary" data-action="tour">Training tour</button>'}
     <h2>Company</h2>
     <span class="mode-rule">Marks, skins, and the shield persist across both modes.</span>
     <div class="company-actions">

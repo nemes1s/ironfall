@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-25 Feat: no multiplayer→co-op for 2–4 over a link: lockstep in the browsers (`coop.js`), Go server orders turns and keeps a snapshot (`server/`), portable trig, mechs shared out, pause/rejoin/repair; a page that missed the leader's win is sent back to the lobby. Rsn: user asked for co-op. Gate: test/coop.test.js, server/room_test.go, browser/coop.js COOP_OK
+
 2026-12-25 Feat: mechs had no strong move of their own→one ultimate each (`ULTIMATES`, powers.js), `F` / Power button, PWR on cells; bots use them; recharge 100s, as 75s won 87% on hard (band 30–85). Rsn: user asked to spice up controlling a mech. Gate: test/powers.test.js, playtest:power + mutant
 
 2026-12-25 Ref: input changed units directly→`applyOrder` (orders.js), the one door for player actions; `fogTimer` reset per battle, or two players' last battles would split co-op. Rsn: co-op sends orders. Gate: test/orders.test.js (red first)

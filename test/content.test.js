@@ -137,7 +137,7 @@ const VALIDATE = `{
     if (!layer.on || !Object.keys(layer.on).length) bad(where + ': needs on weights');
   }
 
-  MISSIONS.forEach((m, i) => {
+  [...MISSIONS, TOUR].forEach((m, i) => {
     const where = 'mission ' + (i + 1) + ' ' + m.name;
     if (!m.name || !m.briefing) bad(where + ': needs name and briefing');
     if (!(m.reward >= 0)) bad(where + ': reward');
@@ -159,6 +159,8 @@ const VALIDATE = `{
       if (o.type === 'destroy' && !m.spawns.some(s => s[3] === o.tag)) bad(label + ': no spawn tagged ' + o.tag);
       if (o.type === 'destroyAll' && !m.spawns.some(s => s[0] === o.unitType)) bad(label + ': no ' + o.unitType + ' spawned');
       if (o.type === 'reach' && !tileOk(o.at)) bad(label + ': off map');
+      if (o.type === 'lesson' && !LESSONS[o.lesson]) bad(label + ': unknown lesson ' + o.lesson);
+      for (const [type, x, y] of o.spawns ?? []) if (!UNIT_TYPES[type] || !tileOk([x, y])) bad(label + ': bad spawn ' + type + ' ' + x + ',' + y);
     }
   });
   if (typeof FACTIONS !== 'object') bad('FACTIONS missing');

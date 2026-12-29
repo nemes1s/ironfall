@@ -31,7 +31,7 @@ function valueNoise(cell, rand = random) {
 // Builds the terrain for a mission's map definition (see missions.js).
 // The seed is fixed per mission, so its map always comes out the same.
 // Generated maps may add `biome` thresholds and `carve` strokes [kind, ax, ay, bx, by, r].
-function generateMap({ seed, roads, clearings, biome = {}, carve = [] }) {
+function generateMap({ seed, roads, clearings, biome = {}, carve = [], rocks = [] }) {
   const { rock = 0.66, water = 0.3, scrub = 0.68 } = biome;
   seedRandom(seed);
   const elevation = valueNoise(6), detail = valueNoise(3), vegetation = valueNoise(5);
@@ -69,6 +69,7 @@ function generateMap({ seed, roads, clearings, biome = {}, carve = [] }) {
     }
   }
   for (const [x, y, r] of clearings) fillCircle(x, y, r, TERRAIN.GROUND);
+  for (const [x, y, r] of rocks) fillCircle(x, y, r, TERRAIN.ROCK);
 }
 
 // Closest walkable tile to (tx, ty), searching outward in square rings.
