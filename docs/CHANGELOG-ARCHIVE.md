@@ -1,6 +1,12 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-25 Feat: mechs had no strong move of their own→one ultimate each (`ULTIMATES`, powers.js), `F` / Power button, PWR on cells; bots use them; recharge 100s, as 75s won 87% on hard (band 30–85). Rsn: user asked to spice up controlling a mech. Gate: test/powers.test.js, playtest:power + mutant
+
+2026-12-25 Ref: input changed units directly→`applyOrder` (orders.js), the one door for player actions; `fogTimer` reset per battle, or two players' last battles would split co-op. Rsn: co-op sends orders. Gate: test/orders.test.js (red first)
+
+2026-12-25 Tool: every headless game took 1.8 s to start→`clamp` binds min/max once, same results, about 1 s. Rsn: user said commands are slow. Gate: none, speed only
+
 2026-12-25 Doc: no plan for co-op or per-mech powers→`docs/MULTIPLAYER.md`: lockstep in the browsers, Go server for rooms and command order, one ultimate per mech. Rsn: user asked for a multiplayer design. Gate: none, nothing built yet
 
 2026-12-25 Tool: no way to try the game on a phone while editing→`npm run phone` / `phone:down` (`tools/serve.js`): background server for Wi-Fi and Tailscale, only game files readable, open pages reload on a code change and keep the battle. Rsn: user request. Gate: test/serve.test.js (red first), test/browser/reload.js RELOAD_OK

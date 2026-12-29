@@ -87,7 +87,7 @@ test('spawned enemies come from the enemy faction kit, plus the objective pieces
   const got = json(g, `(() => {
     const m = generateMission({ seed: 3, world: START_WORLD, employer: 'vesper', enemy: 'kade', template: 'assault' });
     const types = [...new Set(m.spawns.map(s => s[0]))];
-    const kit = FACTIONS.kade.kit;
+    const kit = [...FACTIONS.kade.kit, ...FACTION_ROSTERS.kade];
     return { types, kit, extra: types.filter(t => t !== 'barrel' && t !== 'bunker' && t !== 'depot' && t !== 'relay' && t !== 'turret' && !kit.includes(t)) };
   })()`);
   assert.deepEqual(got.extra, [], JSON.stringify(got));
@@ -129,6 +129,10 @@ test('the seed-1 hop-2 Ashfall relays cache is reachable from the landing zone',
     campaign.contractsWon = 2;
     campaign.hop = 2;
     refreshBoard();
+    // The board has moved on since; rebuild the same hop as the relays job it was.
+    const job = campaign.board[0];
+    job.template = 'relays';
+    job.mission = generateMission({ seed: job.seed, world: job.world, employer: job.employer, enemy: job.enemy, template: 'relays', depth: 2 });
     takeContract('ashfall-2-0');
     showBriefing();
     const from = playerUnits()[0];
@@ -198,4 +202,106 @@ test('later contracts field more enemies than the opening board', () => {
   assert.ok(got.late > got.early, 'depth 8 spawned no more than depth 0: ' + JSON.stringify(got));
   assert.ok(got.deep > got.open, 'same opening job at depth 8 did not add enemies: ' + JSON.stringify(got));
   assert.ok(got.live > got.liveAtZero, 'live board at 8 wins ignored depth: ' + JSON.stringify(got));
+});
+
+test('the board offers more than the four campaign-clone jobs', () => {
+  const g = loadGame();
+  const got = json(g, `(() => ({
+    templates: CONTRACT_TEMPLATES.slice(),
+    jobs: Object.keys(typeof CONTRACT_JOBS === 'object' ? CONTRACT_JOBS : {}),
+  }))()`);
+  assert.ok(got.templates.length >= 7, 'contract jobs stayed a four-template loop: ' + JSON.stringify(got));
+  for (const need of ['raid', 'hunt', 'extract'])
+    assert.ok(got.templates.includes(need), 'missing job ' + need + ': ' + got.templates.join(','));
+});
+
+test('same-template layouts are not four mirrored copies of one graph', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const out = {};
+    for (const template of ['assault', 'cache', 'gate']) {
+      const roads = new Set(), shapes = new Set(), families = new Set(), starts = new Set();
+      for (let seed = 1; seed <= 32; seed++) {
+        const m = generateMission({ seed, world: START_WORLD, employer: 'unsworn', enemy: 'kade', template });
+        roads.add(JSON.stringify(m.map.roads));
+        shapes.add(m.map.roads.length);
+        if (m.layout) families.add(m.layout);
+        starts.add(JSON.stringify(m.start));
+      }
+      out[template] = { roads: roads.size, shapes: shapes.size, families: families.size, starts: starts.size };
+    }
+    return out;
+  })()`);
+  for (const [template, row] of Object.entries(got)) {
+    assert.ok(row.roads > 4, template + ' roads stayed four mirrors: ' + JSON.stringify(row));
+    assert.ok(row.shapes > 1, template + ' road nets kept one shape: ' + JSON.stringify(row));
+    assert.ok(row.families > 1, template + ' never named a second layout family: ' + JSON.stringify(row));
+    assert.ok(row.starts > 4, template + ' drops stayed four corners: ' + JSON.stringify(row));
+  }
+});
+
+test('side objectives vary inside one template', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const sides = {};
+    for (const template of CONTRACT_TEMPLATES) {
+      const set = new Set();
+      for (let seed = 1; seed <= 24; seed++) {
+        const m = generateMission({ seed, world: START_WORLD, employer: 'unsworn', enemy: 'kade', template });
+        set.add(m.objectives.filter(o => !o.primary).map(o => o.type + ':' + (o.tag || o.unitType || o.limit || '')).sort().join('|'));
+      }
+      sides[template] = set.size;
+    }
+    return sides;
+  })()`);
+  for (const [template, n] of Object.entries(got))
+    assert.ok(n > 1, template + ' always hung the same side objective: ' + JSON.stringify(got));
+});
+
+test('raid, hunt and extract are legal jobs with their own primary', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const out = {};
+    for (const template of ['raid', 'hunt', 'extract']) {
+      const m = generateMission({ seed: 11, world: START_WORLD, employer: 'ilex', enemy: 'kade', template, depth: 0 });
+      const primary = m.objectives.find(o => o.primary);
+      out[template] = {
+        bad: (${checkMission})(m),
+        type: primary?.type, tag: primary?.tag, at: primary?.at,
+        depot: m.spawns.some(s => s[0] === 'depot' && s[3] === 'depot'),
+        hunt: m.spawns.filter(s => s[3] === 'hunt').length,
+        prose: m.briefing,
+      };
+    }
+    return out;
+  })()`);
+  assert.deepEqual(got.raid.bad, [], JSON.stringify(got.raid));
+  assert.equal(got.raid.type, 'destroy');
+  assert.equal(got.raid.tag, 'depot');
+  assert.ok(got.raid.depot, 'raid never tagged a depot');
+  assert.deepEqual(got.hunt.bad, [], JSON.stringify(got.hunt));
+  assert.equal(got.hunt.type, 'destroy');
+  assert.equal(got.hunt.tag, 'hunt');
+  assert.ok(got.hunt.hunt >= 2, 'hunt spawned fewer than two tagged targets: ' + JSON.stringify(got.hunt));
+  assert.deepEqual(got.extract.bad, [], JSON.stringify(got.extract));
+  assert.equal(got.extract.type, 'reach');
+  assert.ok(got.extract.at, 'extract has no reach tile');
+});
+
+test('late jobs change the fight, not only the escort count', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const spec = { seed: 7, world: START_WORLD, employer: 'hale', enemy: 'brannoc', template: 'assault' };
+    const structures = m => m.spawns.filter(s => ['turret', 'nest', 'bunker', 'relay', 'depot'].includes(s[0])).length;
+    const heavies = m => m.spawns.filter(s => s[0] === 'tank' || s[0] === 'brute' || s[0] === 'hawk' || s[0] === 'viper').length;
+    const early = generateMission({ ...spec, depth: 0 });
+    const late = generateMission({ ...spec, depth: 8 });
+    return {
+      earlyS: structures(early), lateS: structures(late),
+      earlyH: heavies(early), lateH: heavies(late),
+      earlyFit: early.spawns.some(s => s[4]), lateFit: late.spawns.some(s => s[4]),
+    };
+  })()`);
+  assert.ok(got.lateFit && !got.earlyFit,
+    'depth 8 never fitted a late heavy: ' + JSON.stringify(got));
 });

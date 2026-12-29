@@ -135,23 +135,32 @@ function refreshBoard() {
   const locals = localPowers();
   const employers = locals.filter(hireable);
   const pool = employers.length ? employers : locals;
-  const board = [];
-  for (let i = 0; i < 3; i++) {
-    const employer = pool[Math.floor(rand() * pool.length)] ?? 'unsworn';
-    let enemy = pickEnemy(rand, employer);
+  const board = [], last = campaign.lastJob;
+  // Half of wins open a follow-up from the same employer against the same enemy.
+  const follow = last && last.hop === campaign.hop && last.world === campaign.world && pool.includes(last.employer)
+    && CONTRACT_JOBS[last.template] && hashSeed(campaign.seed, last.hop, 'chain') % 2 === 0 ? last : null;
+  const used = follow ? [CONTRACT_JOBS[follow.template].next] : [];
+  ['low', 'mid', 'high'].forEach((risk, i) => {
+    const chained = follow && i === 1;
+    const employer = chained ? follow.employer : pool[Math.floor(rand() * pool.length)] ?? 'unsworn';
+    let enemy = chained ? follow.enemy : pickEnemy(rand, employer);
     if (enemy === employer && employer !== 'riven') enemy = employer === 'kade' ? 'vesper' : 'kade';
-    const template = CONTRACT_TEMPLATES[Math.floor(rand() * CONTRACT_TEMPLATES.length)];
+    const fresh = list => list.filter(t => !used.includes(t) && t !== last?.template);
+    const jobs = fresh(jobsFor(employer)).length ? fresh(jobsFor(employer)) : fresh(CONTRACT_TEMPLATES);
+    const template = chained ? used[0] : jobs[Math.floor(rand() * jobs.length)];
+    used.push(template);
+    const chain = chained ? follow.name : undefined;
     const seed = hashSeed(campaign.seed, campaign.world, campaign.hop, i, employer, enemy, template);
     const mission = generateMission({
-      seed, world: campaign.world, employer, enemy, template,
+      seed, world: campaign.world, employer, enemy, template, risk, chain,
       depth: campaign.contractsWon, standing: campaign.standing[employer] ?? 0,
     });
     mission.reward = payFor(mission.reward, campaign.standing[employer] ?? 0);
     board.push({
       id: `${campaign.world}-${campaign.hop}-${i}`,
-      employer, enemy, template, world: campaign.world, seed, mission,
+      employer, enemy, template, world: campaign.world, seed, mission, ...(chain && { chain }),
     });
-  }
+  });
   campaign.board = board;
   return board;
 }
@@ -244,6 +253,7 @@ function finishContractWin() {
   if (FACTIONS[job.employer].kind === 'house') campaign.houseJobs++;
   campaign.contract = null;
   campaign.hop++;
+  campaign.lastJob = { employer: job.employer, enemy: job.enemy, template: job.template, name: job.mission.name, world: campaign.world, hop: campaign.hop };
   campaign.mission = campaign.contractsWon;
   refreshBoard();
   refreshMechStock();
@@ -403,6 +413,13 @@ function showDiplomacy() {
     ${standingRows()}`, true);
 }
 
+// Risk, follow-up and modifiers under the enemy's name. Older saves have none.
+function contractTags({ mission: m, chain }) {
+  if (!CONTRACT_RISKS[m.risk]) return '';
+  const rest = [...(chain ? ['Follow-up'] : []), ...(m.mods || []).map(id => CONTRACT_MODS[id]?.name).filter(Boolean)];
+  return `<span class="tags"><b class="risk ${m.risk}">${CONTRACT_RISKS[m.risk].name}</b>${rest.map(t => ` · ${t}`).join('')}</span>`;
+}
+
 function showStarMap() {
   phase = 'brief';
   mode = 'run';
@@ -412,7 +429,7 @@ function showStarMap() {
     <article class="contract fr" data-kind="${FACTIONS[c.employer].kind}" data-template="${c.template}">
       <p class="kicker"><span>${FACTIONS[c.employer].name}</span><em>${c.template}</em></p>
       <h3>${c.mission.name}</h3>
-      <p>vs ${FACTIONS[c.enemy].name}</p>
+      <p>vs ${FACTIONS[c.enemy].name}${contractTags(c)}</p>
       <p class="summary">${c.mission.summary || c.mission.briefing}</p>
       <p class="pay">Pay <b>${formatCredits(c.mission.reward)}</b></p>
       <button class="start-button" data-action="take" data-contract="${c.id}">Take contract</button>

@@ -85,6 +85,34 @@ function drawPowerMarks() {
   ctx.restore();
 }
 
+// The zone of a secure objective, with the share held drawn solid. Expects the ground transform.
+function drawZoneMarks() {
+  for (const o of objectives) {
+    if (o.type !== 'secure' || !objectiveLive(o)) continue;
+    const { x, y } = tileSpot(o.at), r = secureRadius(o), share = (o.held || 0) / o.seconds;
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = o.contested ? PALETTE.alert : PALETTE.signal;
+    ctx.globalAlpha = 0.1; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * PI); ctx.fill();
+    ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.lineWidth = 6; ctx.setLineDash([]);
+    if (share > 0) { ctx.beginPath(); ctx.arc(x, y, r, -PI / 2, -PI / 2 + share * 2 * PI); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+
+// A diamond over each place the briefing named.
+function drawIntelMarks() {
+  const spots = intelSpots(), px = 1 / camera.zoom;
+  if (!spots.length) return;
+  ctx.save();
+  ctx.strokeStyle = PALETTE.signal; ctx.lineWidth = 2 * px;
+  for (const s of spots) {
+    const [x, y] = toScreen(s.x, s.y), r = 9 * px;
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Above everything: our mechs named (picked) or numbered, hostiles bracketed, and a reticle
 // on whatever the selection was ordered to attack. Marks keep their screen size at any zoom.
 function drawUnitMarks(visibleUnits) {
@@ -131,6 +159,11 @@ function drawUnitMarks(visibleUnits) {
     lines(color, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) =>
       [[sx + dx * r, cy + dy * (r - arm)], [sx + dx * r, cy + dy * r], [sx + dx * (r - arm), cy + dy * r]]));
     bar(sx - r, cy + r + 4 * px, 2 * r, share, color);
+    if (u.mark) {
+      ctx.textAlign = 'center';
+      text(u.mark.toUpperCase(), sx, cy - r - 5 * px, PALETTE.signal);
+      ctx.textAlign = 'left';
+    }
     if (targets.has(u.id)) {
       lines(PALETTE.signal, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) =>
         [[sx + dx * r * 1.4, cy + dy * r * 1.4], [sx + dx * r * 1.9, cy + dy * r * 1.9]]));

@@ -30,7 +30,9 @@ function valueNoise(cell, rand = random) {
 
 // Builds the terrain for a mission's map definition (see missions.js).
 // The seed is fixed per mission, so its map always comes out the same.
-function generateMap({ seed, roads, clearings }) {
+// Generated maps may add `biome` thresholds and `carve` strokes [kind, ax, ay, bx, by, r].
+function generateMap({ seed, roads, clearings, biome = {}, carve = [] }) {
+  const { rock = 0.66, water = 0.3, scrub = 0.68 } = biome;
   seedRandom(seed);
   const elevation = valueNoise(6), detail = valueNoise(3), vegetation = valueNoise(5);
   terrain = new Uint8Array(MAP_W * MAP_H);
@@ -38,11 +40,20 @@ function generateMap({ seed, roads, clearings }) {
     for (let x = 0; x < MAP_W; x++) {
       const e = elevation(x, y) * 0.75 + detail(x, y) * 0.25;
       terrain[tileIndex(x, y)] =
-        e > 0.66 ? TERRAIN.ROCK :
-        e < 0.3 ? TERRAIN.WATER :
-        vegetation(x, y) > 0.68 ? TERRAIN.SCRUB :
+        e > rock ? TERRAIN.ROCK :
+        e < water ? TERRAIN.WATER :
+        vegetation(x, y) > scrub ? TERRAIN.SCRUB :
         TERRAIN.GROUND;
     }
+  }
+
+  for (const [kind, ax, ay, bx, by, r] of carve) {
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1, pad = Math.ceil(r * 1.4);
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by) - pad)); y <= Math.min(MAP_H - 1, Math.max(ay, by) + pad); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - pad)); x <= Math.min(MAP_W - 1, Math.max(ax, bx) + pad); x++) {
+        const t = clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0, 1);
+        if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= r * (0.7 + detail(x, y) * 0.6)) terrain[tileIndex(x, y)] = TERRAIN[kind];
+      }
   }
 
   const fillCircle = (cx, cy, r, value) => {

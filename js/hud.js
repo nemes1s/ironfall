@@ -83,7 +83,7 @@ function updateData() {
 const notePanel = document.getElementById('note');
 function updateNote() {
   const u = phase === 'play' && liveUnit(aiming);
-  const text = [u && `${ULTIMATES[u.type].name}: pick a spot`, coopNote()].filter(Boolean).join(' · ');
+  const text = [u && `${ULTIMATES[u.type].name}: pick a spot`, coopNote(), directorNote()].filter(Boolean).join(' · ');
   if (notePanel.textContent !== text) notePanel.textContent = text;
   notePanel.hidden = !text || !overlay.hidden; // it would cover a screen's words
 }
@@ -99,8 +99,10 @@ function updateHud() {
 
   const done = objectives.filter(o => o.status === 'done').length;
   const html = `<div class="title"><span>${currentMission().name}</span><em>${done} / ${objectives.length}</em></div><ul>${objectives.map(o => {
-    const progress = o.total > 1 ? ` (${o.total - countLeft(o)}/${o.total})` : '';
-    return `<li class="${o.status}"><i></i><span>${o.text}${progress}${o.reward ? ` <small>+${formatCredits(o.reward)}</small>` : ''}</span></li>`;
+    const kind = OBJECTIVE_TYPES[o.type], locked = o.status === 'open' && objectiveLocked(o);
+    let progress = locked ? '' : kind.label ? kind.label(o) : o.total > 1 ? ` (${o.total - countLeft(o)}/${o.total})` : '';
+    if (o.deadline && o.status === 'open') progress += ` <small>${formatTime(Math.max(0, Math.ceil(o.deadline - missionTime)))}</small>`;
+    return `<li class="${locked ? 'locked' : o.skipped ? 'skipped' : o.status}"><i></i><span>${o.group ? 'Either: ' : ''}${o.text}${progress}${o.reward ? ` <small>+${formatCredits(o.reward)}</small>` : ''}</span></li>`;
   }).join('')}</ul>`;
   if (html !== objectivesHtml) objectivePanel.innerHTML = objectivesHtml = html; // replacing it mid-tap would lose the tap
 

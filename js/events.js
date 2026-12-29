@@ -3,7 +3,7 @@
 //   missionStart {mission}           fire {unit, target}
 //   damage {target, amount, source}  destroy {unit}
 //   objective {objective}            missionEnd {mission, won}
-//   option {key, value}
+//   option {key, value}              director {event}
 
 const eventListeners = new Map(); // type -> [fn]
 

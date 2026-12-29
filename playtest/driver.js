@@ -30,11 +30,14 @@ const VIEW = `JSON.stringify({
     range: s.range || 0, weapon: s.weapon || null, blast: s.explodes || null, size: s.size, top: unitTop(u),
     objective: objectives.some(o => o.status === 'open' && OBJECTIVE_TYPES[o.type].count && countLeft(o) && (
       (o.tag && u.tag === o.tag) || (o.unitType && u.type === o.unitType))),
-    primary: objectives.some(o => o.primary && o.status === 'open' && o.tag && u.tag === o.tag) }; }),
+    primary: objectives.some(o => o.primary && objectiveLive(o) && ((o.tag && u.tag === o.tag) || (o.type === 'cull' && isHostile(u)))) }; }),
+  intel: intelSpots(), // diamonds on the map
+  contract: !!currentMission()?.intel,
   contacts: contacts().map(c => ({ x: c.x, y: c.y, err: c.err })), // blips
   crates: crates.filter(c => visible[tileIndexOf(c)]).map(c => ({ x: c.x, y: c.y })),
   objectives: objectives.map(o => ({ type: o.type, text: o.text, primary: !!o.primary, status: o.status,
-    at: o.at && { x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE } })),
+    at: o.at && { x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE },
+    locked: objectiveLocked(o), spots: objectiveSpots(o), radius: o.type === 'secure' ? secureRadius(o) : 48 })),
   explored: Array.from(explored),
 })`;
 
