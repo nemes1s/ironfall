@@ -131,6 +131,7 @@ test('nothing in the container setup opens a way in or out', () => {
   assert.equal(config.preview_urls, false);
   assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD', 'STATUS_PASSWORD']);
   assert.match(worker, /enableInternet: false/);
+  assert.match(worker, /instance: \{ vcpu: 1, memoryMib: 512, diskMb: 2000 \}/); // memory is paid for while awake, used or not
   assert.match(worker, /env: { COOP_KEY: key }/); // or a crash would end running battles
   assert.doesNotMatch(worker, /interceptOutbound|enableInternet: true/);
   assert.doesNotMatch(worker, /inspect\(\)[^']*\.image/, 'a differently spelled image name once ended running battles');

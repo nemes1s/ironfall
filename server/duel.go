@@ -35,7 +35,7 @@ var errBusy = errors.New("too many duels")
 type duels struct {
 	node    string
 	root    string
-	max     int32 // at once: a referee takes about 100 MB, and a twentieth of a fast core
+	max     int32 // at once: a referee takes up to 140 MB, and a twentieth of a fast core
 	running atomic.Int32
 }
 

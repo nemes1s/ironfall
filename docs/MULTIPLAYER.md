@@ -145,7 +145,7 @@ One Worker, `ironfall`, on one address. The page is static files; only `/rooms`,
 | In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`, and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. The password stays in the Worker. |
-| Size | One `standard-1` container (1/2 CPU, 4 GB), never more. The plan's 25 GB-hours a month are about 6 hours awake; after that about 4 cents an hour. Kept awake all month by a flood: about $26 for memory, up to $26 for CPU. Without duels `lite` would do. |
+| Size | One container with 1 CPU and 512 MB, never more. Memory is paid for while awake: the plan covers about 50 hours a month, then half a cent an hour. CPU is paid for as used: about 6 hours of a full CPU are covered, then 7 cents an hour; a duel uses perhaps a fifth of one. 100 hours a month: about $1. A flood that keeps the CPU busy all month: about $55. |
 | In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts only; Google Fonts is the one outside host. |
 
 - `go -C server run . -export ../dist` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
@@ -234,9 +234,10 @@ Rooms, seats and signs of life as in co-op. Also: `duel` (first player: make thi
 ### Measured (2026-12-29)
 | Check | Result |
 |---|---|
-| Referee, this Mac | Ready in 0.14 s, 76 MB, 10–40 ms of CPU per second of battle |
+| Referee, this Mac | Ready in 0.14 s, 76 MB at first and at most 136 MB over a full 12 minutes, 10–40 ms of CPU per second of battle |
 | Two duels in the container, 1/4 CPU | Pauses up to 0.7 s, once 1.3 s and slower than real time |
 | Same, 1/2 CPU | Real time, longest gap between reports 0.15 s |
+| Same, 1 CPU and 512 MB (what runs on Cloudflare) | Real time, longest gap 0.11 s; about 100 MB in use |
 
 Not measured: Cloudflare's own CPUs, which are likely slower. If duels stutter there, raise `instance` in `worker.mjs`.
 

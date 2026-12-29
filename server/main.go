@@ -434,7 +434,7 @@ func main() {
 	ipHeader := flag.String("ip-header", "", "header your proxy puts the player's address in; only set it behind that proxy")
 	keyFile := flag.String("key-file", "", "keeps the key that lets battles survive a restart; made if missing (or set COOP_KEY)")
 	node := flag.String("node", "node", "Node program that referees duels (referee.js)")
-	most := flag.Int("duels", 6, "duels at once; each needs about 100 MB")
+	most := flag.Int("duels", 6, "duels at once; each needs up to 140 MB")
 	export := flag.String("export", "", "write the game as static files to this folder, and stop")
 	flag.Parse()
 	key, err := signingKey(*keyFile)
