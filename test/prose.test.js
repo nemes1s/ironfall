@@ -12,18 +12,18 @@ const BAD = /undefined|\{[a-z]+\}|\bthe The\b|\s{2,}|^\s|\s$/i;
 
 const LAYOUTS = [
   {
-    spec: { seed: 42, world: 'ashfall', employer: 'unsworn', enemy: 'kade', template: 'assault' },
-    reward: 1608,
-    spawns: [['bunker', 6, 6, 'bunker'], ['turret', 12, 6], ['turret', 6, 12], ['turret', 12, 12], ['tank', 41, 30], ['tank', 25, 18], ['turret', 17, 38], ['turret', 11, 16], ['turret', 23, 18], ['barrel', 13, 9], ['barrel', 33, 27], ['depot', 19, 9, 'depot'], ['tank', 21, 16]],
-    start: [[58, 42], [56, 43], [59, 40], [55, 41]],
-    roads: [[57, 42, 33, 26], [33, 26, 7, 7], [57, 42, 13, 38], [13, 38, 7, 7]],
+    spec: {seed: 42, world: 'ashfall', employer: 'unsworn', enemy: 'kade', template: 'assault'},
+    reward: 1700,
+    spawns: [['turret', 49, 15], ['turret', 42, 17], ['bunker', 46, 18, 'bunker'], ['barrel', 47, 22], ['barrel', 44, 21], ['tank', 50, 18], ['kit111', 42, 20], ['kit111', 43, 15], ['tank', 51, 16], ['barrel', 40, 18], ['barrel', 44, 23], ['barrel', 45, 14], ['barrel', 54, 23], ['barrel', 50, 27], ['barrel', 53, 25], ['barrel', 45, 28], ['barrel', 40, 26], ['barrel', 46, 25]],
+    start: [[57, 41], [55, 42], [58, 39], [54, 40]],
+    roads: [[56, 41, 60, 26], [60, 26, 46, 18], [56, 41, 42, 33], [42, 33, 46, 18], [60, 26, 53, 26], [46, 18, 43, 25]],
   },
   {
-    spec: { seed: 7, world: 'ashfall', employer: 'empire', enemy: 'covenant', template: 'relays' },
-    reward: 1631,
-    spawns: [['relay', 23, 35, 'relay'], ['relay', 7, 15, 'relay'], ['relay', 39, 7, 'relay'], ['jammer', 25, 33], ['turret', 21, 36], ['jammer', 9, 13], ['turret', 5, 16], ['viper', 41, 5], ['turret', 37, 8], ['jammer', 31, 21], ['nest', 30, 20]],
-    start: [[58, 5], [56, 4], [59, 7], [55, 6]],
-    roads: [[57, 5, 23, 35], [23, 35, 7, 15], [57, 5, 39, 7], [39, 7, 7, 15], [39, 7, 23, 35]],
+    spec: {seed: 7, world: 'ashfall', employer: 'empire', enemy: 'covenant', template: 'relays'},
+    reward: 1571,
+    spawns: [['turret', 32, 24], ['turret', 33, 22], ['relay', 36, 26, 'relay'], ['raider', 34, 26], ['raider', 38, 24], ['jammer', 38, 28], ['relay', 46, 12, 'relay'], ['raider', 49, 12], ['kit050', 44, 14], ['relay', 10, 6, 'relay'], ['kit041', 11, 9], ['raider', 27, 15, 'courier', null, {route: [[27, 15], [56, 7]], mark: 'Courier'}]],
+    start: [[5, 43], [7, 44], [4, 41], [8, 42]],
+    roads: [[6, 43, 22, 37], [22, 37, 36, 26], [36, 26, 46, 12], [36, 26, 10, 6], [36, 26, 42, 38], [42, 38, 56, 37], [36, 26, 27, 15], [46, 12, 56, 7]],
   },
 ];
 
@@ -199,6 +199,22 @@ test('every faction has generative voice rows', () => {
     return problems;
   })()`);
   assert.deepEqual(got, []);
+});
+
+test('raid hunt and extract briefings are their own jobs, not an assault fallback', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    const line = template => generateMission({
+      seed: 9, world: START_WORLD, employer: 'ilex', enemy: 'kade', template,
+    }).briefing + ' ' + generateMission({
+      seed: 9, world: START_WORLD, employer: 'ilex', enemy: 'kade', template,
+    }).summary;
+    return { raid: line('raid'), hunt: line('hunt'), extract: line('extract'), assault: line('assault') };
+  })()`);
+  assert.notEqual(got.raid, got.assault, 'raid copy fell back to assault');
+  assert.match(got.raid, /depot|dump|fuel|magazine|yard/i, got.raid);
+  assert.match(got.hunt, /hunt|column|kill|tank|brute|patrol/i, got.hunt);
+  assert.match(got.extract, /extract|lift|leave|reach|drop zone|recover/i, got.extract);
 });
 
 test('star map cards show the short summary, briefing keeps the longer copy', () => {

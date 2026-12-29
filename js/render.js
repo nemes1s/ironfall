@@ -10,8 +10,10 @@ const overlay = document.getElementById('overlay');
 const dialog = document.getElementById('dialog');
 
 const TEAM_DOT = [PALETTE.key, PALETTE.alert, PALETTE.signal]; // minimap and unit mark colour per team
-const reachSpots = () => objectives.filter(o => o.type === 'reach' && o.status === 'open')
-  .map(o => ({ x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE }));
+const reachSpots = () => objectives.flatMap(objectiveSpots);
+// Where the briefing put an objective's targets, until that ground has been seen.
+const intelSpots = () => objectives.filter(o => o.intel && objectiveLive(o)).flatMap(o => o.intel.map(tileSpot))
+  .filter(s => !explored[tileIndexOf(s)]);
 const ROCK_HEIGHT = 26;
 function fillRoundRect(x, y, w, h, r = 2) {
   ctx.beginPath();
@@ -49,6 +51,7 @@ function drawGroundLayer() {
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = true; // blurs the one-pixel-per-tile fog into soft edges
   ctx.drawImage(fogCanvas, 0, 0, MAP_W, MAP_H, 0, 0, WORLD_W, WORLD_H);
+  drawZoneMarks();
   drawPowerMarks();
   if (option('showRange')) drawRangeRings(); // over the fog: long guns outrange their own sight
   ctx.restore();
@@ -357,6 +360,9 @@ function drawMinimap() {
   }
   m.fillStyle = PALETTE.signal;
   for (const spot of reachSpots()) m.fillRect(spot.x - 40, spot.y - 40, 80, 80);
+  m.strokeStyle = PALETTE.signal;
+  m.lineWidth = 2 / MINIMAP_SCALE;
+  for (const spot of intelSpots()) { m.beginPath(); m.arc(spot.x, spot.y, 60, 0, 7); m.stroke(); }
   m.restore();
   m.strokeStyle = '#fff';
   m.lineWidth = 1 / MINIMAP_SCALE;
@@ -386,6 +392,7 @@ function render() {
   applyPost(); // the picture so far is the world; everything after is marks on top of it
   drawContacts();
   drawTelegraphs();
+  drawIntelMarks();
   drawUnitMarks(visibleUnits);
   drawLocks(visibleUnits);
 

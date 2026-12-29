@@ -165,8 +165,8 @@ function controlsHelp() {
 function objectiveRows(list) {
   return cardGrid(list.map(o => `
     <article class="obj-card fr${o.primary ? ' primary' : ''}">
-      <small>${o.primary ? 'Primary' : 'Side'}</small>
-      <span>${o.text}</span>
+      <small>${!o.primary ? 'Side' : o.group ? 'Either' : o.after ? `Stage ${list.filter(p => p.primary).indexOf(o) + 1}` : o.id && list.some(p => p.after?.includes(o.id)) ? 'Stage 1' : 'Primary'}</small>
+      <span>${o.text}${o.deadline ? ` before ${formatTime(o.deadline)}` : ''}</span>
       ${o.reward ? `<b>+${formatCredits(o.reward)}</b>` : ''}
     </article>`).join(''));
 }
@@ -198,6 +198,7 @@ function showBriefing() {
     <article class="info-card fr">${m.briefing}</article>
     <h2>Objectives</h2>
     ${objectiveRows(m.objectives)}
+    ${m.intel?.length ? `<h2>Intel</h2>${cardGrid(m.intel.map(([title, text]) => helpCard('intel', title, text)).join(''))}` : ''}
     <h2>Pay</h2>
     ${cardGrid(
       statCard('Reward', formatCredits(m.reward), 'pay-card')

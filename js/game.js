@@ -70,10 +70,11 @@ function startMission(mission, statsFor) {
     const tile = mission.start[i] ?? mission.start[0];
     spawnUnit(mechType(id), PLAYER, spawnPoint(...tile), { slot: i, lanceId: id, stats: statsFor(id), heading: facing });
   });
-  for (const [type, tx, ty, tag, fit] of mission.spawns) {
-    const u = spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
+  objectives = []; // the last battle's director must not touch these spawns
+  for (const row of mission.spawns) {
+    const u = spawnFoe(row);
     // Two-mech Contract Run cannot chew a campaign 1000 hp bunker; scale with the lance.
-    if (type === 'bunker' && typeof contractLance === 'function') {
+    if (u.type === 'bunker' && typeof contractLance === 'function') {
       const n = contractLance();
       if (n < 4) {
         u.stats = { ...u.stats, maxHp: Math.round(UNIT_TYPES.bunker.maxHp * n / 4) };
@@ -83,6 +84,7 @@ function startMission(mission, statsFor) {
   }
 
   objectives = mission.objectives.map(o => ({ ...o, status: 'open', total: countLeft(o) }));
+  startDirector(mission);
   selected = new Set(myUnits().map(u => u.id));
   updateFog();
   updateSenses(PLAYER, true);
@@ -437,7 +439,8 @@ function thinkEnemy(u, stats, dt) {
     else { // patrol: wander around home now and then
       if ((u.wanderTimer -= dt) <= 0 && !u.path.length) {
         u.wanderTimer = 3 + random() * 4;
-        u.path = findPath(u.x, u.y, u.homeX + jitter(220), u.homeY + jitter(220));
+        if (u.route) patrolStep(u);
+        else u.path = findPath(u.x, u.y, u.homeX + jitter(220), u.homeY + jitter(220));
       }
       u.torso = turnToward(u.torso, u.heading, dt * 4);
       return;
@@ -598,7 +601,8 @@ function update(dt) {
   updateParticles(dt);
   pickUpCrates();
 
-  updateObjectives();
+  updateDirector();
+  updateObjectives(dt);
   if (phase !== 'play') return;
   if (!playerUnits().length) endMission(false);
   else if (winCountdown >= 0) { if ((winCountdown -= dt) < 0) endMission(true); }

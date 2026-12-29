@@ -64,7 +64,8 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/telegraph.js` | Targeting and movement lines |
 | `js/hud.js` | The HUD panels: counters, objectives, map/DATA tab, lance cells |
 | `js/input.js` | Camera control, mouse and touch selection and orders, keyboard |
-| `js/contracts.js` | Generated Contract Run missions from seed + template + enemy kit |
+| `js/contracts.js` | Generated Contract Run missions: jobs, biomes, layouts, threat budgets, modifiers |
+| `js/director.js` | In-battle events (reinforcements, supply drops), patrol routes and elites |
 | `js/run.js` | Contract Run save, star map, board, travel, standing, diplomacy |
 | `js/ship.js` | Dropship hulls, fittings, wear, yard repairs, buying a new ship |
 | `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / ship yard / debrief screens |
