@@ -177,6 +177,19 @@ const VALIDATE = `{
     if (!FACTIONS[w.holder]) bad('world ' + w.id + ': holder');
     if (!HOURS[w.conditions?.hour] || !AIRS[w.conditions?.air]) bad('world ' + w.id + ': conditions');
   }
+  for (const [id, job] of Object.entries(CONTRACT_JOBS)) {
+    if (!PROSE.job[id]) bad('job ' + id + ': no prose');
+    if (!CONTRACT_JOBS[job.next] || job.next === id) bad('job ' + id + ': follow-up');
+    for (const l of job.layouts) if (!LAYOUTS[l]) bad('job ' + id + ': unknown layout ' + l);
+  }
+  for (const [id, b] of Object.entries(BIOMES)) for (const l of b.layouts) if (!LAYOUTS[l]) bad('biome ' + id + ': unknown layout ' + l);
+  for (const w of WORLDS) if (!BIOMES[WORLD_BIOMES[w.id]]) bad('world ' + w.id + ': biome');
+  for (const id of Object.keys(FACTIONS)) {
+    if (!HIRE_JOBS[id]) bad('faction ' + id + ': no jobs');
+    for (const j of HIRE_JOBS[id] ?? []) if (!CONTRACT_JOBS[j]) bad('faction ' + id + ': unknown job ' + j);
+    for (const t of FACTION_ROSTERS[id] ?? []) if (!UNIT_TYPES[t]) bad('faction ' + id + ': unknown roster ' + t);
+  }
+  for (const [id, m] of Object.entries(CONTRACT_MODS)) if (!m.name || !m.text || !(m.pay > 0) || !m.apply) bad('modifier ' + id);
   if (typeof SHIPS !== 'object' || !SHIPS.skiff) bad('SHIPS.skiff missing');
   else for (const [id, ship] of Object.entries(SHIPS)) {
     if (!ship.name || !(ship.hull > 0) || !ship.mounts) bad('ship ' + id + ': name, hull, mounts');

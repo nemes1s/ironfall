@@ -27,8 +27,12 @@ test('the same seed and choices rebuild the same contract board', () => {
 test('a two-mech contract bunker has half the campaign bunker hull', () => {
   const g = loadGame();
   const got = json(g, `(() => {
-    startRun(8);
-    const assault = campaign.board.find(c => c.template === 'assault' || c.template === 'gate');
+    let assault;
+    for (const seed of [8, 1, 2, 3, 4, 5, 6, 7, 9, 11, 42]) {
+      startRun(seed);
+      assault = campaign.board.find(c => c.mission.spawns.some(s => s[0] === 'bunker'));
+      if (assault) break;
+    }
     takeContract(assault.id);
     showBriefing();
     const run = units.find(u => u.type === 'bunker');

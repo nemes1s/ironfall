@@ -185,6 +185,15 @@ const tactician = () => ({
     // Focus fire: the weakest nearby shooter, nudged toward the closest.
     if (shooters.length) {
       const target = shooters.reduce((best, e) => (e.hp + dist(e, center) * 0.4 < best.hp + dist(best, center) * 0.4 ? e : best));
+      // On contracts, a target hugging a squadmate can hold everyone's fire: step off and come again.
+      if (v.contract) {
+        if (this.stall?.id !== target.id || target.hp < this.stall.hp) this.stall = { id: target.id, hp: target.hp, t: v.time };
+        if (v.time < (this.stall.until ?? 0)) return;
+        if (v.time - this.stall.t > 10) {
+          Object.assign(this.stall, { t: v.time, until: v.time + 4 });
+          return order(ids, 'unstall' + v.time, () => d.move(target.x + (center.y - target.y), target.y - (center.x - target.x)));
+        }
+      }
       return order(ids, 'attack' + target.id, () => d.attack(target));
     }
     // Then turrets in the way, then objective targets in sight.
@@ -196,11 +205,14 @@ const tactician = () => ({
     if (target) return order(ids, 'attack' + target.id, () => d.attack(target));
 
     // Otherwise go to an open objective spot, or explore.
-    const spot = v.objectives.find(o => o.type === 'reach' && o.status === 'open')?.at;
+    const task = v.objectives.find(o => o.spots.length && !(o.radius > 48 && !o.primary));
+    const spot = task && nearest(task.spots, center);
     // Reach needs a mech within 1.5 tiles. A click on the cache can hit a barrel; once
     // that order ends the lance may sit idle just outside. Re-issue until someone is on it.
-    if (spot && !lance.some(m => dist(m, spot) < 48)) this.intent = null;
-    const goal = spot ?? this.explorer.next(v, center) ?? nearest(enemies, center);
+    if (spot && !lance.some(m => dist(m, spot) < task.radius * (task.radius > 48 ? 0.7 : 1))) this.intent = null;
+    const lead = !spot && nearest(v.intel, center);
+    if (lead && v.time - (this.leadAt ?? -99) > 8) { this.leadAt = v.time; this.intent = null; }
+    const goal = spot ?? (lead || null) ?? this.explorer.next(v, center) ?? nearest(enemies, center);
     if (goal) order(ids, `move${Math.round(goal.x)},${Math.round(goal.y)}`, () => d.move(goal.x, goal.y));
   },
 });
@@ -225,7 +237,8 @@ const rusher = () => ({
     const center = centroid(v.mine);
     const armed = v.mine.some(m => !m.disarmed); // with no gun left, go and find a repair
     const target = armed ? nearest(v.seen.filter(e => e.team === ENEMY && dist(e, center) < 420), center) : null;
-    const goal = target ? null : (armed ? null : nearest(v.crates, center)) ?? this.explorer.next(v, center) ?? nearest(v.seen.filter(e => e.team === ENEMY), center);
+    const marked = v.objectives.some(o => o.primary && o.spots.length && o.type !== 'reach') ? nearest(v.objectives.filter(o => o.primary).flatMap(o => o.spots), center) : null;
+    const goal = target ? null : (armed ? null : nearest(v.crates, center)) ?? marked ?? this.explorer.next(v, center) ?? nearest(v.seen.filter(e => e.team === ENEMY), center);
     const key = target ? 'attack' + target.id : goal && `move${Math.round(goal.x)},${Math.round(goal.y)}`;
     if (!key || key === this.intent) return;
     d.key('q');

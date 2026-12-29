@@ -142,6 +142,158 @@ const PROSE = {
         '{colour} Open the gate on {world}. {enemy} will not walk away from it. {standing}',
       ],
     },
+    raid: {
+      name: ['depot raid', 'dump cut', 'fuel burn', 'magazine hit', 'yard spark', 'dump hire', 'quiet raid', 'fuel job', 'depot drop', 'spark cut', 'dump walk', 'magazine raid'],
+      verb: ['burn the fuel depot', 'cut the dump', 'spark the magazine'],
+      summary: [
+        '{employer} wants the {enemy} depot on {place} burned {hour}.',
+        'Raid on {place}: spark the dump while {air}.',
+        '{world} raid against {enemy}; {verb}.',
+        '{colour} Fuel still sits on {place} under {enemy} guns.',
+        '{hire} Walk {place} and {verb}.',
+      ],
+      briefing: [
+        '{hire} {enemy} keeps a fuel depot on {place} at {world}. Burn the dump {hour}, while {air}.',
+        'The drop is a raid across {place}. {epithetCap} sit the magazine; {employer} wants that fuel gone {hour}.',
+      ],
+      talk: [
+        '{hire} We need the {enemy} depot on {place} gone. Burn it {hour}. {standing}',
+        '{colour} Raid the dump on {world}. {enemy} still stacks fuel there. {standing}',
+      ],
+    },
+    hunt: {
+      name: ['column hunt', 'marked kill', 'patrol cut', 'hard hunt', 'quiet hunt', 'lance hunt', 'column drop', 'kill hire', 'ridge hunt', 'patrol burn', 'hunt walk', 'mark job'],
+      verb: ['hunt the marked column', 'kill the patrol', 'cut the marked hulls'],
+      summary: [
+        '{employer} wants the {enemy} column on {place} hunted {hour}.',
+        'Hunt on {place}: kill the marked hulls while {air}.',
+        '{world} hunt against {enemy}; {verb}.',
+        '{colour} A marked {enemy} patrol still walks {place}.',
+        '{hire} Walk {place} and {verb}.',
+      ],
+      briefing: [
+        '{hire} A marked {enemy} column walks {place} at {world}. Hunt them {hour}, while {air}.',
+        'The drop is a hunt across {place}. {epithetCap} marked the patrol; {employer} wants those hulls dead {hour}.',
+      ],
+      talk: [
+        '{hire} Hunt the marked {enemy} column on {place}. Kill them {hour}. {standing}',
+        '{colour} The {enemy} patrol on {world} is marked. Cut it {hour}. {standing}',
+      ],
+    },
+    extract: {
+      name: ['cargo lift', 'hot extract', 'recovery run', 'quiet extract', 'ridge lift', 'extract hire', 'salvage lift', 'lift window', 'long way out', 'extract drop', 'carry out', 'ridge extract'],
+      verb: ['recover the cargo and lift out', 'carry the load to the lift', 'bring the cargo home'],
+      summary: [
+        '{employer} left cargo on {place} and wants it lifted out {hour}.',
+        'Extract on {world}: {verb} while {air}.',
+        'Recover the load on {place} for {employer} before {enemy} claims it.',
+        '{colour} The cargo on {place} sits on {enemy} ground.',
+        '{hire} Walk {place} and {verb}.',
+      ],
+      briefing: [
+        '{hire} Stranded cargo waits on {place} at {world}. Recover it {hour} and carry it to the lift; {air}. Touching it will bring {enemy} running.',
+        '{employer} needs a load off {place}. {epithetCap} watch the cargo. Lift out {hour}; {air}.',
+      ],
+      talk: [
+        '{hire} Our cargo is stranded on {place} under {enemy} guns. Recover it and reach the lift {hour}. {standing}',
+        '{colour} Carry our load off {world}. {enemy} will come the moment you touch it. {standing}',
+      ],
+    },
+    holdout: {
+      name: ['uplink hold', 'long watch', 'held ground', 'stand fast', 'signal hold', 'hold the line', 'uplink watch', 'hard stand', 'last post', 'open channel', 'hold job', 'steady hold'],
+      verb: ['hold the uplink', 'keep the channel open', 'stand on the uplink'],
+      summary: [
+        '{employer} needs the uplink on {place} held against {enemy}.',
+        'Holdout on {world}: {verb} while {air}.',
+        'Stand on {place} {hour} until the uplink is through.',
+        '{colour} {enemy} will come for the uplink on {place}.',
+        '{hire} Take {place} and {verb}.',
+      ],
+      briefing: [
+        '{hire} An uplink on {place} at {world} has to stay live. Hold it {hour}; {air}. {enemy} will send wave after wave.',
+        'The job is to stand still on {place}. {epithetCap} will try to push you off the uplink. {employer} pays when the signal is through.',
+      ],
+      talk: [
+        '{hire} Hold our uplink on {place} until the signal is through. {enemy} will contest it. {standing}',
+        '{colour} Stand on {world} and do not give ground. {enemy} is already moving. {standing}',
+      ],
+    },
+    recon: {
+      name: ['survey sweep', 'long look', 'quiet survey', 'map run', 'scout line', 'ground truth', 'recon walk', 'three marks', 'blind survey', 'look hire', 'far eyes', 'chart run'],
+      verb: ['survey the marked sites', 'walk the survey line', 'map what holds the ground'],
+      summary: [
+        '{employer} wants eyes on {place} {hour}.',
+        'Recon on {world}: {verb} while {air}.',
+        'Scout {enemy} ground on {place} for {employer}.',
+        '{colour} Nobody has mapped {place} since {enemy} took it.',
+        '{hire} Cross {place} and {verb}.',
+      ],
+      briefing: [
+        '{hire} {employer} has no picture of {place} at {world}. Survey every marked site {hour}; {air}. You need not win the fight.',
+        'A recon across {place}. {epithetCap} patrol between the sites. Get eyes on each and leave.',
+      ],
+      talk: [
+        '{hire} We are blind on {place}. Survey the marked sites and tell us what {enemy} keeps there. {standing}',
+        '{colour} Walk {world} and look. Fighting {enemy} is optional. {standing}',
+      ],
+    },
+    bounty: {
+      name: ['head price', 'one name', 'bounty mark', 'cut the head', 'named kill', 'price on plate', 'officer down', 'bounty run', 'single mark', 'warrant', 'red warrant', 'settled debt'],
+      verb: ['kill the commander', 'collect the bounty', 'take the head off the column'],
+      summary: [
+        '{employer} has put a price on the {enemy} commander at {place}.',
+        'Bounty on {world}: {verb} while {air}.',
+        'One {enemy} officer on {place}. The rest can walk.',
+        '{colour} The commander on {place} is worth more dead.',
+        '{hire} Find the commander on {place} {hour}.',
+      ],
+      briefing: [
+        '{hire} The {enemy} commander holds court on {place} at {world}. Kill that one hull {hour}; {air}. The escort does not matter.',
+        'A warrant for one officer on {place}. {epithetCap} guard the commander. {employer} pays on the wreck.',
+      ],
+      talk: [
+        '{hire} There is a price on the {enemy} commander at {place}. Bring that hull down {hour}. {standing}',
+        '{colour} One officer of {enemy} on {world}. End them and the bounty is yours. {standing}',
+      ],
+    },
+    sweep: {
+      name: ['clear sweep', 'thin the line', 'cull', 'open sweep', 'attrition', 'break their back', 'sweep job', 'hard sweep', 'count the wrecks', 'wide cut', 'field clear', 'sweep hire'],
+      verb: ['thin their line', 'break their strength', 'clear the field'],
+      summary: [
+        '{employer} wants {enemy} strength on {place} broken {hour}.',
+        'Sweep on {world}: {verb} while {air}.',
+        'Clear {enemy} squads off {place} for {employer}.',
+        '{colour} Too many {enemy} guns walk {place}.',
+        '{hire} Cross {place} and {verb}.',
+      ],
+      briefing: [
+        '{hire} {enemy} squads are spread across {place} at {world}. Break enough of them {hour} and the rest will pull back; {air}.',
+        'No single target on {place}. {epithetCap} hold it in numbers. {employer} pays by the count of wrecks.',
+      ],
+      talk: [
+        '{hire} {enemy} has spread across {place}. Break their squads {hour} and they will withdraw. {standing}',
+        '{colour} Sweep {world} clean of {enemy} guns. We will count the wrecks. {standing}',
+      ],
+    },
+    gambit: {
+      name: ['two ways', 'open terms', 'gambit', 'either road', 'free hand', 'fork in terms', 'double play', 'choice cut', 'loose brief', 'gambit hire', 'second door', 'open brief'],
+      verb: ['break the post or tap it', 'pick your way in', 'choose the cheaper wound'],
+      summary: [
+        '{employer} offers two ways to hurt {enemy} on {place}.',
+        'Gambit on {world}: {verb} while {air}.',
+        'Wreck the {enemy} post on {place}, or steal what it knows.',
+        '{colour} Either result on {place} pays the same.',
+        '{hire} Two targets on {place}; {verb}.',
+      ],
+      briefing: [
+        '{hire} {enemy} runs {place} at {world} from one post and one data line. Destroy the post or hold the tap {hour}; {air}. Either one settles the contract.',
+        'Open terms on {place}. {epithetCap} guard both. {employer} leaves the choice to the lance.',
+      ],
+      talk: [
+        '{hire} Hurt {enemy} on {place} however you like. Wreck their post or drain their data. {standing}',
+        '{colour} Two doors into {enemy} on {world}. Walk through either one. {standing}',
+      ],
+    },
   },
   civil: {
     name: ['claimant break', 'own-colour cut', 'split hire', 'succession job'],
@@ -400,10 +552,11 @@ function brokerProse({ seed = 1, world = START_WORLD, a, b } = {}) {
 
 function takeTalkProse(job, standing = 0, depth = 0) {
   if (!job) return '';
-  return contractProse({
+  const line = contractProse({
     seed: job.seed, world: job.world, employer: job.employer, enemy: job.enemy,
     template: job.template, standing, depth,
   }).talk;
+  return job.chain ? `Your work at ${job.chain} opened a door. ${line}` : line;
 }
 
 function crewProse(hand) {

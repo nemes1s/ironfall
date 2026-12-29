@@ -81,7 +81,7 @@ for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 664 }]) 
   next('range', () => { pick(id('lancer')); assert.ok(d.attack(foe())); });
   next('sight', () => { pick(id('hare')); d.move(spot().x, spot().y); });
   next('lob', () => { pick(id('mortar')); assert.ok(d.attack(foe())); }, 90);
-  assert.ok(g.run("(o => Math.hypot(o.x - playerUnits().find(u => u.type === 'mortar').x, o.y - playerUnits().find(u => u.type === 'mortar').y))(lessonSpot(currentLesson()) ?? tileCentre(TOUR.objectives[6].spawns[0].slice(1)))") < g.run('ULTIMATES.mortar.range'), 'the depot is out of the barrage\'s reach: shells would fall short');
+  assert.ok(g.run("(o => Math.hypot(o.x - playerUnits().find(u => u.type === 'mortar').x, o.y - playerUnits().find(u => u.type === 'mortar').y))(lessonSpot(currentLesson()) ?? tileSpot(TOUR.objectives[6].spawns[0].slice(1)))") < g.run('ULTIMATES.mortar.range'), 'the depot is out of the barrage\'s reach: shells would fall short');
   next('power', () => { const s = spot(); d.power(id('mortar'), d.view(), s.x, s.y); });
   next('heat', () => { all(); d.heatOverride(); });
   next('cool', () => { all(); d.heatOverride(); });

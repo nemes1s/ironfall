@@ -49,8 +49,8 @@ const LESSONS = {
     done: foesGone,
   },
   repair: {
-    begin: o => { crates.push(tileCentre(o.at)); },
-    done: o => { const { x, y } = tileCentre(o.at); return !crates.some(c => c.x === x && c.y === y); },
+    begin: o => { crates.push(tileSpot(o.at)); },
+    done: o => { const { x, y } = tileSpot(o.at); return !crates.some(c => c.x === x && c.y === y); },
   },
 };
 
@@ -62,14 +62,17 @@ function chartAround({ x, y }) {
 
 // Where a lesson happens: its `at` tile, or else its target.
 function lessonSpot(o) {
-  if (o.at) return tileCentre(o.at);
+  if (o.at) return tileSpot(o.at);
   const foe = lessonFoes(o)[0];
   return foe ? { x: foe.x, y: foe.y } : null;
 }
 
 OBJECTIVE_TYPES.lesson = {
   fields: ['lesson', 'mouse', 'touch', 'tip'],
-  spot: o => (o === currentLesson() ? lessonSpot(o) : null),
+  spots: o => { // in tiles; a target on the move is between them
+    const at = o === currentLesson() && lessonSpot(o);
+    return at ? [[at.x / TILE - 0.5, at.y / TILE - 0.5]] : [];
+  },
   check: o => {
     if (o !== currentLesson()) return null; // one at a time
     const rules = LESSONS[o.lesson];
@@ -79,7 +82,7 @@ OBJECTIVE_TYPES.lesson = {
         const foe = spawnFoe([type, x, y, o.lesson]);
         if (!o.hidden) chartAround(foe);
       }
-      for (const tile of o.chart ?? []) chartAround(tileCentre(tile));
+      for (const tile of o.chart ?? []) chartAround(tileSpot(tile));
       rules.begin?.(o);
       return null;
     }
