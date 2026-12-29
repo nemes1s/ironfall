@@ -40,6 +40,7 @@ function start(saved) {
     overlay.hidden = true;
     updateFog();
     updateSenses(PLAYER, true);
+    renderTour();
     if (saved.phase === 'paused') togglePause();
     for (const [i, fall, dir] of saved.felled ?? []) if (trees[i]) Object.assign(trees[i], { hit: true, fall, dir });
   }

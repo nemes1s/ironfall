@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-29 Feat: a new player met every rule at once on Landfall→optional Training tour (`TOUR` missions.js, `LESSONS` tour.js): 11 lessons as `lesson` objectives, each target spawns when asked for; first visit leads with it, later a button on the title; stock lance, no save touched. Rsn: user asked for an intro that explains movement, targeting, powers, line of sight, range, heat and damage. Gate: test/tour.test.js (red first; also red: barrage out of reach shelled the Hare, Raiders killed it alone)
+
 2026-12-28 Fix: `/status` opened with the creator password, which friends get→its own `STATUS_PASSWORD`, own guess limit; a deploy without both passwords stops before it changes anything. Rsn: user shares the creator password. Gate: test/gate.test.js status page (red first)
 
 2026-12-28 Feat: no way to see whether a deploy would end a battle→`/status`: players, battles, names, behind HTTP sign-in with the creator password; no links shown, never wakes the server. Rsn: user asked for a console. Gate: test/gate.test.js status page, server/room_test.go TestStatus (red first)
@@ -76,5 +78,3 @@
 2026-12-25 Feat: mechs had no strong move of their own→one ultimate each (`ULTIMATES`, powers.js), `F` / Power button, PWR on cells; bots use them; recharge 100s, as 75s won 87% on hard (band 30–85). Rsn: user asked to spice up controlling a mech. Gate: test/powers.test.js, playtest:power + mutant
 
 2026-12-25 Ref: input changed units directly→`applyOrder` (orders.js), the one door for player actions; `fogTimer` reset per battle, or two players' last battles would split co-op. Rsn: co-op sends orders. Gate: test/orders.test.js (red first)
-
-2026-12-25 Tool: every headless game took 1.8 s to start→`clamp` binds min/max once, same results, about 1 s. Rsn: user said commands are slow. Gate: none, speed only

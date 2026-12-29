@@ -2,10 +2,12 @@
 // a new kind is a new entry here, nothing else changes.
 //   fields  keys a mission must give it (checked by test/content.test.js)
 //   count   targets still standing, shown as progress; optional
+//   spot    the place to mark on the ground and minimap while open, or null; optional
 //   check   'done' or 'failed' once settled, otherwise null; runs every tick
 //   settle  still-open objectives of this kind count as done when the mission is won
 
 const unitsLeft = match => units.filter(u => u.hp > 0 && match(u)).length;
+const tileCentre = ([x, y]) => ({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE });
 const doneWhenNoneLeft = o => countLeft(o) ? null : 'done';
 
 const OBJECTIVE_TYPES = {
@@ -21,8 +23,9 @@ const OBJECTIVE_TYPES = {
   },
   reach: {
     fields: ['at'],
+    spot: o => tileCentre(o.at),
     check: o => {
-      const spot = { x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE };
+      const spot = tileCentre(o.at);
       return playerUnits().some(u => distance(u, spot) < TILE * 1.5) ? 'done' : null;
     },
   },

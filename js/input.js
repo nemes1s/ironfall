@@ -106,7 +106,11 @@ function centerCameraOn(ids, screenX = viewW / 2) {
   const group = ids.map(liveUnit).filter(Boolean);
   if (!group.length) return;
   const avg = key => group.reduce((sum, u) => sum + u[key], 0) / group.length;
-  const [sx, sy] = toScreen(avg('x'), avg('y')), [, h] = viewSpan();
+  centerCameraAt(avg('x'), avg('y'), screenX);
+}
+
+function centerCameraAt(x, y, screenX = viewW / 2) {
+  const [sx, sy] = toScreen(x, y), [, h] = viewSpan();
   camera.x = sx - screenX / camera.zoom;
   camera.y = sy - h / 2;
   clampCamera();
@@ -364,7 +368,7 @@ document.getElementById('cmds').addEventListener('click', e => {
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (key === '`' || e.target.closest?.('#debug')) return; // the tuning menu's own (debug.js)
-  if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs')) return; // Space works the controls there
+  if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs, #tour')) return; // Space works the controls there
   if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
   if (key === 'escape') { // with the Options panel open, Esc only closes that
     if (phase === 'play' && liveUnit(aiming)) { aiming = -1; return; }

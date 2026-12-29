@@ -30,7 +30,7 @@ function valueNoise(cell, rand = random) {
 
 // Builds the terrain for a mission's map definition (see missions.js).
 // The seed is fixed per mission, so its map always comes out the same.
-function generateMap({ seed, roads, clearings }) {
+function generateMap({ seed, roads, clearings, rocks = [] }) {
   seedRandom(seed);
   const elevation = valueNoise(6), detail = valueNoise(3), vegetation = valueNoise(5);
   terrain = new Uint8Array(MAP_W * MAP_H);
@@ -58,6 +58,7 @@ function generateMap({ seed, roads, clearings }) {
     }
   }
   for (const [x, y, r] of clearings) fillCircle(x, y, r, TERRAIN.GROUND);
+  for (const [x, y, r] of rocks) fillCircle(x, y, r, TERRAIN.ROCK);
 }
 
 // Closest walkable tile to (tx, ty), searching outward in square rings.

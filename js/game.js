@@ -52,6 +52,11 @@ function applyFitStats(u) {
   u.stats = next;
 }
 
+// One row of a mission's `spawns`.
+function spawnFoe([type, tx, ty, tag, fit]) {
+  return spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
+}
+
 // Sets up a fresh battle for `mission`. `statsFor(type)` gives each player mech's upgraded stats.
 function startMission(mission, statsFor) {
   generateMap(mission.map);
@@ -70,8 +75,8 @@ function startMission(mission, statsFor) {
     const tile = mission.start[i] ?? mission.start[0];
     spawnUnit(mechType(id), PLAYER, spawnPoint(...tile), { slot: i, lanceId: id, stats: statsFor(id), heading: facing });
   });
-  for (const [type, tx, ty, tag, fit] of mission.spawns) {
-    const u = spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty), { tag, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
+  for (const row of mission.spawns) {
+    const u = spawnFoe(row), { type } = u;
     // Two-mech Contract Run cannot chew a campaign 1000 hp bunker; scale with the lance.
     if (type === 'bunker' && typeof contractLance === 'function') {
       const n = contractLance();

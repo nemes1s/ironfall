@@ -43,7 +43,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/events.js` | Event bus (`on`, `off`, `emit`): mission start/end, fire, damage, destroy, objective |
 | `js/tuning.js` | Registry of every look-and-feel parameter, edited in the debug menu |
 | `js/options.js` | The Options panel and its saved settings, including difficulty (tuned in `DIFFICULTY` in `js/config.js`) |
-| `js/missions.js` | The campaign: maps, spawns, objectives and rewards per mission |
+| `js/missions.js` | The campaign and the training tour: maps, spawns, objectives and rewards per mission |
 | `js/world.js` | Houses, Empire, Covenant, minor polities, worlds and jump lanes |
 | `js/objectives.js` | Objective types (destroy, reach, no losses, time…) and how they are checked |
 | `js/map.js` | Map generation, ground painting, walkability, A* pathfinding |
@@ -56,6 +56,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/game.js` | Game state, fog of war, combat, explosives, AI, movement, the update tick |
 | `js/powers.js` | The four ultimates |
 | `js/orders.js` | The one door for everything a player does to a battle |
+| `js/tour.js` | The training tour: lesson rules, the panel, the first-visit hint |
 | `js/coop.js` | Co-op: lobby, turns, snapshots; its server is `server/` |
 | `js/post.js` | WebGL post pass: two unsharp masks and the colour grade |
 | `js/render.js` | Drawing the world and the minimap |

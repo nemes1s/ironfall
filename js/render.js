@@ -10,8 +10,7 @@ const overlay = document.getElementById('overlay');
 const dialog = document.getElementById('dialog');
 
 const TEAM_DOT = [PALETTE.key, PALETTE.alert, PALETTE.signal]; // minimap and unit mark colour per team
-const reachSpots = () => objectives.filter(o => o.type === 'reach' && o.status === 'open')
-  .map(o => ({ x: (o.at[0] + 0.5) * TILE, y: (o.at[1] + 0.5) * TILE }));
+const reachSpots = () => objectives.flatMap(o => (o.status === 'open' && OBJECTIVE_TYPES[o.type].spot?.(o)) || []);
 const ROCK_HEIGHT = 26;
 function fillRoundRect(x, y, w, h, r = 2) {
   ctx.beginPath();

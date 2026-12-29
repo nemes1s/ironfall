@@ -28,7 +28,7 @@ function savedCampaign() {
   return null;
 }
 function saveCampaign() {
-  if (mode === 'coop') return;
+  if (mode === 'coop' || mode === 'tour') return;
   if (mode === 'run') { saveRun(); return; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(campaign)); } catch {}
 }
@@ -36,7 +36,7 @@ let campaign = loadCampaign();
 
 const currentMission = () => mode === 'run'
   ? (campaign.contract?.mission ?? campaign.board?.[0]?.mission ?? MISSIONS[0])
-  : MISSIONS[campaign.mission];
+  : mode === 'tour' ? TOUR : MISSIONS[campaign.mission];
 const formatCredits = n => `${Math.round(n).toLocaleString('en-US')} cr`;
 
 // ---- Upgrades -------------------------------------------------------------------
@@ -173,6 +173,7 @@ function objectiveRows(list) {
 
 // Builds the mission's battlefield (it shows behind the briefing) and describes it.
 function showBriefing() {
+  if (mode === 'tour') return startTour();
   phase = 'brief';
   if (mode === 'run' && !campaign.contract) return showStarMap();
   const m = currentMission();
@@ -409,7 +410,7 @@ function togglePause() {
   drag = null; // letting go of the mouse now must not give an order
   showScreen(`
     <h1>Paused</h1>
-    ${screenNav(`<button class="start-button" data-action="resume" data-focus>Resume</button>`)}
+    ${screenNav(`<button class="start-button" data-action="resume" data-focus>Resume</button>${mode === 'tour' ? '<button class="secondary" data-action="tour-leave">Leave tour</button>' : ''}`)}
     ${controlsHelp()}`, true);
 }
 
@@ -421,6 +422,7 @@ function endMission(won) {
   const m = currentMission(), time = formatTime(missionTime);
   if (won) settleObjectives();
   if (mode === 'coop') { emit('missionEnd', { mission: m, won }); endCoopBattle(won); return; }
+  if (mode === 'tour') { emit('missionEnd', { mission: m, won }); endTour(won); return; }
   if (won) {
     snapshotLance(); recoverSalvage();
     if (mode === 'run') { settleRunLance(true); settleCrewBattle(); settleCrewUpkeep(); refreshHirePool(); }
@@ -522,6 +524,7 @@ dialog.addEventListener('click', e => {
   const { action, mech, upgrade } = button.dataset;
 
   if (Object.hasOwn(COOP_ACTIONS, action)) COOP_ACTIONS[action](button);
+  else if (Object.hasOwn(TOUR_ACTIONS, action)) TOUR_ACTIONS[action]();
   else if (action === 'deploy') { phase = 'play'; overlay.hidden = true; centerCameraOn([...selected]); }
   else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();

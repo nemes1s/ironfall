@@ -13,6 +13,8 @@
 //     reach       a mech gets to tile `at`
 //     noLosses    no mech destroyed
 //     time        won within `limit` seconds
+//     lesson      a step of the training tour (tour.js)
+//   map.rocks      [x, y, radius] rock put on top of everything else; optional
 
 const MISSIONS = [
   {
@@ -96,3 +98,57 @@ const MISSIONS = [
     ],
   },
 ];
+
+// The training tour (tour.js): one lesson per objective, in order. `lesson` names its rule in
+// LESSONS; `mouse` and `touch` say what to do, `tip` why. `at` is a marked tile; `chart`
+// tiles are lifted out of the fog; `spawns`
+// [type, x, y] arrive when the lesson begins, in view unless `hidden`. Not in MISSIONS: the campaign doesn't count it.
+const TOUR = {
+  name: 'Training tour',
+  conditions: { hour: 'noon', air: 'dust' },
+  briefing: 'A walk through everything a lance can do.',
+  reward: 0,
+  map: {
+    seed: 4242,
+    roads: [[12, 34, 30, 26], [30, 26, 50, 22]],
+    clearings: [[13, 33, 6], [20, 29, 7], [28, 25, 9], [38, 27, 9], [46, 22, 8], [34, 36, 6]],
+    rocks: [[37, 24, 1], [36, 26, 1], [36, 28, 1], [37, 30, 1]],
+  },
+  start: [[13, 32], [15, 34], [12, 34], [14, 36]],
+  spawns: [],
+  objectives: [
+    { primary: true, type: 'lesson', lesson: 'select', text: 'Pick a mech',
+      mouse: 'Click the Hare, or press 1.', touch: 'Tap the Hare, or its card below.',
+      tip: 'Orders go to the picked mechs. Drag a box to pick several, or use All for the whole lance.' },
+    { primary: true, type: 'lesson', lesson: 'move', at: [20, 29], text: 'Move',
+      mouse: 'Press Q for the whole lance, then click the ground at the marker.', touch: 'Tap All, then tap the ground at the marker.',
+      tip: 'Scrub slows mechs down. Rock and water stop them.' },
+    { primary: true, type: 'lesson', lesson: 'attack', spawns: [['relay', 29, 26]], text: 'Attack a target',
+      mouse: 'Press Q, then click the relay tower.', touch: 'Tap All, then tap the relay tower.',
+      tip: 'Mechs walk until the target is in range, then fire. Left alone, they shoot any enemy they can reach.' },
+    { primary: true, type: 'lesson', lesson: 'range', spawns: [['barrel', 31, 19]], text: 'Use range',
+      mouse: 'Press 3 for the Lancer, then click the fuel barrel.', touch: 'Tap the Lancer, then tap the fuel barrel.',
+      tip: 'The dashed circle is its range. The Lancer reaches far, the Bulwark must get close. Barrels explode and hurt anyone nearby, so shoot them from a distance.' },
+    { primary: true, type: 'lesson', lesson: 'sight', hidden: true, at: [41, 22], chart: [[36, 23], [36, 27], [36, 31]], spawns: [['relay', 39, 27]], text: 'Find a line of sight',
+      mouse: 'Press 1 for the Hare, then click the marker past the rocks.', touch: 'Tap the Hare, then tap the marker past the rocks.',
+      tip: 'Rock blocks sight and direct fire. A second tower hides behind it. The Hare sees furthest, so send it to look.' },
+    { primary: true, type: 'lesson', lesson: 'lob', spawns: [['relay', 39, 25]], text: 'Fire over rock',
+      mouse: 'Press 4 for the Mortar, then click the new tower behind the rocks.', touch: 'Tap the Mortar, then tap the new tower behind the rocks.',
+      tip: 'Mortar shells fly over rock while another mech spots. Every other gun needs a clear line.' },
+    { primary: true, type: 'lesson', lesson: 'power', spawns: [['depot', 34, 36], ['barrel', 36, 37], ['barrel', 33, 38]], text: 'Use a power',
+      mouse: 'Press 4 for the Mortar, then F, then click the fuel depot.', touch: 'Tap the Mortar, tap Power, then tap the fuel depot.',
+      tip: 'Each mech has one power. This one is a barrage: it reaches as far as the dotted circle and hurts friends too. PWR on the card lights up when it is ready. We charged it for you.' },
+    { primary: true, type: 'lesson', lesson: 'heat', spawns: [['relay', 32, 30]], text: 'Push the heat',
+      mouse: 'Press Q, then H to override.', touch: 'Tap All, then Override.',
+      tip: 'Firing makes heat, shown on each card. Near the limit guns wait to cool, so we ran yours hot. Override fires anyway, but guns can jam, shut down and burn the mech.' },
+    { primary: true, type: 'lesson', lesson: 'cool', text: 'Let the guns cool',
+      mouse: 'Press H again to end the override.', touch: 'Tap Override again to end it.',
+      tip: 'Save it for a kill you need right now. Guns that hold fire never overheat.' },
+    { primary: true, type: 'lesson', lesson: 'damage', spawns: [['raider', 33, 37], ['raider', 35, 37]], text: 'Take some damage',
+      mouse: 'Two Raiders are coming. Press Q, then click one to focus fire.', touch: 'Two Raiders are coming. Tap All, then tap one to focus fire.',
+      tip: 'Each hit lands on one part. On the card it turns orange, then red, then dark. Lose an arm and its gun goes, lose a leg and it limps, lose the torso or reactor and it dies. Armor is thickest in front.' },
+    { primary: true, type: 'lesson', lesson: 'repair', at: [31, 24], text: 'Repair',
+      mouse: 'Press 2 for the Bulwark, then click the crate.', touch: 'Tap the Bulwark, then tap the crate.',
+      tip: 'A crate repairs every part still attached. Send one mech: a group forms up around the spot. Wrecks sometimes drop crates too.' },
+  ],
+};
