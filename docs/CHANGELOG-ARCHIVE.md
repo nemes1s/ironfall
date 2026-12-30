@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-26 Fix: run Refit left the big diagram blank→bay canvas names the chassis and the hangar id (`data-type`/`data-mech`), same as the lance chips. Rsn: Contract Run keys are `m1`…, so `previewMech` looked up `BODIES.m3`. Gate: test/doll.test.js run refit diagram uses the hangar chassis (red: data-type="m1")
+
 2026-12-26 Fix: quad and hex paperdolls were a slanted row of diamonds→top-down rest-pose boxes, front at the top, each leg its own pad. Rsn: lab capture of Harrier 2 and Mule 3 did not read as walkers. Gate: test/doll.test.js quad and hex diagrams read as top-down walkers (red: quad legs sit in one row), quad-doll-pixels.js
 
 2026-12-26 Fix: kit quads and hexes read as bipeds→idle feet plant farther apart and the damage diagram uses a rear-three-quarter so front and back legs stay separate. Rsn: uncached battle capture showed Harrier 2 and Mule 3 as two-legged. Gate: test/kits.test.js idle quads and hexes keep neighbouring feet apart on screen (red: quad min 3.53), test/doll.test.js quad and hex diagrams keep front and back legs apart (red: quadFL=quadBL)
