@@ -4,6 +4,7 @@ const CREW_FIRST = ['Ash', 'Bren', 'Calder', 'Dara', 'Edda', 'Fenn', 'Hale', 'Ir
 const CREW_LAST = ['Vale', 'Keel', 'Rook', 'Moth', 'Dusk', 'Reed', 'Pike', 'Wren', 'Holt', 'Senn'];
 const CREW_ROLES = ['pilot', 'tech', 'talker'];
 
+const CREW_PAY = { hire: [250, 200], upkeep: [70, 40] }; // [least, spread]
 let nextCrewId = 1;
 
 const crewById = id => (campaign.crew || []).find(c => c.id === id) || (campaign.hirePool || []).find(c => c.id === id);
@@ -22,8 +23,8 @@ function makeCrew({ seed = 1, i = 0, origin = 'unsworn', salt = 'crew' } = {}) {
     id: 'c' + nextCrewId++,
     name, role, origin,
     canPilot: role === 'pilot' || rand() < 0.35,
-    hire: 80 + Math.floor(rand() * 90),
-    upkeep: 18 + Math.floor(rand() * 16),
+    hire: CREW_PAY.hire[0] + Math.floor(rand() * CREW_PAY.hire[1]),
+    upkeep: CREW_PAY.upkeep[0] + Math.floor(rand() * CREW_PAY.upkeep[1]),
     loyalty: 3,
     wound: 0,
     skill: 0.08 + rand() * 0.08,

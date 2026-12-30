@@ -104,17 +104,17 @@ test('kit drone bays follow role, morph and look, and kinds stay filtered', () =
       fitAssault: !!BODIES.kit001.mounts.bay,
     };
   })()`);
-  assert.deepEqual(got.dart, ['recon']);
-  assert.deepEqual(got.gunbird, ['recon', 'decoy']);
-  assert.deepEqual(got.bruiser, ['picket']);
-  assert.deepEqual(got.quad, ['recon', 'picket']);
-  assert.deepEqual(got.hex, ['picket']);
+  assert.deepEqual(got.dart, ['recon', 'relay']);
+  assert.deepEqual(got.gunbird, ['recon', 'decoy', 'relay']);
+  assert.deepEqual(got.bruiser, ['picket', 'relay']);
+  assert.deepEqual(got.quad, ['recon', 'picket', 'relay']);
+  assert.deepEqual(got.hex, ['picket', 'relay']);
   assert.equal(got.assault, null);
   assert.equal(got.chickenSniper, null);
-  assert.deepEqual(got.marksman, ['spotter']);
-  assert.deepEqual(got.artyEven, ['spotter']);
+  assert.deepEqual(got.marksman, ['spotter', 'strike']);
+  assert.deepEqual(got.artyEven, ['spotter', 'loiter', 'strike']);
   assert.equal(got.artyOdd, null);
-  assert.deepEqual(got.hexArty, ['loiter', 'spotter']);
+  assert.deepEqual(got.hexArty, ['loiter', 'spotter', 'strike']);
   assert.deepEqual(got.stocked, []);
   assert.deepEqual(got.hare, ['recon', 'decoy', 'relay']);
   assert.deepEqual(got.lancer, ['spotter']);

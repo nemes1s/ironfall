@@ -127,7 +127,7 @@ function settleRunLance(won) {
       if (!u || u.hp <= 0 || saved?.wrecked) wrecked.push(id);
     }
     dropDeployed(wrecked);
-    fieldRepairAll();
+    surfFieldRepair();
     syncHangarFromMaps();
   }
   return fightableHangar().length === 0;

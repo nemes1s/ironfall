@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { loadGame } = require('./harness');
 const { parseButtons } = require('../playtest/driver');
 
-const TABS = ['starmap', 'hangar', 'yard', 'jump', 'diplomacy'];
+const TABS = ['surface', 'hangar', 'yard', 'jump', 'diplomacy'];
 const navOf = (html, cls) => html.match(new RegExp(`<nav class="[^"]*${cls}[^"]*"[^>]*>([\\s\\S]*?)</nav>`))?.[1] ?? '';
 const actions = html => parseButtons(html).map(b => b.action);
 const current = html => [...html.matchAll(/<button\b([^>]*aria-current="page"[^>]*)>/g)].map(m => m[1].match(/data-action="([^"]+)"/)[1]);
@@ -23,7 +23,8 @@ const open = () => {
 test('every hub screen carries the same five tabs and marks where you are', () => {
   const { g, html } = open();
   const screens = [
-    ['showStarMap()', 'starmap', []],
+    ['showStarMap()', 'surface', ['surface', 'starmap']],
+    ['showSurface()', 'surface', ['surface', 'starmap']],
     ['showHangar()', 'hangar', ['hangar', 'lab', 'heraldry']],
     ['showLab()', 'hangar', ['hangar', 'lab', 'heraldry']],
     ['showRefit(lanceIds()[0])', 'hangar', ['hangar', 'lab', 'heraldry']],

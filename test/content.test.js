@@ -115,7 +115,11 @@ const VALIDATE = `{
     if (item.role === 'weapon' && !(WEAPON_KINDS.includes(item.kind) && item.damage > 0 && item.reload > 0 && item.range > 0 && item.heat > 0))
       bad(where + ': weapon needs kind, damage, reload, range and heat');
     if (item.role === 'droneBay' && !(DRONES[item.kind] && item.ammo > 0)) bad(where + ': needs a drone kind and ammo');
+    if (!SCRAP_CORES.includes(id) && !(item.price > 0)) bad(where + ': keepable items need a price');
+    if (item.rare && (item.shop || !SCRAP_BUILDS[id])) bad(where + ': rare items are built from scrap, not sold');
   }
+  for (const [id, b] of Object.entries(SCRAP_BUILDS)) if (!ITEMS[id]?.rare || !(b.scrap > 0 && b.credits > 0)) bad('scrap build ' + id);
+  for (const risk of Object.keys(CONTRACT_RISKS)) if (!(SCRAP_PICKS[risk] > 0)) bad('no salvage picks for risk ' + risk);
 
   for (const [key, up] of Object.entries(UPGRADES)) {
     if (up.cost.length !== MAX_UPGRADE_LEVEL) bad('upgrade ' + key + ': needs ' + MAX_UPGRADE_LEVEL + ' costs');

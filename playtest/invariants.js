@@ -76,6 +76,8 @@ const SNAPSHOT = `JSON.stringify((() => {
   for (const what of globalThis.__badFire?.splice(0) ?? []) bad.push(['fired-module', what]);
   for (const what of globalThis.__badSalvage?.splice(0) ?? []) bad.push(['salvage', what]);
   for (const s of campaign.stores || []) if (!(s.condition > 0) || !ITEMS[s.item]) bad.push(['salvage', 'store ' + s.item + ' at ' + s.condition]);
+  else if (!(ITEMS[s.item].price > 0)) bad.push(['salvage', 'store ' + s.item + ' worth nothing']);
+  if (!((campaign.scrap ?? 0) >= 0)) bad.push(['salvage', 'scrap ' + campaign.scrap]);
   for (const what of globalThis.__badArmor?.splice(0) ?? []) bad.push(['armor', what]);
   for (const what of globalThis.__badPower?.splice(0) ?? []) bad.push(['power', what]);
   for (const what of globalThis.__badSteer?.splice(0) ?? []) bad.push(['missile', what]);
@@ -191,36 +193,60 @@ class Watcher {
       }); }`);
     // Only a weapon module that is alive, on an intact part, not overheated, with a working
     // reactor may fire. Checked from raw state, not the game's own isWorking().
-    // Salvage only on a win, and never a module shot to zero. Counted from wrecks, not recoverWreck.
+    // Salvage only on a win, never a shot-out, worn-out or free core module, and never more
+    // than the pick limit. Counted from wrecks, not recoverWreck.
     game.run(`globalThis.__badSalvage = []; {
+      const cores = ['reactor', 'sensor', 'sink', 'actuator'];
       const tally = u => {
-        const rec = [], lost = [];
+        const rec = [], lost = []; let junk = 0, legs = null;
+        const take = (item, c) => { if (cores.includes(item) || c < 0.25) junk++; else rec.push(item); };
         if (u.body) {
           for (const [id, m] of Object.entries(u.body.modules)) {
-            const item = moduleOf(u, id)?.item; if (!item) continue;
-            (m.hp <= 0 ? lost : rec).push(item);
+            const def = moduleOf(u, id), item = def?.item; if (!item) continue;
+            if (m.hp <= 0) { lost.push(item); continue; }
+            const part = u.body.parts[def.part];
+            const c = part && part.state !== 'ok' ? Math.min(m.hp / m.max, 0.5) : m.hp / m.max;
+            if (ITEMS[item].role !== 'actuator') take(item, c);
+            else if (!legs || c > legs[1]) legs = [item, c];
           }
-        } else for (const item of statsOf(u).salvage ?? []) rec.push(item);
-        return { rec, lost };
+          if (legs) take(...legs);
+        } else for (const item of statsOf(u).salvage ?? []) take(item, 0.5);
+        return { rec, lost, junk };
       };
-      globalThis.__salvageWatch = { start: (campaign.stores || []).length, rec: [], lost: [] };
-      on('missionStart', () => { __salvageWatch = { start: (campaign.stores || []).length, rec: [], lost: [] }; });
+      const fresh = () => ({ start: (campaign.stores || []).length, scrap: campaign.scrap || 0, rec: [], lost: [], junk: 0 });
+      const same = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());
+      globalThis.__salvageWatch = fresh();
+      on('missionStart', () => { __salvageWatch = fresh(); });
       on('destroy', ({ unit }) => {
         if (unit.team !== ENEMY) return;
         const got = tally(unit);
-        __salvageWatch.rec.push(...got.rec); __salvageWatch.lost.push(...got.lost);
+        __salvageWatch.rec.push(...got.rec); __salvageWatch.lost.push(...got.lost); __salvageWatch.junk += got.junk;
       });
-      on('missionEnd', ({ won }) => {
-        const stores = campaign.stores || [], rec = (lastSalvage.recovered || []).map(s => s.item).sort(), exp = __salvageWatch.rec.slice().sort();
+      on('missionEnd', ({ won, mission }) => {
+        const w = __salvageWatch, stores = campaign.stores || [], kept = lastSalvage.recovered || [], rec = kept.map(s => s.item);
+        const gained = (campaign.scrap || 0) - w.scrap;
         if (!won) {
-          if (stores.length !== __salvageWatch.start) __badSalvage.push('lost mission changed stores');
-          if ((lastSalvage.recovered || []).length) __badSalvage.push('lost mission recovered modules');
+          if (stores.length !== w.start) __badSalvage.push('lost mission changed stores');
+          if (rec.length) __badSalvage.push('lost mission recovered modules');
+          if (lastSalvage.scrap || gained < 0) __badSalvage.push('lost mission changed scrap');
           return;
         }
-        if (JSON.stringify(rec) !== JSON.stringify(exp)) __badSalvage.push('recovered [' + rec + '] expected [' + exp + ']');
-        for (const s of lastSalvage.recovered || []) if (!(s.condition > 0)) __badSalvage.push(s.item + ' recovered at ' + s.condition);
-        if (stores.length < __salvageWatch.start + (lastSalvage.recovered || []).length)
-          __badSalvage.push('stores ' + stores.length + ' after recovering ' + (lastSalvage.recovered || []).length);
+        const limit = mode === 'run' ? ({ low: 2, mid: 3, high: 4 })[mission?.risk] ?? 3 : 4;
+        const offered = (lastSalvage.picks || []).map(p => p.item);
+        // A run win offers one rare module at most; the others are scrapped.
+        const rares = w.rec.filter(id => ITEMS[id].rare), shown = offered.filter(id => ITEMS[id].rare);
+        const expect = mode === 'run' && rares.length > 1
+          ? [...w.rec.filter(id => !ITEMS[id].rare), rares.includes(shown[0]) ? shown[0] : rares[0]] : w.rec;
+        if (!same(offered, expect)) __badSalvage.push('offered [' + offered.sort() + '] expected [' + expect.slice().sort() + ']');
+        if (!same(lastSalvage.lost || [], w.lost)) __badSalvage.push('lost list differs from shot-out modules');
+        if (rec.length !== Math.min(limit, expect.length)) __badSalvage.push('kept ' + rec.length + ' of ' + w.rec.length + ', limit ' + limit);
+        const left = expect.slice();
+        for (const item of rec) { const i = left.indexOf(item); if (i < 0) __badSalvage.push(item + ' kept but not on a wreck'); else left.splice(i, 1); }
+        if (left.some(id => ITEMS[id].rare) && rec.some(id => !ITEMS[id].rare)) __badSalvage.push('common module kept over a rare one');
+        if ((w.junk || w.rec.length > limit) && !(gained > 0)) __badSalvage.push('unkept salvage gave no scrap');
+        for (const s of kept) if (!(s.condition >= 0.25)) __badSalvage.push(s.item + ' recovered at ' + s.condition);
+        if (stores.length !== w.start + rec.length)
+          __badSalvage.push('stores ' + stores.length + ' after recovering ' + rec.length);
         for (const s of stores) if (!(s.condition > 0)) __badSalvage.push('store ' + s.item + ' at ' + s.condition);
       });
     }`);

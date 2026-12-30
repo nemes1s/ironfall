@@ -6,6 +6,7 @@ const SAVE_KEY = 'ironfall-campaign';
 const newCampaign = () => ({
   mission: 0,
   credits: STARTING_CREDITS,
+  scrap: 0,
   upgrades: Object.fromEntries(ROSTER.map(type => [type, {}])), // type -> {upgradeKey: level}
   stores: [],
   loadouts: Object.fromEntries(ROSTER.map(type => [type, stockFit(type)])),
@@ -54,7 +55,7 @@ function upgradedStats(key) {
   const base = UNIT_TYPES[type], bonus = up => levelOf(key, up) * UPGRADES[up].perLevel;
   const stats = {
     ...base,
-    maxHp: Math.round(base.maxHp * (1 + bonus('armor'))),
+    maxHp: Math.round(base.maxHp * (1 + bonus('armor')) * (mode === 'run' ? RUN_HULL[type] ?? 1 : 1)),
     damage: base.damage * (1 + bonus('weapons')),
     range: base.range * (1 + bonus('targeting')),
     sight: base.sight * (1 + bonus('targeting')),
@@ -176,6 +177,7 @@ function showBriefing() {
   if (mode === 'tour') return startTour();
   phase = 'brief';
   if (mode === 'run' && !campaign.contract) return showStarMap();
+  if (mode === 'run' && resizeContract(campaign.contract)) saveRun();
   const m = currentMission();
   if (!m) { if (mode === 'run') return showStarMap(); return showModeSelect(); }
   startMission(m, upgradedStats);
@@ -193,7 +195,7 @@ function showBriefing() {
       <button class="start-button" data-action="deploy" data-focus>Deploy lance</button>
       <button class="secondary" data-action="lab">Mech lab</button>
       <button class="secondary" data-action="yard">Ship yard</button>
-      ${run ? '<button class="secondary" data-action="hangar">Hangar</button><button class="secondary" data-action="starmap">Star map</button>' : ''}`)}
+      ${run ? '<button class="secondary" data-action="hangar">Hangar</button>' + (run.surface ? '<button class="secondary" data-action="surface">Surface</button>' : '<button class="secondary" data-action="starmap">Star map</button>') : ''}`)}
     ${shipStripHtml()}
     <div class="lance-strip">${chips}</div>
     <h2>Situation</h2>
@@ -246,7 +248,7 @@ function showLab() {
         </header>
         <ul>${rows}</ul>
         <button class="secondary" data-action="refit" data-mech="${key}">Refit</button>
-        ${repairCost(key) ? `<button class="small buy" data-action="repair" data-mech="${key}">Repair ${formatCredits(repairCost(key))}</button>` : ''}
+        ${repairCost(key) ? `<button class="small buy" data-action="repair" data-mech="${key}">Repair ${repairLabel(repairCost(key))}</button>` : ''}
         <dl class="stats">${[
           ['health', 'Health', now.maxHp], ['damage', 'Damage', now.damage.toFixed(1)], ['range', 'Range', Math.round(now.range)],
           ['speed', 'Speed', Math.round(now.speed)], ['reload', 'Reload', `${now.reload.toFixed(2)} s`], ['cooling', 'Cooling', `×${now.dissipation.toFixed(2)}`],
@@ -262,6 +264,7 @@ function showLab() {
       <button class="secondary" data-action="logo">Logo</button>`)}
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
+      + (scrapCount() ? scrapStat() : '')
       + statCard('Power', 'Upgrade draws supply')
       + statCard('Refund', 'Full on remove'),
     )}
@@ -313,14 +316,7 @@ function previewMech(key, type = mechType(key)) {
   applyFittedCondition(u);
   return u;
 }
-function salvageReport() {
-  const rec = lastSalvage.recovered, lost = lastSalvage.lost;
-  if (!rec.length && !lost.length) return `<h2>Salvage</h2>${cardGrid(statCard('Salvage', 'None recovered', 'result-card'))}`;
-  return `<h2>Salvage</h2>${cardGrid(
-    rec.map(s => statCard(itemLabel(s.item), Math.round(s.condition * 100) + '%', 'result-card')).join('')
-    + lost.map(id => statCard('Lost', itemLabel(id), 'result-card')).join(''),
-  )}`;
-}
+function salvageReport() { return scrapReport(); }
 
 function showRefit(type) {
   phase = 'lab';
@@ -354,19 +350,6 @@ function showRefit(type) {
     ? `<button class="small" data-action="stock" data-mech="${type}" data-mount="${refitMount}">Stock</button>` : '';
   const empty = !isCoreMount(chassis, refitMount) && fitted
     ? `<button class="small" data-action="strip" data-mech="${type}" data-mount="${refitMount}">Empty</button>` : '';
-  const stores = campaign.stores.map(s => {
-    const item = ITEMS[s.item], ok = mountFitsItem(type, refitMount, item);
-    const face = `${icon(item?.role)}<b>${itemLabel(s.item)}</b><small>${item?.size || ''} · ${Math.round(s.condition * 100)}%</small>
-      <i class="meter"><i style="width:${s.condition * 100}%"></i></i>`;
-    return `<article class="mod fr${ok ? '' : ' dim'}">
-      ${ok ? `<button class="mod-fit" data-action="fit" data-mech="${type}" data-mount="${refitMount}" data-uid="${s.uid}">${face}</button>`
-        : `<div class="mod-fit">${face}</div>`}
-      <div class="mod-acts">
-        ${s.condition < 1 ? `<button class="small buy" data-action="fix-store" data-mech="${type}" data-uid="${s.uid}">Repair</button>` : ''}
-        <button class="small" data-action="sell-store" data-mech="${type}" data-uid="${s.uid}">Sell ${formatCredits(Math.floor((item?.price || 0) / 2))}</button>
-      </div>
-    </article>`;
-  }).join('') || '<p class="empty">No spare modules.</p>';
   const shop = Object.entries(ITEMS).filter(([, item]) => item.shop && item.price > 0).map(([id, item]) => `
     <button class="mod shop fr" data-action="shop" data-mech="${type}" data-item="${id}" ${campaign.credits < item.price ? 'disabled' : ''}>
       ${icon(item.role)}<b>${item.name}</b>
@@ -381,6 +364,7 @@ function showRefit(type) {
     <div class="lance-strip">${chips}</div>
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
+      + scrapStat()
       + statCard('Power', `${used} / ${supply}`)
       + statCard('Stock', 'Free to refit'),
     )}
@@ -390,7 +374,7 @@ function showRefit(type) {
       <section class="bay-doll">
         ${dollCanvas(`data-type="${chassis}" data-mech="${type}" data-bay="1"`)}
         <div class="slot-acts">${stock}${empty}</div>
-        ${repairCost(type) ? `<button class="small buy" data-action="repair" data-mech="${type}">Repair mech ${formatCredits(repairCost(type))}</button>` : ''}
+        ${repairCost(type) ? `<button class="small buy" data-action="repair" data-mech="${type}">Repair mech ${repairLabel(repairCost(type))}</button>` : ''}
         <dl class="stats">${[
           ['health', 'Health', now.maxHp], ['damage', 'Damage', now.damage.toFixed(1)], ['range', 'Range', Math.round(now.range)],
           ['speed', 'Speed', Math.round(now.speed)], ['reload', 'Reload', `${now.reload.toFixed(2)} s`], ['cooling', 'Cooling', `×${now.dissipation.toFixed(2)}`],
@@ -398,7 +382,8 @@ function showRefit(type) {
       </section>
       <section class="racks">
         <h2>Stores</h2>
-        <div class="mods">${stores}</div>
+        ${scrapStoresHtml(type)}
+        ${scrapBuildsHtml(type)}
         <h2>Shop</h2>
         <div class="mods">${shop}</div>
       </section>
@@ -442,6 +427,7 @@ function endMission(won) {
         showRunOver();
         return;
       }
+      if (surfLost()) return showSurface();
       campaign.contract = null;
       saveRun();
       showStarMap();
@@ -477,12 +463,12 @@ function endMission(won) {
     if (!fightableHangar().length) { endRun(); showRunOver(); return; }
     finishContractWin();
     showScreen(`
-      <h1>Contract complete</h1>
+      <h1>${hired?.surface && hired.surface.kind !== 'job' ? 'Skirmish won' : 'Contract complete'}</h1>
       ${cardGrid(
         statCard('Drop', m.name, 'result-card')
         + statCard('Time', time, 'result-card')
         + statCard('Lance', `${playerUnits().length} / ${lanceSize()}`, 'result-card')
-        + statCard('Standing with', FACTIONS[hired?.employer]?.name ?? 'Employers', 'result-card'),
+        + (hired?.surface && hired.surface.kind !== 'job' ? statCard('Defeated', FACTIONS[hired.enemy].name, 'result-card') : statCard('Standing with', FACTIONS[hired?.employer]?.name ?? 'Employers', 'result-card')),
       )}
       <table class="payout">${lines.map(([label, amount, status]) => `
         <tr class="${status}"><td>${label}</td><td>${status === 'done' ? '+' + formatCredits(amount) : 'missed'}</td></tr>`).join('')}
@@ -491,7 +477,7 @@ function endMission(won) {
       ${cardGrid(statCard('Credits', formatCredits(campaign.credits), 'result-card'))}
       ${salvageReport()}
       <div class="actions">
-        <button class="start-button" data-action="starmap" data-focus>Star map</button>
+        ${hired?.surface ? '<button class="start-button" data-action="surface" data-focus>Back to surface</button>' : '<button class="start-button" data-action="starmap" data-focus>Star map</button>'}
         <button class="secondary" data-action="lab">Mech lab</button>
       </div>`);
     return;
@@ -530,6 +516,8 @@ dialog.addEventListener('click', e => {
 
   if (Object.hasOwn(COOP_ACTIONS, action)) COOP_ACTIONS[action](button);
   else if (Object.hasOwn(TOUR_ACTIONS, action)) TOUR_ACTIONS[action]();
+  else if (Object.hasOwn(SCRAP_ACTIONS, action)) SCRAP_ACTIONS[action](button);
+  else if (Object.hasOwn(SURFACE_ACTIONS, action)) SURFACE_ACTIONS[action](button);
   else if (action === 'deploy') { phase = 'play'; overlay.hidden = true; centerCameraOn([...selected]); }
   else if (action === 'resume') togglePause();
   else if (action === 'brief') showBriefing();

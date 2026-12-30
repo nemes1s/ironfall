@@ -299,10 +299,10 @@ function treePixels(n) {
   return { w, h, data };
 }
 
-const treeCanvases = new Map();
+const treeCanvases = new Map(), plainTrees = treeCanvases;
 // Variant `n` doubled with hard pixels (drawn smoothed, it keeps an in-between look),
 // optionally mirrored or dimmed for the fog.
-function treeCanvas(n, flip, dim) {
+function treeCanvas(n, flip, dim, treeCanvases = fieldTreeCache() ?? plainTrees) {
   const key = n * 4 + (flip ? 2 : 0) + (dim ? 1 : 0);
   if (!treeCanvases.has(key)) {
     const { w, h, data } = treePixels(n), canvas = canvasOf(w * 2, h * 2), c = canvas.getContext('2d');
@@ -376,15 +376,16 @@ function placeTrees(seed) {
   const rand = seededRandom(seed + 7);
   const open = (tx, ty) => inBounds(tx, ty) && terrain[tileIndex(tx, ty)] !== TERRAIN.SCRUB;
   trees = [];
+  const thin = fieldLook && terrain.filter(t => t === TERRAIN.SCRUB).length > 600; // big forests grow sparser
   for (let ty = 0; ty < MAP_H; ty++) for (let tx = 0; tx < MAP_W; tx++) {
     if (terrain[tileIndex(tx, ty)] !== TERRAIN.SCRUB) continue;
     const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => open(tx + dx, ty + dy));
     const stand = wrapFbm(tx / MAP_W, ty / MAP_W, 7, 2, seed + 9);
-    const mix = STANDS[stand < 0.45 ? 0 : stand < 0.55 ? 1 : 2];
-    const count = edge ? 1 + (rand() < 0.3) : 2 + Math.floor(rand() * 2.4);
+    const mix = fieldLook ? fieldLook.plants : STANDS[stand < 0.45 ? 0 : stand < 0.55 ? 1 : 2];
+    const count = edge ? 1 + (rand() < 0.3) : fieldLook ? 1 + Math.floor(rand() * (thin ? 1.1 : 1.8)) : 2 + Math.floor(rand() * 2.4);
     for (let i = 0; i < count; i++) {
       let roll = rand(), kind = 'brush';
-      if (!(edge && rand() < 0.45))
+      if (!(edge && rand() < 0.45 && (!fieldLook || mix.brush)))
         for (const [name, share] of Object.entries(mix)) if ((roll -= share) < 0) { kind = name; break; }
       const variants = TREE_SPRITES.map((s, n) => [s, n]).filter(([s]) => s.kind === kind);
       trees.push({
@@ -406,5 +407,6 @@ function paintTreeShadows(g) {
 
 function buildScenery(seed) {
   buildMassif(seed);
+  fieldFlatten();
   placeTrees(seed);
 }

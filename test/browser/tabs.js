@@ -15,7 +15,8 @@ const ROUTE = [ // [selector to press, expected current tab, expected title]
   ['.run-subtabs [data-action="crew"]', 'yard', 'Crew'],
   ['.run-tabs [data-action="jump"]', 'jump', 'Jump'],
   ['.run-tabs [data-action="diplomacy"]', 'diplomacy', 'Diplomacy'],
-  ['.run-tabs [data-action="starmap"]', 'starmap', 'Ashfall'],
+  ['.run-tabs [data-action="surface"]', 'surface', 'Ashfall'],
+  ['.run-subtabs [data-action="starmap"]', 'surface', 'Ashfall'],
 ];
 
 // Runs in the page: everything measurable about the pinned nav of the open screen.
@@ -98,7 +99,7 @@ async function main() {
     try {
       await b.load();
       await b.evaluate(`startRun(4); campaign.credits = 12480; refreshHirePool(); showStarMap(); document.fonts.ready.then(() => 1)`);
-      await look('board', 'starmap');
+      await look('board', 'surface');
       const board = await b.evaluate(`(() => {
         const s = dialog.querySelector('.ship-strip').getBoundingClientRect(), h = dialog.querySelector('.ship-strip .ship-hull').getBoundingClientRect();
         const t = dialog.querySelector('.ship-strip b').getBoundingClientRect();

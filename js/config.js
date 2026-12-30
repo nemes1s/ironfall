@@ -53,6 +53,7 @@ const UNIT_TYPES = {
 
 // The player's lance, in card order (keys 1–4).
 const ROSTER = ['hare', 'bulwark', 'lancer', 'mortar'];
+const RUN_HULL = { hare: 1.25 }; // health multiplier in Contract Run, where a lost mech is gone
 
 // One ultimate per lance mech (powers.js). Seconds into the battle until the first use, and between uses.
 const ULTIMATE = { first: 30, recharge: 100 };

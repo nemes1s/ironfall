@@ -1,6 +1,26 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-26 Bal: an endless run kept opening-strength jobs→`generateMission` adds `min(4, floor(contractsWon/2))` escorts. Rsn: infinite Contract Run would snowball with no heat. Gate: test/contracts.test.js later contracts field more enemies (red: depth 8 spawned 12, same as depth 0)
+
+2026-12-26 Feat: Contract Run ended at eight wins→no win cap; board and save stay after every win, wipe is the only end. Rsn: user asked for an infinite rogue-like. Gate: test/run.test.js a Contract Run keeps going after eight wins (red: run save cleared after wins)
+
+2026-12-26 Feat: title mixed Play facts with Campaign cosmetics→`showModeSelect` splits Play/Company, names Start/Continue from saves, confirms New run and Restart campaign. Rsn: user asked to implement the clearer title flow. Gate: test/run.test.js mode select splits Play from Company / names start or continue / new run and restart ask (red: Choose a command; Start campaign false; new run wiped seed 9)
+
+2026-12-26 Feat: three drones and Scout-only bays→orbiters picket/spotter/relay/decoy plus `kitBayKinds` and named bays (Hare/Lancer/Mortar/Raider); strike stays Mortar salvage. Rsn: user asked to execute the nuanced drone map. Gate: test/kits.test.js kit drone bays follow role morph and look (red: picketBay missing), test/drones.test.js spotter/decoy/relay/picket (red: DRONES.picket undefined)
+
+2026-12-26 Bal: every kit could fit a drone bay→only Scout kits (`role` Scout) get empty torso `bay`; Assault/Sniper/Artillery stay gun-only. Rsn: user said not every kit, they need balancing. Gate: test/kits.test.js only Scout kit mechs have an empty torso drone bay (red: kit001–kit127 non-scouts still had bay)
+
+2026-12-26 Feat: kit mechs had no drone bay→empty torso `bay` on every `kit*` (`kits.js`); stock stays empty so enemy kits do not all launch recon. Rsn: only Hare could fit a bay, which blocked the 128-kit hangar. Gate: test/kits.test.js every kit mech has an empty torso drone bay a bay module can fit (red: missing kit000–kit127)
+
+2026-12-26 Tool: stop hook called unit tests red after 600s→per-gate cap 20 min, hook 45 min; loaded runs took 655–761s, check run 389 pass in 534s. Rsn: kit/run/talk tests grew past the 10 min budget. Gate: `npm run check` 389 pass / 0 fail, PLAYTEST_OK, MUTANTS_OK 36/36
+
+2026-12-26 Fix: Cinder talk still showed the old 280×380 primitive face→talk portrait/scene `<img>` src appends `?v=` `TALK_ART` so the browser cannot keep the pre-paint PNG. Rsn: disk files were painted 768×1024; the live plate reused the cached URL. Gate: test/talk.test.js petition/take/crew talk src includes `?v=` (red: `assets/portraits/unsworn.png` with no query)
+
+2026-12-26 Feat: kit chicken and humanoid bipeds were one hull each→`kitLook` families (dart/hopper/strider/gunbird, trooper/bruiser/marksman/gunner) with matching `KIT_STANCE`. Rsn: user asked for more variety after the biped mix. Gate: test/kits.test.js kit bipeds are not one chicken hull and one humanoid hull (red: chicken hulls 1 of 44)
+
+2026-12-26 Feat: talk portraits and faction scenes were primitive fills→Photoshop Firefly concept paintings; talk plate shows `assets/scenes/<id>.png` and painted crew busts `crew-N.png`. Rsn: user asked for actually painted concept art, not generated primitives. Gate: test/talk.test.js painted portraits/scenes (red: unique ~280–440), STYLE_PIXELS talk portrait/scene painted
+
 2026-12-26 Bal: kit catalog was 48 biped / 40 quad / 40 hex, all kit bipeds chicken-kneed→96 bipeds split chicken and humanoid, 20 quads, 12 hexes (`kits.js`). Rsn: user said mechs should be mostly bipeds of chicken and humanoid configs. Gate: test/kits.test.js kit mechs are mostly bipeds, split chicken and humanoid (red: kit bipeds 48)
 
 2026-12-26 Feat: Heraldry store was name-and-price cards→`liverySvg` plates on store, wear picks and worn mech; holos draw chevron/halo/bar marks. Rsn: user said a visual cosmetic store cannot be text-only. Gate: test/heraldry.test.js store and wear cards show each livery (red: 0 livery plates), HERALDRY_PIXELS_OK 28

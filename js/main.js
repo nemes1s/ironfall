@@ -21,7 +21,7 @@ function gameLoop(now) {
 
 // When the page is updated while open, claude.ai hands back the last snapshot so
 // a battle in progress survives. SAVE_VERSION skips snapshots from older code.
-const SAVE_VERSION = 13;
+const SAVE_VERSION = 14;
 
 function start(saved) {
   resize();

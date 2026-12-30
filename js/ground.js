@@ -320,13 +320,13 @@ function paintGround(seed) {
   const tint = valueNoise(4, rand), tints = canvasOf(MAP_W, MAP_H), tc = tints.getContext('2d');
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const v = tint(x, y);
-    tc.fillStyle = `hsl(${30 + v * 8},${34 + v * 10}%,${40 + v * 12}%)`;
+    tc.fillStyle = fieldLook ? fieldSoil(v) : `hsl(${30 + v * 8},${34 + v * 10}%,${40 + v * 12}%)`;
     tc.fillRect(x, y, 1, 1);
   }
   g.imageSmoothingEnabled = true;
   g.drawImage(tints, 0, 0, MAP_W, MAP_H, 0, 0, WORLD_W, WORLD_H);
 
-  GROUND_LAYERS.forEach((layer, i) => paintLayer(g, layer, i, seed));
+  fieldLayers().forEach((layer, i) => paintLayer(g, layer, i, seed));
   paintWater(g, seed);
 
   // The massif and plants are drawn upright later; here only what lies on the ground.

@@ -14,20 +14,23 @@ function muteTone(canvas) {
     g.fillRect(0, 0, canvas.width, canvas.height);
   }
   g.globalAlpha = 1;
+  fieldTint(g, canvas);
   g.globalCompositeOperation = 'destination-in';
   g.drawImage(alpha, 0, 0);
   g.restore();
 }
 // Water keeps its colour, or it stops reading as water: paint it again over the muted ground.
 const CM_CALL = 1.2; // s a throw stays named over the mech
-const CM_NAME = { flare: 'FLARE', chaff: 'CHAFF', smoke: 'SMOKE', ...Object.fromEntries(Object.entries(ULTIMATES).map(([type, p]) => [type, p.name.toUpperCase()])) };
+const CM_NAME = { flare: 'FLARE', chaff: 'CHAFF', smoke: 'SMOKE', ...TACTICS_CALLS, ...Object.fromEntries(Object.entries(ULTIMATES).map(([type, p]) => [type, p.name.toUpperCase()])) };
 let cmCalls = []; // { id, kind, until }
 on('missionStart', () => {
   muteTone(groundCanvas);
   paintWater(groundCanvas.getContext('2d'), waterSeed);
+  fieldPaint(groundCanvas.getContext('2d'), waterSeed);
   cmCalls = [];
 });
 on('countermeasure', ({ unit, kind }) => { cmCalls.push({ id: unit.id, kind, until: missionTime + CM_CALL }); });
+on('tactics', ({ unit, kind }) => { cmCalls = cmCalls.filter(c => missionTime < c.until); cmCalls.push({ id: unit.id, kind, until: missionTime + TACTICS.call }); });
 on('ultimate', ({ unit }) => { cmCalls.push({ id: unit.id, kind: unit.type, until: missionTime + CM_CALL }); });
 
 // Survey lines every `step` tiles, in ground coordinates.

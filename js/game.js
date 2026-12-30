@@ -73,7 +73,7 @@ function startMission(mission, statsFor) {
   });
   objectives = []; // the last battle's director must not touch these spawns
   for (const row of mission.spawns) {
-    const u = spawnFoe(row);
+    const u = spawnFoe(row, mission.field);
     // Two-mech Contract Run cannot chew a campaign 1000 hp bunker; scale with the lance.
     if (u.type === 'bunker' && typeof contractLance === 'function') {
       const n = contractLance();
@@ -439,6 +439,7 @@ function thinkEnemy(u, stats, dt) {
     if (enemy) aimAndFire(u, enemy, stats, dt);
     return;
   }
+  if (tacticsThink(u, stats, dt)) return; // tactics.js; false at tier 0
 
   let target = liveUnit(u.targetId);
   const known = target && trackOf(ENEMY, target); // where the enemy last had it
@@ -500,7 +501,8 @@ function followPath(u, stats, dt) {
   const passed = next ? d < TILE && spotTaken() && hasClearPath(here, next) && clearOfStructures(here, next)
     : d < stats.size * 2 && spotTaken(); // two neighbours can hold it out past one body
   if (d < 5 || passed) { u.path.shift(); return; }
-  const slow = terrain[tileIndexOf(u)] === TERRAIN.SCRUB ? SCRUB_SLOWDOWN : 1;
+  let slow = terrain[tileIndexOf(u)] === TERRAIN.SCRUB ? SCRUB_SLOWDOWN : 1;
+  if (fieldZone) slow = fieldSpeed(u, slow);
   const step = Math.min(stats.speed * (u.silent ? SIGNATURE.silent.speed : 1) * slow * legs * dt, d);
   if (u.body) for (const id of modulesWith(u, 'actuator')) if (isWorking(u, id)) addHeat(u, 'module', id, HEAT.walk * step);
   const nx = u.x + dx / d * step, ny = u.y + dy / d * step;
@@ -617,6 +619,7 @@ function update(dt) {
   pickUpCrates();
 
   updateDirector();
+  if (fieldZone || fieldChart) updateFieldcraft(dt);
   updateObjectives(dt);
   if (phase !== 'play') return;
   if (!playerUnits().length) endMission(false);

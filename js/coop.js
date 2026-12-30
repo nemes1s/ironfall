@@ -367,7 +367,7 @@ const unflags = text => Uint8Array.from(text, Number);
 // All the simulation goes by, as text. Terrain comes from the mission; looks are left out.
 function battleState() {
   return JSON.stringify({ rngSeed, nextId, kills, bounty, missionTime, winCountdown, strandedTimer, fogTimer, units, shots, missiles, clouds, drones, crates, debris, owners,
-    paused: phase === 'paused', statuses: objectives.map(o => o.status), tracks: tracks.map(t => [...t]), explored: flags(explored), visible: flags(visible) });
+    paused: phase === 'paused', statuses: objectives.map(o => o.status), tactics: tactics(), tracks: tracks.map(t => [...t]), explored: flags(explored), visible: flags(visible) });
 }
 function battleHash() {
   const text = battleState();
@@ -387,6 +387,7 @@ function loadBattleState(text) {
   ({ nextId, kills, bounty, missionTime, winCountdown, strandedTimer, fogTimer, units, shots, missiles, clouds, drones, crates, debris, owners } = s);
   for (const u of units) if (u.dodgeSpot && String(u.path[0]) === String(u.dodgeSpot)) u.dodgeSpot = u.path[0]; // compared by identity
   objectives.forEach((o, i) => { o.status = s.statuses[i]; });
+  if (s.tactics && objectives[0]) objectives[0].tactics = s.tactics;
   tracks = s.tracks.map(t => new Map(t));
   explored = unflags(s.explored);
   visible = unflags(s.visible);

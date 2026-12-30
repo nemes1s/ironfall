@@ -56,7 +56,13 @@ function kitLegs(morph) {
   ];
 }
 
+// Rare drone kinds each role's bays also take.
+const KIT_RARE_BAYS = { Scout: ['relay'], Sniper: ['strike'], Artillery: ['loiter', 'strike'] };
 function kitBayKinds(i) {
+  const base = kitBaseBays(i);
+  return base && [...new Set([...base, ...KIT_RARE_BAYS[KIT_ROLES[i % 4]]])];
+}
+function kitBaseBays(i) {
   const role = KIT_ROLES[i % 4], morph = kitMorph(i), config = kitConfig(i), look = kitLook(i);
   if (role === 'Assault') return null;
   if (role === 'Scout') {

@@ -20,6 +20,7 @@ const blankStanding = () => Object.fromEntries(factionIds().map(id => [id, 0]));
 
 const lanceState = () => ({
   credits: RUN_START_CREDITS,
+  scrap: 0,
   stores: [],
   ship: blankShip(),
   shipStores: [],
@@ -51,12 +52,14 @@ function migrateRun(saved) {
   r.damage ??= {};
   r.standing = { ...blankStanding(), ...saved.standing };
   r.board ??= [];
+  surfMigrate(r);
   for (const job of r.board) if (job?.mission && !job.mission.summary) job.mission.summary = job.mission.briefing;
   if (r.contract?.mission && !r.contract.mission.summary) r.contract.mission.summary = r.contract.mission.briefing;
   migrateRunLance(r);
   r.mechStock ??= [];
   r.crew ??= [];
   r.hirePool ??= [];
+  if (typeof migrateScrap === 'function') migrateScrap(r);
   return ensureShip(r);
 }
 
@@ -99,9 +102,11 @@ function localPowers() {
   const w = worldById(campaign.world);
   const ids = [];
   const add = id => { if (FACTIONS[id] && !ids.includes(id)) ids.push(id); };
+  add(worldHolder(w.id));
   add(w.holder);
   for (const id of Object.keys(FACTIONS)) if (FACTIONS[id].home === w.id) add(id);
   for (const o of WORLDS) if (adjacent(w.id, o.id)) {
+    add(worldHolder(o.id));
     add(o.holder);
     for (const id of Object.keys(FACTIONS)) if (FACTIONS[id].kind === 'minor' && FACTIONS[id].home === o.id) add(id);
   }
@@ -113,8 +118,8 @@ function localPowers() {
 }
 
 function localRivals() {
-  const holder = worldById(campaign.world).holder;
-  const others = WORLDS.filter(w => adjacent(campaign.world, w.id)).map(w => w.holder).filter(id => id !== holder);
+  const holder = worldHolder(campaign.world);
+  const others = WORLDS.filter(w => adjacent(campaign.world, w.id)).map(w => worldHolder(w.id)).filter(id => id !== holder);
   const pool = others.length ? others : localPowers().filter(id => id !== holder);
   const a = holder, b = pool[hashSeed(campaign.seed, campaign.world, campaign.hop) % pool.length];
   return [a, b];
@@ -151,11 +156,14 @@ function refreshBoard() {
     used.push(template);
     const chain = chained ? follow.name : undefined;
     const seed = hashSeed(campaign.seed, campaign.world, campaign.hop, i, employer, enemy, template);
+    const avoid = [last?.layout, ...board.map(b => b.mission.layout)];
     const mission = generateMission({
       seed, world: campaign.world, employer, enemy, template, risk, chain,
       depth: campaign.contractsWon, standing: campaign.standing[employer] ?? 0,
+      site: { avoid },
     });
     mission.reward = payFor(mission.reward, campaign.standing[employer] ?? 0);
+    mission.sized = { worth: lanceStamp(), depth: campaign.contractsWon, site: { avoid } };
     board.push({
       id: `${campaign.world}-${campaign.hop}-${i}`,
       employer, enemy, template, world: campaign.world, seed, mission, ...(chain && { chain }),
@@ -183,7 +191,7 @@ function enterCampaign() {
 }
 
 function travelTo(id) {
-  if (mode !== 'run' || !adjacent(campaign.world, id)) return false;
+  if (mode !== 'run' || !adjacent(campaign.world, id) || surfOp()) return false;
   if ((campaign.ship?.hp ?? 0) <= 0) return false;
   const fee = jumpFee();
   if (campaign.credits < fee) return false;
@@ -199,7 +207,7 @@ function travelTo(id) {
 }
 
 function petitionCost(id) {
-  const base = FACTIONS[id]?.home === campaign.world && id === 'nacre' || worldById(campaign.world).holder === 'nacre'
+  const base = FACTIONS[id]?.home === campaign.world && id === 'nacre' || worldHolder(campaign.world) === 'nacre'
     ? Math.round(PETITION_COST * 0.6) : PETITION_COST;
   return Math.round(base * (shipItem('sensors')?.petition ?? 1));
 }
@@ -228,10 +236,24 @@ function broker() {
   return true;
 }
 
+// Rebuilds a contract's force for the lance as it stands. Terms and ground stay.
+function resizeContract(job) {
+  const m = job?.mission, was = m?.sized;
+  if (!was || was.worth === lanceStamp()) return false;
+  const { seed, world, employer, enemy, template, chain } = job;
+  const next = generateMission({ seed, world, employer, enemy, template, chain, risk: m.risk, mods: m.mods,
+    depth: was.depth, standing: campaign.standing[employer] ?? 0, site: was.site });
+  job.mission = { ...next, name: m.name, summary: m.summary, briefing: m.briefing, reward: m.reward,
+    objectives: was.sides ? next.objectives.map(o => o.reward ? { ...o, reward: Math.round(o.reward * was.sides) } : o) : next.objectives,
+    sized: { ...was, worth: lanceStamp() } };
+  return true;
+}
+
 function takeContract(id) {
   if (mode !== 'run') return false;
   const job = campaign.board.find(c => c.id === id);
-  if (!job || !hireable(job.employer)) return false;
+  if (!job || !hireable(job.employer) || surfOp()) return false;
+  resizeContract(job);
   campaign.contract = job;
   campaign.mission = campaign.contractsWon;
   saveCampaign();
@@ -245,7 +267,7 @@ function shiftStanding(id, delta) {
 
 function finishContractWin() {
   const job = campaign.contract;
-  if (!job) return;
+  if (!job || surfWon(job)) return;
   shiftStanding(job.employer, STANDING_WIN);
   shiftStanding(job.enemy, -STANDING_LOSS);
   campaign.contractsWon++;
@@ -253,7 +275,7 @@ function finishContractWin() {
   if (FACTIONS[job.employer].kind === 'house') campaign.houseJobs++;
   campaign.contract = null;
   campaign.hop++;
-  campaign.lastJob = { employer: job.employer, enemy: job.enemy, template: job.template, name: job.mission.name, world: campaign.world, hop: campaign.hop };
+  campaign.lastJob = { employer: job.employer, enemy: job.enemy, template: job.template, name: job.mission.name, world: campaign.world, hop: campaign.hop, layout: job.mission.layout };
   campaign.mission = campaign.contractsWon;
   refreshBoard();
   refreshMechStock();
@@ -367,7 +389,7 @@ function starMapHtml() {
 function hopButtons() {
   const fee = jumpFee();
   return WORLDS.filter(o => adjacent(campaign.world, o.id)).map(o => `
-    <button class="secondary" data-action="travel" data-world="${o.id}" ${campaign.credits < fee || campaign.ship.hp <= 0 ? 'disabled' : ''}>
+    <button class="secondary" data-action="travel" data-world="${o.id}" ${campaign.credits < fee || campaign.ship.hp <= 0 || surfOp() ? 'disabled' : ''}>
       Jump to ${o.name} · ${formatCredits(fee)}
     </button>`).join('');
 }
@@ -383,15 +405,15 @@ function petitionButtons() {
 // of a group is where its tab leads. RUN_MARKS names what waits on a screen and can be paid for now.
 const affordable = cost => cost > 0 && campaign.credits >= cost;
 const RUN_TABS = [
-  { name: 'Contracts', icon: 'contracts', screens: [['starmap', 'Contracts']] },
+  { name: 'Surface', icon: 'contracts', screens: [['surface', 'Map'], ['starmap', 'List']] },
   { name: 'Hangar', icon: 'lance', screens: [['hangar', 'Roster'], ['lab', 'Mech lab'], ['heraldry', 'Heraldry']] },
   { name: 'Ship', icon: 'vessel', screens: [['yard', 'Yard'], ['crew', 'Crew']] },
   { name: 'Jump', icon: 'warp', screens: [['jump', 'Jump']] },
   { name: 'Diplomacy', icon: 'envoy', screens: [['diplomacy', 'Diplomacy']] },
 ];
 const RUN_MARKS = {
-  lab: () => lanceIds().some(id => affordable(repairCost(id))) && 'Repairs available',
-  yard: () => affordable(shipRepairCost()) && 'Hull repair available',
+  lab: () => lanceIds().some(id => repairCost(id) > 0 && canPayRepair(repairCost(id))) && 'Repairs available',
+  yard: () => shipRepairCost() > 0 && canPayRepair(shipRepairCost()) && 'Hull repair available',
   crew: () => (campaign.crew || []).length < crewCap() && (campaign.hirePool || []).some(c => affordable(c.hire)) && 'Crew for hire',
 };
 let fromBriefing = false; // screens opened from a briefing lead back to it
@@ -416,6 +438,7 @@ function showJump() {
     <p class="kicker"><span>Contract Run</span><em>${w.name}</em></p>
     <h1>Jump</h1>
     ${runNav('jump')}
+    ${surfJumpNote()}
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
       + statCard('Fee', formatCredits(jumpFee()))
@@ -458,6 +481,7 @@ function showStarMap() {
   phase = 'brief';
   mode = 'run';
   fromBriefing = false;
+  if (surfOp()) return showSurfList();
   const w = worldById(campaign.world);
   startMission(campaign.board[0]?.mission ?? generateMission({ seed: campaign.seed, world: campaign.world, employer: w.holder, enemy: 'kade', template: 'assault' }), upgradedStats);
   const jobs = campaign.board.map(c => `
@@ -475,7 +499,7 @@ function showStarMap() {
     <header class="run-head">
       <div>
         <h1>${w.name}</h1>
-        <p class="conditions">${FACTIONS[w.holder].name} · ${conditionsLabel({ conditions: w.conditions })}</p>
+        <p class="conditions">${FACTIONS[worldHolder(w.id)].name} · ${conditionsLabel({ conditions: w.conditions })}</p>
       </div>
       <button class="run-logo" data-action="logo" aria-label="Logo" title="Logo">${logoShieldHtml()}</button>
     </header>
@@ -502,7 +526,7 @@ function showCrew() {
   if (mode !== 'run') return showLab();
   phase = 'brief';
   const hired = (campaign.crew || []).map(c => `<article class="stat-card fr">
-    <small>${c.role}${c.wound ? ' · wounded' : ''}</small>
+    <small>${c.role}${c.wound ? ' · wounded' : ''} · ${formatCredits(c.upkeep)} per win</small>
     <b>${c.name}</b>
     <span>${crewTalkLine(c)}</span>
     <button class="secondary" data-action="crew-talk" data-crew="${c.id}">Talk</button>
@@ -510,7 +534,7 @@ function showCrew() {
     ${c.canPilot ? campaign.hangar.map(m => `<button class="secondary" data-action="assign-pilot" data-crew="${c.id}" data-mech="${m.id}">Seat on ${UNIT_TYPES[m.type].name}</button>`).join('') : ''}
   </article>`).join('') || '<p>No hired hands.</p>';
   const pool = (campaign.hirePool || []).map(c => `<article class="stat-card fr">
-    <small>${FACTIONS[c.origin]?.name ?? c.origin} · ${c.role}</small>
+    <small>${FACTIONS[c.origin]?.name ?? c.origin} · ${c.role} · ${formatCredits(c.upkeep)} per win</small>
     <b>${c.name}</b>
     <button class="secondary" data-action="hire-crew" data-crew="${c.id}" ${campaign.credits < c.hire || campaign.crew.length >= crewCap() ? 'disabled' : ''}>Hire ${formatCredits(c.hire)}</button>
   </article>`).join('') || '<p>No one is looking for a berth. Win a local contract.</p>';

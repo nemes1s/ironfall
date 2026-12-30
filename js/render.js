@@ -13,7 +13,7 @@ const TEAM_DOT = [PALETTE.key, PALETTE.alert, PALETTE.signal]; // minimap and un
 const reachSpots = () => objectives.flatMap(objectiveSpots);
 // Where the briefing put an objective's targets, until that ground has been seen.
 const intelSpots = () => objectives.filter(o => o.intel && objectiveLive(o)).flatMap(o => o.intel.map(tileSpot))
-  .filter(s => !explored[tileIndexOf(s)]);
+  .filter(s => fieldUnseen(tileIndexOf(s)));
 const ROCK_HEIGHT = 26;
 function fillRoundRect(x, y, w, h, r = 2) {
   ctx.beginPath();

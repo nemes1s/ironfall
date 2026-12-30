@@ -4,14 +4,14 @@
 
 // ---- Tables ------------------------------------------------------------------
 
-// Ground of each world: thresholds for generateMap, and the layouts it favours.
+// Ground of each world and the layouts it favours. Look and terrain rule: FIELDCRAFT.
 const BIOMES = {
-  dust:    { name: 'Dust flats', rock: 0.7, water: 0.22, scrub: 0.72, layouts: ['flats', 'pincer'] },
-  crags:   { name: 'Crags', rock: 0.6, water: 0.26, scrub: 0.7, layouts: ['canyon', 'pass'] },
-  marsh:   { name: 'Marsh', rock: 0.72, water: 0.4, scrub: 0.6, layouts: ['isles', 'crossing'] },
-  woods:   { name: 'Overgrowth', rock: 0.69, water: 0.3, scrub: 0.5, layouts: ['thicket', 'crossing'] },
-  foundry: { name: 'Slag fields', rock: 0.64, water: 0.28, scrub: 0.8, layouts: ['basin', 'pass'] },
-  coast:   { name: 'Coast', rock: 0.66, water: 0.37, scrub: 0.66, layouts: ['isles', 'crossing'] },
+  dust:    { name: 'Dust flats', layouts: ['steppe', 'steppe', 'badlands', 'canyonlands', 'crater', 'grid'] },
+  crags:   { name: 'Crags', layouts: ['spine', 'spine', 'canyonlands', 'badlands', 'crater', 'glades'] },
+  marsh:   { name: 'Marsh', layouts: ['delta', 'delta', 'archipelago', 'glades', 'coastline', 'steppe'] },
+  woods:   { name: 'Overgrowth', layouts: ['glades', 'glades', 'delta', 'spine', 'steppe', 'coastline'] },
+  foundry: { name: 'Slag fields', layouts: ['grid', 'grid', 'crater', 'badlands', 'spine', 'canyonlands'] },
+  coast:   { name: 'Coast', layouts: ['coastline', 'coastline', 'archipelago', 'delta', 'grid'] },
 };
 const WORLD_BIOMES = {
   nightwell: 'woods', anvilreach: 'foundry', tidemark: 'coast', duskcut: 'crags', chartgate: 'marsh',
@@ -20,63 +20,43 @@ const WORLD_BIOMES = {
   range: 'dust', lattice: 'woods', ritefall: 'foundry',
 };
 
-// Each layout shapes the ground between drop and target. `f(t, side)` is a tile `t` of the
-// way along that axis and `side` tiles off it; `cut` paints a stroke; `via` routes the road.
-const LAYOUTS = {
-  pass: { name: 'Mountain pass', text: 'One gap through a ridge, and a long way round', build: ({ f, cut, via, flip }) => {
-    cut('ROCK', f(0.5, -40), f(0.5, 40), 3);
-    cut('GROUND', f(0.42, 0), f(0.58, 0), 3);
-    via([f(0.5, 0)]); via([f(0.5, 13 * flip)]);
-  } },
-  crossing: { name: 'River crossing', text: 'A river splits the field; two fords', build: ({ f, cut, via }) => {
-    cut('WATER', f(0.5, -40), f(0.5, 40), 2.6);
-    via([f(0.5, -6)]); via([f(0.5, 7)]);
-  } },
-  canyon: { name: 'Canyon', text: 'Rock walls either side of the approach', build: ({ f, cut, via, flip }) => {
-    cut('ROCK', f(0.25, 7), f(0.75, 7), 2.6); cut('ROCK', f(0.25, -7), f(0.75, -7), 2.6);
-    via([f(0.35, 2 * flip), f(0.65, -2 * flip)]);
-  } },
-  pincer: { name: 'Split approach', text: 'Two roads around high ground', build: ({ f, cut, via }) => {
-    cut('ROCK', f(0.42, 0), f(0.58, 0), 4.5);
-    via([f(0.5, 10)]); via([f(0.5, -10)]);
-  } },
-  basin: { name: 'Walled basin', text: 'The target sits inside a broken ring of rock', build: ({ ring, cut, via, f, flip }) => {
-    for (const [a, b] of [[0.7, 1.9], [2.6, 3.7], [4.4, 5.6]]) cut('ROCK', ring(a, 10), ring(b, 10), 2.2);
-    via([f(0.5, 4 * flip)]);
-  } },
-  flats: { name: 'Open flats', text: 'Long sight lines, little cover', build: ({ f, cut, via, flip }) => {
-    cut('GROUND', f(0.2, 0), f(0.8, 0), 8);
-    cut('ROCK', f(0.45, 6 * flip), f(0.5, 7 * flip), 2);
-    via([f(0.5, -3 * flip)]);
-  } },
-  isles: { name: 'Causeways', text: 'Flooded ground crossed by causeways', build: ({ f, cut, via }) => {
-    cut('WATER', f(0.4, -9), f(0.6, 9), 6); cut('WATER', f(0.55, -12), f(0.55, -12), 5);
-    via([f(0.35, 5), f(0.65, -3)]); via([f(0.5, -9)]);
-  } },
-  thicket: { name: 'Thicket', text: 'Dense growth slows anyone off the road', build: ({ f, cut, via, flip }) => {
-    cut('SCRUB', f(0.3, -6), f(0.7, 6), 7);
-    via([f(0.5, 6 * flip)]);
-  } },
-};
+// Whole-map templates that shape the ground before anything is placed (landform.js).
+const LAYOUTS = LANDFORM.TEMPLATES;
 
 const CONTRACT_RISKS = {
-  low:  { name: 'Routine', force: 0.8, pay: 1, mods: 0.25 },
-  mid:  { name: 'Standard', force: 1, pay: 1.2, mods: 0.7 },
-  high: { name: 'Hazardous', force: 1.3, pay: 1.6, mods: 1.5 },
+  // small: force and might against two mechs or fewer, where minimum squads flatten the budget.
+  low:  { name: 'Routine', force: 0.8, pay: 1, mods: 0.25, small: { force: 0.65, might: 0.8 } },
+  mid:  { name: 'Standard', force: 1, pay: 1.2, mods: 0.7, small: { force: 1.15, might: 1.05 } },
+  high: { name: 'Hazardous', force: 1.3, pay: 1.6, mods: 1.5, small: { force: 1.5, might: 1.25 } },
 };
 
 // What each unit costs out of a contract's threat budget.
 const THREAT = { raider: 1, tank: 1.6, viper: 1.5, hawk: 1.5, jammer: 1.3, brute: 2.8, turret: 1.6, nest: 2 };
 const KIT_THREAT = { Scout: 1.8, Sniper: 2, Artillery: 1.8, Assault: 2.8 };
 const threatOf = type => THREAT[type] ?? (String(type).startsWith('kit') ? KIT_THREAT[UNIT_TYPES[type].role] ?? 2 : 0);
-const LANCE_BUDGET = [0, 1.2, 2.2, 5, 8];
+const LANCE_BUDGET = [0, 1.2, 2.2, 5, 8]; // outside a run
+
+// Contract Run curve. Forces follow what the lance is worth, ease in, and grow without end.
+const RUN_CURVE = {
+  worth: { hare: 0.9, bulwark: 1.2, lancer: 1, mortar: 1, raider: 0.4, brute: 1 },
+  kitWorth: { Scout: 0.8, Sniper: 0.9, Artillery: 0.9, Assault: 1.1 },
+  wear: 0.6,        // share of a mech's worth that rides on its condition
+  gear: { armor: 0.03, weapons: 0.03, targeting: 0.01, actuators: 0.005, cooling: 0.01 }, // enemy might per upgrade level
+  curve: [[0, 0], [0.8, 1.2], [1.5, 2.2], [3, 4.4], [4.1, 7.6], [7, 11]], // lance worth → threat budget
+  par: [0, 0.8, 1.5, 3, 4.1], // worth each lance size is tuned for; half the gap moves enemy might
+  ramp: { from: 0.9, might: 0.96, until: 5 }, // three mechs or more, early in a run
+  grow: { after: 6, might: 0.02 },          // per win past the escorts
+  pay: 0.03,                                 // per win
+  escorts: 5,
+};
+const RESERVE_AT = { field: 45, mast: 60 }; // seconds until reinforcements
 
 // How a force is made up: weight per role.
 const DOCTRINES = {
   line:     { name: 'Line company', text: 'A mixed force', w: { light: 2, heavy: 2, support: 1, ranged: 1 } },
   swarm:    { name: 'Skirmishers', text: 'Many light, fast units', w: { light: 6, heavy: 0.5, support: 0.5, ranged: 1 } },
   hammer:   { name: 'Heavy column', text: 'Few, heavy units', w: { light: 0.7, heavy: 6, support: 0.5, ranged: 0.5 } },
-  standoff: { name: 'Fire support', text: 'Long guns behind a thin screen', w: { light: 1.5, heavy: 0.7, support: 4, ranged: 4 } },
+  standoff: { name: 'Fire support', text: 'Long guns behind a thin screen', w: { light: 1.5, heavy: 0.7, support: 4, ranged: 4 }, force: 0.8, might: 0.93 },
 };
 const roleOf = type => {
   const s = UNIT_TYPES[type];
@@ -104,45 +84,34 @@ function eliteFit(type, pick) {
   return fit;
 }
 
-const DROP_ZONES = [
-  { start: [[5, 42], [7, 43], [4, 40], [8, 41]], at: [6, 42] },
-  { start: [[5, 5], [7, 6], [4, 8], [8, 4]], at: [6, 6] },
-  { start: [[58, 42], [56, 43], [59, 40], [55, 41]], at: [57, 42] },
-  { start: [[58, 5], [56, 4], [59, 7], [55, 6]], at: [57, 6] },
-  { start: [[31, 44], [33, 44], [30, 42], [34, 42]], at: [32, 44] },
-  { start: [[31, 3], [33, 3], [30, 5], [34, 5]], at: [32, 4] },
-  { start: [[4, 22], [6, 24], [5, 20], [7, 26]], at: [5, 23] },
-  { start: [[59, 22], [57, 24], [60, 20], [56, 26]], at: [58, 23] },
-];
-
 // ---- Jobs ----------------------------------------------------------------------
 // far: least distance from the drop. force: share of the budget (small: for two mechs or fewer). guns: turrets at the target.
-// next: the follow-up a win can open.
+// next: the follow-up a win can open. ground: analysed sites it prefers. shapes: LANDFORM.SHAPES it takes. built: preferred works. hold: main kept for its building.
 const CONTRACT_JOBS = {
-  assault: { layouts: ['pincer', 'basin', 'crossing'], far: 24, force: 1, small: 0.6, guns: true, next: 'holdout', build: c => {
+  assault: { hold: true, layouts: ['crater', 'grid', 'spine', 'delta'], ground: ['clearing'], shapes: ['push', 'push', 'long', 'ambush'], built: ['compound'], far: 24, force: 1, small: 0.6, guns: true, next: 'holdout', build: c => {
     c.add('bunker', c.main, 'bunker');
     c.barrels(c.main);
     if (c.heat >= 3 && c.variant < 0.5) {
-      const post = c.site(c.f(0.55, 0), 4);
+      const post = c.post(0.55);
       c.squad(post, c.budget * 0.4, 'picket', { mark: 'Picket' });
       c.goal({ id: 'picket', type: 'destroy', tag: 'picket', text: 'Break the forward picket', intel: [post] });
       c.goal({ after: ['picket'], type: 'destroy', tag: 'bunker', text: 'Destroy the command bunker', intel: [c.main] });
     } else c.goal({ type: 'destroy', tag: 'bunker', text: 'Destroy the command bunker', intel: [c.main] });
     c.squad(c.main, c.budget);
   } },
-  relays: { layouts: ['thicket', 'isles', 'flats'], far: 22, force: 1.1, small: 0.9, guns: true, next: 'assault', build: c => {
+  relays: { hold: true, layouts: ['glades', 'archipelago', 'steppe', 'badlands'], ground: ['clearing', 'deadend'], shapes: ['push', 'centre', 'loop'], far: 22, force: 1.1, small: 0.9, guns: true, next: 'assault', build: c => {
     const sites = c.spread(3, 16);
     sites.forEach((s, i) => { c.add('relay', s, 'relay'); c.squad(s, c.full / 3, null, null, i < 2 ? 1 : 0); });
     c.goal({ type: 'destroy', tag: 'relay', text: 'Destroy the relay towers', intel: sites });
-    c.objectives.push({ type: 'reach', at: c.sideSite(), reward: 500, text: 'Recover the supply cache' });
+    c.objectives.push({ type: 'reach', at: c.sideSite(['deadend']), reward: 500, text: 'Recover the supply cache' });
   } },
-  cache: { open: true, layouts: ['basin', 'crossing', 'thicket'], far: 22, force: 1, guns: true, next: 'extract', build: c => {
+  cache: { open: true, layouts: ['canyonlands', 'badlands', 'glades', 'delta'], ground: ['deadend', 'deadend', 'clearing'], shapes: ['push', 'long', 'ambush'], far: 22, force: 1, guns: true, next: 'extract', build: c => {
     c.squad(c.main, c.budget);
     c.barrels(c.main, 3);
     c.goal({ type: 'reach', at: c.main, text: 'Recover the supply cache' });
   } },
-  gate: { layouts: ['pass', 'canyon', 'pass'], far: 28, force: 1, small: 0.6, guns: true, next: 'bounty', build: c => {
-    const post = c.site(c.f(0.5, 0), 4);
+  gate: { hold: true, layouts: ['spine', 'canyonlands', 'crater', 'badlands'], ground: ['clearing'], shapes: ['push', 'push', 'long'], built: ['compound'], far: 28, force: 1, small: 0.6, guns: true, next: 'bounty', build: c => {
+    const post = c.post(0.5);
     c.squad(post, c.budget * 0.5, 'gate', { mark: 'Gate guard' });
     c.add('bunker', c.main, 'bunker');
     c.barrels(c.main);
@@ -150,12 +119,12 @@ const CONTRACT_JOBS = {
     c.goal({ id: 'gate', type: 'destroy', tag: 'gate', text: 'Break the gate guard', intel: [post] });
     c.goal({ after: ['gate'], type: 'destroy', tag: 'bunker', text: 'Destroy the command bunker', intel: [c.main] });
   } },
-  raid: { layouts: ['flats', 'pincer', 'isles'], far: 22, force: 0.9, guns: true, next: 'hunt', build: c => {
+  raid: { hold: true, layouts: ['grid', 'archipelago', 'steppe', 'coastline'], ground: ['clearing'], shapes: ['push', 'centre', 'loop', 'ambush'], far: 22, force: 0.9, guns: true, next: 'hunt', build: c => {
     const sites = c.spread(c.lance <= 2 ? 2 : 3, 16);
     for (const s of sites) { c.add('depot', s, 'depot'); c.barrels(s, 3); c.squad(s, c.budget / sites.length); }
     c.goal({ type: 'destroy', tag: 'depot', text: 'Destroy the fuel depots', intel: sites });
   } },
-  hunt: { layouts: ['flats', 'crossing', 'thicket'], far: 22, force: 1, next: 'bounty', build: c => {
+  hunt: { layouts: ['steppe', 'delta', 'glades', 'coastline'], ground: ['clearing', 'choke'], shapes: ['push', 'loop', 'long'], far: 22, force: 1, next: 'bounty', build: c => {
     const sites = c.spread(c.lance <= 2 ? 2 : 3, 18);
     sites.forEach((s, i) => {
       const route = [s, sites[(i + 1) % sites.length]];
@@ -165,15 +134,15 @@ const CONTRACT_JOBS = {
     });
     c.goal({ type: 'destroy', tag: 'hunt', text: 'Destroy the marked patrol', intel: sites });
   } },
-  extract: { open: true, layouts: ['canyon', 'crossing', 'thicket'], far: 24, force: 1, next: 'holdout', build: c => {
+  extract: { open: true, layouts: ['canyonlands', 'delta', 'glades', 'grid'], ground: ['deadend', 'clearing'], shapes: ['loop', 'loop', 'push', 'long'], far: 24, force: 1, next: 'holdout', build: c => {
     c.squad(c.main, c.budget * 0.55);
-    const lift = c.site(c.away(c.main, 18, 8), 4);
+    const lift = c.major(c.away(c.main, 18, 8, 'lift'), 4);
     c.keepClear(lift);
     c.goal({ id: 'cargo', type: 'reach', at: c.main, text: 'Recover the stranded cargo' });
     c.goal({ after: ['cargo'], type: 'reach', at: lift, text: 'Carry it to the lift point' });
     c.wave({ after: 'cargo', delay: 4 }, c.main, Math.max(1, c.budget), 'Alarm raised: a response force is inbound');
   } },
-  holdout: { open: true, layouts: ['basin', 'flats', 'isles'], far: 18, force: 1.1, next: 'sweep', build: c => {
+  holdout: { open: true, layouts: ['crater', 'steppe', 'archipelago', 'grid'], ground: ['clearing'], shapes: ['centre', 'push', 'ambush'], built: ['trenches'], far: 18, force: 1.1, next: 'sweep', build: c => {
     c.squad(c.main, c.budget * 0.35);
     const seconds = 30 + Math.min(20, c.heat * 3) + (c.lance >= 3 ? 10 : 0);
     c.goal({ id: 'uplink', type: 'secure', at: c.main, seconds, text: `Hold the uplink for ${seconds}s` });
@@ -182,12 +151,12 @@ const CONTRACT_JOBS = {
     c.wave({ held: 'uplink', share: 0.55 }, c.main, share, 'Second wave closing on the uplink');
     c.events.push({ when: { held: 'uplink', share: 0.5 }, crates: [c.near(c.main, 2)], note: 'Supplies dropped at the uplink' });
   } },
-  recon: { open: true, layouts: ['thicket', 'isles', 'canyon'], far: 20, force: 0.9, next: 'raid', build: c => {
+  recon: { open: true, layouts: ['glades', 'archipelago', 'canyonlands', 'coastline'], ground: ['choke', 'ford', 'deadend', 'clearing'], shapes: ['loop', 'centre', 'push'], far: 20, force: 0.9, next: 'raid', build: c => {
     const points = c.spread(c.lance <= 2 ? 3 : 4, 14);
     points.forEach((p, i) => c.squad(p, c.budget / points.length, null, i % 2 ? { route: [p, points[i - 1]] } : null, i < 2 ? 1 : 0));
     c.goal({ type: 'survey', points, text: 'Survey the marked sites' });
   } },
-  bounty: { layouts: ['pincer', 'basin', 'canyon'], far: 24, force: 1, next: 'sweep', build: c => {
+  bounty: { layouts: ['crater', 'canyonlands', 'badlands', 'spine'], ground: ['clearing', 'deadend'], shapes: ['push', 'long', 'ambush'], far: 24, force: 1, next: 'sweep', build: c => {
     const type = c.strongest();
     const hull = c.lance <= 2 ? 1.6 : 1.5;
     c.budget -= threatOf(type) * hull;
@@ -197,13 +166,13 @@ const CONTRACT_JOBS = {
     c.squad(c.main, c.budget);
     c.goal({ type: 'destroy', tag: 'boss', text: `Destroy the enemy commander (${unitName(type)})`, intel: [c.main] });
   } },
-  sweep: { layouts: ['flats', 'crossing', 'pincer'], far: 22, force: 1.2, next: 'gate', build: c => {
+  sweep: { layouts: ['steppe', 'delta', 'badlands', 'grid'], ground: ['clearing'], shapes: ['centre', 'push', 'loop', 'ambush'], far: 22, force: 1.2, next: 'gate', build: c => {
     const sites = c.spread(3, 18);
     for (const s of sites) c.squad(s, c.full / sites.length);
     c.goal({ type: 'cull', need: 1, text: '', intel: sites });
   } },
-  gambit: { layouts: ['pincer', 'crossing', 'flats'], far: 22, force: 1, next: 'relays', build: c => {
-    const other = c.site(c.away(c.main, 16, 18), 5);
+  gambit: { hold: true, layouts: ['coastline', 'spine', 'steppe', 'archipelago'], ground: ['clearing'], shapes: ['push', 'centre', 'long'], far: 22, force: 1, next: 'relays', build: c => {
+    const other = c.major(c.away(c.main, 16, 18, 'other'), 5);
     c.keepClear(other);
     const hard = c.lance >= 3 ? 'bunker' : 'relay';
     c.add(hard, c.main, 'prize');
@@ -245,11 +214,11 @@ const jobsFor = employer => HIRE_JOBS[employer] || CONTRACT_TEMPLATES;
 
 // ---- Modifiers -----------------------------------------------------------------
 const CONTRACT_MODS = {
-  reserve: { name: 'Reserve on call', pay: 1.15, text: 'Reinforcements at 2:00 unless the comms mast falls', apply: c => {
+  reserve: { name: 'Reserve on call', pay: 1.15, text: `Reinforcements at ${formatTime(RESERVE_AT.mast)} unless the comms mast falls`, apply: c => {
     const at = c.sideSite();
     c.add('relay', at, 'mast', null, { mark: 'Comms mast' });
-    c.wave({ time: 120 }, c.main, Math.max(1, c.full * 0.35), 'Enemy reserve has arrived', { unless: 'mast' });
-    c.objectives.push({ type: 'destroy', tag: 'mast', deadline: 120, reward: 450, text: 'Cut the comms mast', intel: [at] });
+    c.wave({ time: RESERVE_AT.mast }, c.main, Math.max(1, c.full * 0.35), 'Enemy reserve has arrived', { unless: 'mast' });
+    c.objectives.push({ type: 'destroy', tag: 'mast', deadline: RESERVE_AT.mast, reward: 450, text: 'Cut the comms mast', intel: [at] });
   } },
   patrols: { name: 'Roving patrol', pay: 1.1, text: 'A patrol walks between the drop and the target', apply: c => {
     const a = c.site(c.f(0.6, 10), 3), b = c.site(c.f(0.6, -10), 3);
@@ -277,17 +246,19 @@ const CONTRACT_MODS = {
 };
 
 // ---- Side objectives -------------------------------------------------------------
+// Seconds a brisk win takes per job with a full lance.
+const CONTRACT_PAR = { assault: 135, relays: 195, cache: 70, gate: 120, raid: 140, hunt: 65, extract: 110, holdout: 115, recon: 85, bounty: 95, sweep: 85, gambit: 65 };
 const CONTRACT_SIDES = {
   depot: c => c.job !== 'raid' && (() => {
     const at = c.site(c.near(c.main, 7), 3);
     c.add('depot', at, 'depot');
     return { type: 'destroy', tag: 'depot', reward: 500, text: 'Destroy the fuel depot', intel: [at] };
   })(),
-  cache: c => !['cache', 'relays', 'extract'].includes(c.job) && { type: 'reach', at: c.sideSite(), reward: 500, text: 'Recover the supply cache' },
+  cache: c => !['cache', 'relays', 'extract'].includes(c.job) && { type: 'reach', at: c.sideSite(['deadend']), reward: 500, text: 'Recover the supply cache' },
   noLosses: () => ({ type: 'noLosses', reward: 400, text: 'Lose no mechs' }),
   time: c => {
-    const limit = (c.job === 'gate' || c.heat >= 6 ? 480 : 600) - (c.risk === 'low' ? 120 : 0);
-    return { type: 'time', limit, reward: 700, text: `Win within ${formatTime(limit)}` };
+    const limit = Math.round(CONTRACT_PAR[c.job] * (c.lance <= 2 ? 0.85 : 1) / 5) * 5 + (c.heat >= 6 ? 20 : 0) + (c.risk === 'low' ? 10 : 0);
+    return { type: 'time', limit, reward: 500, text: `Win within ${formatTime(limit)}` };
   },
   courier: c => {
     const a = c.sideSite(), b = c.site(c.away(a, 12, 16), 3);
@@ -330,7 +301,42 @@ function contractPool(enemy, lance) {
   return [...(movers.length ? movers : ['raider']), ...roster];
 }
 
-function generateMission({ seed, world, employer, enemy, template, depth, standing, risk, mods, chain }) {
+const inRun = () => typeof mode !== 'undefined' && mode === 'run' && runLance();
+
+function mechWorth(id) {
+  const type = mechType(id), R = RUN_CURVE;
+  const base = R.worth[type] ?? R.kitWorth[UNIT_TYPES[type]?.role] ?? 1;
+  const parts = Object.values(campaign.damage?.[id]?.parts || {});
+  const share = parts.length ? parts.reduce((s, p) => s + clamp(p.share || 0, 0, 1), 0) / parts.length : 1;
+  return base * (1 - R.wear + R.wear * share);
+}
+const round2 = n => Math.round(n * 100) / 100;
+const lanceWorth = () => round2(lanceIds().reduce((s, id) => s + mechWorth(id), 0));
+const lanceGear = () => lanceIds().reduce((s, id) => s + Object.entries(RUN_CURVE.gear).reduce((g, [k, v]) => g + levelOf(id, k) * v, 0), 0) / lanceSize();
+const lanceStamp = () => lanceSize() + ':' + lanceWorth() + ':' + round2(lanceGear());
+
+function worthBudget(worth) {
+  const pts = RUN_CURVE.curve;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    if (worth <= x1 || i === pts.length - 1) return y0 + (y1 - y0) * (worth - x0) / (x1 - x0);
+  }
+}
+
+// Budget and enemy might for one run contract.
+function runScale(lance, heat, odds, doctrine) {
+  const R = RUN_CURVE, big = lance >= 3, ease = big ? Math.min(1, heat / R.ramp.until) : 1;
+  const mix = from => from + (1 - from) * ease, d = DOCTRINES[doctrine];
+  const worth = lanceWorth(), fit = clamp(1 + (worth / R.par[lance] - 1) * 0.5, 0.8, 1.15);
+  return {
+    fit,
+    budget: worthBudget(worth) * mix(R.ramp.from) * (big ? odds.force : odds.small.force) * (d.force ?? 1),
+    might: round2(mix(R.ramp.might) * (big ? 1 : odds.small.might) * (d.might ?? 1) * fit * (1 + lanceGear())
+      * (1 + Math.max(0, heat - R.grow.after) * R.grow.might)),
+  };
+}
+
+function generateMission({ seed, world, employer, enemy, template, depth, standing, risk, mods, chain, site: fieldSite = {} }) {
   const heat = contractDepth(depth);
   const job = CONTRACT_JOBS[template] ? template : 'assault';
   const spec = CONTRACT_JOBS[job];
@@ -342,78 +348,17 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
   const w = worldById(world), hire = FACTIONS[employer], kit = FACTIONS[enemy]?.kit ?? [];
   const lance = Math.min(4, contractLance());
 
-  const zone = any(DROP_ZONES), dx = Math.floor(rand() * 3) - 1, dy = Math.floor(rand() * 3) - 1;
-  const start = zone.start.map(([x, y]) => clampTile(x + dx, y + dy)), drop = clampTile(zone.at[0] + dx, zone.at[1] + dy);
-
-  const roads = [], clearings = [[...drop, 5]], carve = [], nodes = [drop], taken = start.map(t => [...t, 1]);
-  const link = (a, b) => { if (tileDist(a, b) > 0) roads.push([...a, ...b]); };
-  const nearestNode = p => nodes.reduce((best, n) => tileDist(n, p) < tileDist(best, p) ? n : best);
-  const site = (p, r = 4) => {
-    const at = clampTile(...p);
-    if (!nodes.some(n => tileDist(n, at) === 0)) { link(nearestNode(at), at); nodes.push(at); }
-    clearings.push([...at, r]);
-    return at;
-  };
-  // A tile at least `gap` from `from` and `safe` from the drop, clear of other sites.
-  const away = (from, gap, safe) => {
-    let best = null, score = -1;
-    for (let n = 0; n < 60; n++) {
-      const p = clampTile(6 + rand() * 52, 6 + rand() * 36);
-      const room = Math.min(...sites.map(s => tileDist(s, p)), 99);
-      const s = Math.min(tileDist(p, from) / gap, tileDist(p, drop) / safe, room / 10);
-      if (s >= 1) { sites.push(p); return p; }
-      if (s > score) { score = s; best = p; }
-    }
-    sites.push(best);
-    return best;
-  };
-  const sites = [];
-  const main = away(drop, spec.far, spec.far);
-
-  const len = tileDist(drop, main), ux = (main[0] - drop[0]) / len, uy = (main[1] - drop[1]) / len;
-  const raw = (t, side) => [drop[0] + ux * len * t - uy * side, drop[1] + uy * len * t + ux * side];
-  const f = (t, side) => clampTile(...raw(t, side));
-  const biome = WORLD_BIOMES[world] ?? 'dust', ground = BIOMES[biome];
-  const layout = any([...spec.layouts, any(ground.layouts)]);
-  const flip = rand() < 0.5 ? 1 : -1;
-  const r1 = p => p.map(v => Math.round(v * 10) / 10);
-  LAYOUTS[layout].build({
-    f: raw, flip,
-    ring: (a, r) => [main[0] + (ux * Math.cos(a + PI) - uy * Math.sin(a + PI)) * r, main[1] + (uy * Math.cos(a + PI) + ux * Math.sin(a + PI)) * r],
-    cut: (kind, a, b, r) => carve.push([kind, ...r1(a), ...r1(b), r]),
-    via: stops => {
-      let prev = drop;
-      for (const s of [...stops.map(p => clampTile(...p)), main]) {
-        link(prev, s);
-        if (s !== main) { nodes.push(s); clearings.push([...s, 3]); }
-        prev = s;
-      }
-    },
-  });
-  nodes.push(main);
-  if (spec.open) taken.push([...main, 2]); // nothing stands on the spot itself
-  clearings.push([...main, 6]);
-
-  // Free tile near `p`, kept apart from what already stands there.
-  const place = (p, gap) => {
-    for (let r = 0; r < 9; r++) for (let k = 0; k < (r ? 12 : 1); k++) {
-      const a = k / 12 * 2 * PI + r, t = clampTile(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r);
-      if (taken.every(o => tileDist(o, t) >= Math.max(gap, o[2]))) {
-        taken.push([...t, gap]);
-        if (!clearings.some(([x, y, cr]) => tileDist([x, y], t) <= cr - 1)) {
-          const home = clearings.reduce((best, o) => tileDist(o, t) < tileDist(best, t) ? o : best);
-          if (tileDist(home, t) <= 8) home[2] = Math.ceil(tileDist(home, t)) + 1; // widen, rather than stub a road
-          else site(t, 2);
-        }
-        return t;
-      }
-    }
-    return site(p, 2);
-  };
+  const opts = fieldSite || {};
+  const biome = LANDFORM.known(BIOMES, opts.biome) ? opts.biome : WORLD_BIOMES[world] ?? 'dust', ground = BIOMES[biome];
+  const layout = LANDFORM.chooseLayout(spec.layouts, ground.layouts, opts, rand);
+  const land = LANDFORM.plan({ rand, later: stream('place'), layout, biome, spec, opts });
+  const { start, main, f, flip, site, away, keepClear } = land;
+  if (spec.open) keepClear(main); // nothing stands on the spot itself
+  const place = (p, gap, s) => land.place(p, gap, !!(s.weapon || s.aggro), s.kind === 'structure');
   const near = (p, r) => { const a = rand() * 2 * PI; return clampTile(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r); };
   const row = (type, p, tag, fit, orders) => {
     const s = UNIT_TYPES[type], fixed = s.kind === 'structure';
-    const t = place(p, fixed ? (s.size > 20 ? 3.5 : 2) : 1.5);
+    const t = place(p, fixed ? (s.size > 20 ? 3.5 : 2) : 1.5, s);
     const out = [type, ...t];
     if (tag || fit || orders) out.push(tag ?? null);
     if (fit || orders) out.push(fit ?? null);
@@ -422,7 +367,7 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
   };
 
   const pool = contractPool(enemy, lance);
-  const doctrine = lance <= 2 ? 'line' : any(Object.keys(DOCTRINES));
+  const doctrine = lance <= 2 ? 'line' : LANDFORM.known(DOCTRINES, opts.doctrine) ? opts.doctrine : any(Object.keys(DOCTRINES));
   const weights = pool.map(t => DOCTRINES[doctrine].w[roleOf(t)]);
   const byCost = [...pool].sort((a, b) => threatOf(a) - threatOf(b));
   const pickUnit = left => {
@@ -441,18 +386,15 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
     return out;
   };
 
-  const full = LANCE_BUDGET[lance] * (lance <= 2 ? spec.small ?? spec.force : spec.force) * odds.force;
+  const scale = inRun() ? runScale(lance, heat, odds, doctrine) : { budget: LANCE_BUDGET[lance] * odds.force, might: 1 };
+  const full = scale.budget * (lance <= 2 ? spec.small ?? spec.force : spec.force) * (opts.force > 0 && Number.isFinite(opts.force) ? opts.force : 1);
   const c = {
     job, heat, lance, risk: tier, main, f, flip, full, budget: full, variant: rand(),
     spawns: [], objectives: [], events: [], field: {},
-    any, site, away, near, pickUnit,
-    keepClear: p => taken.push([...p, 2]),
-    sideSite: () => site(away(drop, 14, 14), 3),
-    spread: (n, safe) => [main, ...Array.from({ length: n - 1 }, () => {
-      const s = site(away(main, 12, safe), 4);
-      if (spec.open) taken.push([...s, 2]);
-      return s;
-    })],
+    any, site, away, near, pickUnit, post: land.post, major: land.major,
+    keepClear,
+    sideSite: likes => { const s = land.sideSite(likes); keepClear(s); return s; },
+    spread: (n, safe) => { const s = land.spread(n, safe); if (spec.open) s.slice(1).forEach(keepClear); return s; },
     add: (...args) => { const r = row(...args); c.spawns.push(r); return r; },
     order: (r, o) => { r[3] ??= null; r[4] ??= null; r[5] = { ...r[5], ...o }; },
     barrels: (p, r = 3) => { c.add('barrel', near(p, r)); c.add('barrel', near(p, r)); },
@@ -465,7 +407,7 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
       return c.add(t, near(p, 3), tag, null, orders);
     }),
     wave: (when, march, amount, note, extra = {}) => {
-      const from = site(away(march, 14, 16), 3);
+      const from = site(away(march, 14, 16, 'wave'), 3);
       c.events.push({ when, ...extra, march, note, spawns: buy(amount).map(t => row(t, from)) });
     },
   };
@@ -481,7 +423,9 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
   // Depth: escorts on top of the budget, then elites and a gun.
   rand = stream('depth');
   const hosts = c.movers();
-  for (let i = 0; i < Math.min(4, Math.floor(heat / 2)); i++) {
+  const escorts = inRun() && lance >= 3 ? Math.round(Math.min(RUN_CURVE.escorts, Math.floor(heat / 2)) * scale.fit * (DOCTRINES[doctrine].force ?? 1))
+    : Math.min(4, Math.floor(heat / 2));
+  for (let i = 0; i < escorts; i++) {
     const h = hosts[i % hosts.length];
     c.add(lance <= 2 ? c.cheapest() : pickUnit(2), near([h[1], h[2]], 3));
   }
@@ -502,6 +446,7 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
   const want = Math.floor(odds.mods + rand() + (heat >= 5 ? 0.3 : 0));
   const rolled = mods ?? Array.from({ length: Math.min(2, want) }, () => bag.splice(Math.floor(rand() * bag.length), 1)[0]);
   for (const id of rolled) CONTRACT_MODS[id].apply(c);
+  if (opts.reserve) c.wave({ time: RESERVE_AT.field }, c.main, Math.max(1, c.full * 0.35), 'Enemy reserve has arrived');
 
   rand = stream('sides');
   const sideBag = Object.keys(CONTRACT_SIDES);
@@ -510,7 +455,9 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
     if (o) { c.objectives.push(o); left--; }
   }
 
-  const pay = rolled.reduce((k, id) => k * CONTRACT_MODS[id].pay, odds.pay * (chain ? 1.2 : 1));
+  if (scale.might !== 1) c.field.might = scale.might;
+  const map = landformFinish(land, c, opts);
+  const pay = rolled.reduce((k, id) => k * CONTRACT_MODS[id].pay, odds.pay * (chain ? 1.2 : 1) * (1 + heat * RUN_CURVE.pay));
   const reward = Math.round((1100 + Math.floor(stream('pay')() * 500) + (hire?.kind === 'house' ? 0 : 150)) * pay);
   const prose = contractProse({
     seed, world, employer, enemy, template: job,
@@ -522,17 +469,19 @@ function generateMission({ seed, world, employer, enemy, template, depth, standi
   const intel = [
     [odds.name, `${count} hostile${count === 1 ? '' : 's'} sighted${c.events.some(e => e.spawns) ? ', more expected' : ''}`],
     [LAYOUTS[layout].name, `${ground.name}. ${LAYOUTS[layout].text}`],
+    ...landformIntel(map.landform, land.shape),
     ...(lance >= 3 ? [[DOCTRINES[doctrine].name, DOCTRINES[doctrine].text]] : []),
     ...rolled.map(id => [CONTRACT_MODS[id].name, CONTRACT_MODS[id].text]),
+    ...(inRun() && heat > RUN_CURVE.grow.after ? [['Seasoned foes', `Hulls and guns +${Math.round((heat - RUN_CURVE.grow.after) * RUN_CURVE.grow.might * 100)}%`]] : []),
     ...(chain ? [['Follow-up', `Presses the win at ${chain}. Pay +20%`]] : []),
+    ...(Array.isArray(opts.notes) ? opts.notes.filter(Array.isArray).map(([a, b]) => [a, b]) : []),
   ];
 
   return {
     name: prose.name, summary: prose.summary, briefing: prose.briefing, reward,
     conditions: { ...w.conditions },
-    layout, biome, doctrine, risk: tier, mods: rolled, intel,
-    map: { seed: hashSeed(seed, world, job, enemy, 'map') || 1, roads, clearings, carve,
-      biome: { rock: ground.rock, water: ground.water, scrub: ground.scrub } },
+    layout, biome, doctrine, risk: tier, mods: rolled, intel, foe: enemy, shape: land.shape,
+    map: { seed: hashSeed(seed, world, job, enemy, 'map') || 1, ...map },
     start, spawns: c.spawns, objectives: c.objectives, events: c.events,
     ...(Object.keys(c.field).length && { field: c.field }),
   };
