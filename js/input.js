@@ -387,14 +387,12 @@ addEventListener('keydown', e => {
   if (phase !== 'play') return;
   if (key.startsWith('arrow')) e.preventDefault();
 
-  if (['1', '2', '3', '4'].includes(key)) {
-    const u = unitInSlot(+key - 1);
+  const digit = /^Digit\d$/.test(e.code) ? e.code[5] : key; // the key itself: with Shift held, `key` is '@' or '"'
+  if (['1', '2', '3', '4'].includes(digit) && !e.repeat) { // a held number must not drop the others once Shift is let go
+    const u = unitInSlot(+digit - 1), now = performance.now();
     if (u && isMine(u)) { if (e.shiftKey) selected.add(u.id); else selected = new Set([u.id]); }
-    if (!e.repeat) {
-      const now = performance.now();
-      if (u && lastPick.key === key && now - lastPick.t <= DOUBLE_PRESS_MS) { follow = -1; fling = { x: 0, y: 0 }; centerCameraOn([u.id]); }
-      lastPick = { key, t: now };
-    }
+    if (u && lastPick.key === digit && now - lastPick.t <= DOUBLE_PRESS_MS) { follow = -1; fling = { x: 0, y: 0 }; centerCameraOn([u.id]); }
+    lastPick = { key: digit, t: now };
   }
   if (key in KEY_COMMANDS && !(e.repeat && ['h', 'e', 'c', 'f'].includes(key))) COMMANDS[KEY_COMMANDS[key]]();
 });

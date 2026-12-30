@@ -178,6 +178,27 @@ test('between-battle screens use small cards instead of walls of text', () => {
   assert.ok((pause.match(/help-card/g) || []).length >= 6, 'pause help is not a card grid');
 });
 
+test('controls help is shown per category, on a mouse and on a phone', () => {
+  const g = loadGame();
+  const html = g.run('controlsHelp()');
+  const groups = [...html.matchAll(/<section>\s*<h3>([^<]+)<\/h3>([\s\S]*?)<\/section>/g)]
+    .map(([, name, body]) => ({ name, cards: [...body.matchAll(/class="help-card fr ([\w-]*)"><b>([^<]+)/g)].map(m => ({ kind: m[1], title: m[2] })) }));
+  assert.deepEqual(groups.map(x => x.name), ['Selection', 'Orders', 'Systems', 'Screen', 'Mechs', 'Field']);
+  const cards = groups.flatMap(x => x.cards);
+  assert.ok(!cards.some(c => c.title === 'Torso'), 'the torso card is back');
+  assert.equal(cards.length, (html.match(/help-card/g) || []).length, 'a card sits outside every category');
+  // Neither input may be left with a heading over nothing.
+  for (const [mine, other] of [['mouse-help', 'touch-help'], ['touch-help', 'mouse-help']]) {
+    for (const x of groups) assert.ok(x.cards.some(c => c.kind !== other), `${x.name} is empty with ${mine}`);
+    const titles = cards.filter(c => c.kind !== other).map(c => c.title);
+    assert.deepEqual(titles, [...new Set(titles)], 'a control is listed twice with ' + mine);
+  }
+  for (const open of ['showModeSelect()', 'enterCampaign(); showBriefing()']) {
+    g.run(open);
+    assert.match(g.elements.dialog.innerHTML, /<summary>Controls and info<\/summary><div class="help">/, open);
+  }
+});
+
 test('mech lab shows each mech with its diagram, levels as segments', () => {
   const g = loadGame();
   g.run("campaign.credits = 2000; buyUpgrade('hare', 'armor'); showLab()");

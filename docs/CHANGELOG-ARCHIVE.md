@@ -1,6 +1,12 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-26 Bal: kit catalog was 48 biped / 40 quad / 40 hex, all kit bipeds chicken-kneed→96 bipeds split chicken and humanoid, 20 quads, 12 hexes (`kits.js`). Rsn: user said mechs should be mostly bipeds of chicken and humanoid configs. Gate: test/kits.test.js kit mechs are mostly bipeds, split chicken and humanoid (red: kit bipeds 48)
+
+2026-12-26 Feat: Heraldry store was name-and-price cards→`liverySvg` plates on store, wear picks and worn mech; holos draw chevron/halo/bar marks. Rsn: user said a visual cosmetic store cannot be text-only. Gate: test/heraldry.test.js store and wear cards show each livery (red: 0 livery plates), HERALDRY_PIXELS_OK 28
+
+2026-12-26 Feat: unit hulls were flat lit fills→shared 64² grain on box faces plus cosmetic soot, dirt, heat wash and hit stamps (`skins.js`). Rsn: user asked for efficient dynamic unit textures (charred, dirty). Gate: test/skins.test.js (red: skinTile is not defined), SKINS_PIXELS_OK 3
+
 2026-12-26 Fix: run Refit left the big diagram blank→bay canvas names the chassis and the hangar id (`data-type`/`data-mech`), same as the lance chips. Rsn: Contract Run keys are `m1`…, so `previewMech` looked up `BODIES.m3`. Gate: test/doll.test.js run refit diagram uses the hangar chassis (red: data-type="m1")
 
 2026-12-26 Fix: quad and hex paperdolls were a slanted row of diamonds→top-down rest-pose boxes, front at the top, each leg its own pad. Rsn: lab capture of Harrier 2 and Mule 3 did not read as walkers. Gate: test/doll.test.js quad and hex diagrams read as top-down walkers (red: quad legs sit in one row), quad-doll-pixels.js

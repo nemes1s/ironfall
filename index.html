@@ -6,7 +6,7 @@
   <title>Ironfall</title>
   <meta name="claude:search" content="An original real-time tactics game in the browser where you command a lance of four combat mechs across a fog-covered badlands map. Play a three-mission campaign: select mechs with clicks or a drag box, order them to move and attack, use spotting, artillery and explosive barrels, complete side objectives for credits, and upgrade armor, weapons and more in a mech lab between missions. Isometric view with raised mesas, trees and lit 3D box-model mechs with walking legs, recoiling guns and muzzle flashes, minimap and unit cards with damage diagrams; a squad-based mech RTS.">
   <link href="https://fonts.googleapis.com/css2?family=Saira:wght@200&family=Saira+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261230d">
+  <link rel="stylesheet" href="style.css?v=20261230f">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -25,7 +25,7 @@
       <button class="cmd fr" data-cmd="all" title="Select all (Q)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M1 1h6v5H1zM11 1h6v5h-6zM1 10h6v5H1zM11 10h6v5h-6z"/></svg>All<kbd>Q</kbd></button>
       <button class="cmd fr" data-cmd="stop" title="Stop (X)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M5 1h8l4 4v6l-4 4H5l-4-4V5zM6 8h6"/></svg>Stop<kbd>X</kbd></button>
       <button class="cmd fr" data-cmd="override" title="Fire through the heat limit (H)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1c4 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-4 2-4s0 3 2 3c2 0 0-4 1-8z"/></svg>Override<kbd>H</kbd></button>
-      <button class="cmd fr" data-cmd="silent" title="Run silent (E)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 6h3l4-4v12l-4-4H2zM12 5l5 6M17 5l-5 6"/></svg>Silent<kbd>E</kbd></button>
+      <button class="cmd fr" data-cmd="silent" title="Run silent (E)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 4a7 7 0 0 0 8 8zM6 8l3-3M4 11l-2 4h6M12 2l5 5M17 2l-5 5"/></svg>Silent<kbd>E</kbd></button>
       <button class="cmd fr" data-cmd="cm" title="Hold countermeasures (C)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1l7 3v4c0 4-4 6-7 7-3-1-7-3-7-7V4zM6 8h6"/></svg>Hold CM<kbd>C</kbd></button>
       <button class="cmd fr" data-cmd="power" title="Use the mech's power, then pick a spot (F)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M10 1L4 9h4l-1 6 7-9H9z"/></svg>Power<kbd>F</kbd></button>
       <button class="cmd fr" data-cmd="centre" title="Find the selection (V)"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M9 1v4M9 11v4M1 8h4M13 8h4M6 5h6v6H6z"/></svg>Centre<kbd>V</kbd></button>
@@ -55,66 +55,66 @@
   <aside id="debug" aria-label="Tuning menu" hidden></aside>
 
   <!-- Plain scripts sharing one global scope, loaded in dependency order. -->
-  <script src="js/config.js?v=20261230d"></script>
-  <script src="js/portable-math.js?v=20261230d"></script>
-  <script src="js/util.js?v=20261230d"></script>
-  <script src="js/events.js?v=20261230d"></script>
-  <script src="js/tuning.js?v=20261230d"></script>
-  <script src="js/options.js?v=20261230d"></script>
-  <script src="js/missions.js?v=20261230d"></script>
-  <script src="js/world.js?v=20261230d"></script>
-  <script src="js/prose.js?v=20261230d"></script>
-  <script src="js/objectives.js?v=20261230d"></script>
-  <script src="js/bodies.js?v=20261230d"></script>
-  <script src="js/weapons.js?v=20261230d"></script>
-  <script src="js/items.js?v=20261230d"></script>
-  <script src="js/map.js?v=20261230d"></script>
-  <script src="js/iso.js?v=20261230d"></script>
-  <script src="js/ground.js?v=20261230d"></script>
-  <script src="js/scenery.js?v=20261230d"></script>
-  <script src="js/water.js?v=20261230d"></script>
-  <script src="js/models.js?v=20261230d"></script>
-  <script src="js/gait.js?v=20261230d"></script>
-  <script src="js/kits.js?v=20261230d"></script>
-  <script src="js/skins.js?v=20261230d"></script>
-  <script src="js/icons.js?v=20261230d"></script>
-  <script src="js/grade.js?v=20261230d"></script>
-  <script src="js/audio.js?v=20261230d"></script>
-  <script src="js/effects.js?v=20261230d"></script>
-  <script src="js/body.js?v=20261230d"></script>
-  <script src="js/jet.js?v=20261230d"></script>
-  <script src="js/condition.js?v=20261230d"></script>
-  <script src="js/heat.js?v=20261230d"></script>
-  <script src="js/ballistics.js?v=20261230d"></script>
-  <script src="js/sense.js?v=20261230d"></script>
-  <script src="js/missiles.js?v=20261230d"></script>
-  <script src="js/doll.js?v=20261230d"></script>
-  <script src="js/game.js?v=20261230d"></script>
-  <script src="js/director.js?v=20261230d"></script>
-  <script src="js/powers.js?v=20261230d"></script>
-  <script src="js/orders.js?v=20261230d"></script>
-  <script src="js/post.js?v=20261230d"></script>
-  <script src="js/render.js?v=20261230d"></script>
-  <script src="js/marks.js?v=20261230d"></script>
-  <script src="js/palette.js?v=20261230d"></script>
-  <script src="js/telegraph.js?v=20261230d"></script>
-  <script src="js/hud.js?v=20261230d"></script>
-  <script src="js/input.js?v=20261230d"></script>
-  <script src="js/contracts.js?v=20261230d"></script>
-  <script src="js/run.js?v=20261230d"></script>
-  <script src="js/ship.js?v=20261230d"></script>
-  <script src="js/campaign.js?v=20261230d"></script>
-  <script src="js/salvage.js?v=20261230d"></script>
-  <script src="js/lance.js?v=20261230d"></script>
-  <script src="js/crew.js?v=20261230d"></script>
-  <script src="js/talk.js?v=20261230d"></script>
-  <script src="js/heraldry.js?v=20261230d"></script>
-  <script src="js/logo.js?v=20261230d"></script>
-  <script src="js/tour.js?v=20261230d"></script>
-  <script src="js/coop.js?v=20261230d"></script>
-  <script src="js/duel.js?v=20261230d"></script>
-  <script src="js/duel-client.js?v=20261230d"></script>
-  <script src="js/debug.js?v=20261230d"></script>
-  <script src="js/main.js?v=20261230d"></script>
+  <script src="js/config.js?v=20261230f"></script>
+  <script src="js/portable-math.js?v=20261230f"></script>
+  <script src="js/util.js?v=20261230f"></script>
+  <script src="js/events.js?v=20261230f"></script>
+  <script src="js/tuning.js?v=20261230f"></script>
+  <script src="js/options.js?v=20261230f"></script>
+  <script src="js/missions.js?v=20261230f"></script>
+  <script src="js/world.js?v=20261230f"></script>
+  <script src="js/prose.js?v=20261230f"></script>
+  <script src="js/objectives.js?v=20261230f"></script>
+  <script src="js/bodies.js?v=20261230f"></script>
+  <script src="js/weapons.js?v=20261230f"></script>
+  <script src="js/items.js?v=20261230f"></script>
+  <script src="js/map.js?v=20261230f"></script>
+  <script src="js/iso.js?v=20261230f"></script>
+  <script src="js/ground.js?v=20261230f"></script>
+  <script src="js/scenery.js?v=20261230f"></script>
+  <script src="js/water.js?v=20261230f"></script>
+  <script src="js/models.js?v=20261230f"></script>
+  <script src="js/gait.js?v=20261230f"></script>
+  <script src="js/kits.js?v=20261230f"></script>
+  <script src="js/skins.js?v=20261230f"></script>
+  <script src="js/icons.js?v=20261230f"></script>
+  <script src="js/grade.js?v=20261230f"></script>
+  <script src="js/audio.js?v=20261230f"></script>
+  <script src="js/effects.js?v=20261230f"></script>
+  <script src="js/body.js?v=20261230f"></script>
+  <script src="js/jet.js?v=20261230f"></script>
+  <script src="js/condition.js?v=20261230f"></script>
+  <script src="js/heat.js?v=20261230f"></script>
+  <script src="js/ballistics.js?v=20261230f"></script>
+  <script src="js/sense.js?v=20261230f"></script>
+  <script src="js/missiles.js?v=20261230f"></script>
+  <script src="js/doll.js?v=20261230f"></script>
+  <script src="js/game.js?v=20261230f"></script>
+  <script src="js/director.js?v=20261230f"></script>
+  <script src="js/powers.js?v=20261230f"></script>
+  <script src="js/orders.js?v=20261230f"></script>
+  <script src="js/post.js?v=20261230f"></script>
+  <script src="js/render.js?v=20261230f"></script>
+  <script src="js/marks.js?v=20261230f"></script>
+  <script src="js/palette.js?v=20261230f"></script>
+  <script src="js/telegraph.js?v=20261230f"></script>
+  <script src="js/hud.js?v=20261230f"></script>
+  <script src="js/input.js?v=20261230f"></script>
+  <script src="js/contracts.js?v=20261230f"></script>
+  <script src="js/run.js?v=20261230f"></script>
+  <script src="js/ship.js?v=20261230f"></script>
+  <script src="js/campaign.js?v=20261230f"></script>
+  <script src="js/salvage.js?v=20261230f"></script>
+  <script src="js/lance.js?v=20261230f"></script>
+  <script src="js/crew.js?v=20261230f"></script>
+  <script src="js/talk.js?v=20261230f"></script>
+  <script src="js/heraldry.js?v=20261230f"></script>
+  <script src="js/logo.js?v=20261230f"></script>
+  <script src="js/tour.js?v=20261230f"></script>
+  <script src="js/coop.js?v=20261230f"></script>
+  <script src="js/duel.js?v=20261230f"></script>
+  <script src="js/duel-client.js?v=20261230f"></script>
+  <script src="js/debug.js?v=20261230f"></script>
+  <script src="js/main.js?v=20261230f"></script>
 </body>
 </html>
