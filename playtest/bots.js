@@ -14,7 +14,7 @@ const button = (v, action) => v.buttons.find(b => b.action === action && !b.disa
 const takeJob = v => v.buttons.find(b => b.action === 'take' && !b.disabled);
 const talkPick = v => v.buttons.find(b => b.action === 'talk-choice' && !b.disabled && b.choice !== 'talk-leave');
 const onStarMap = v => !!takeJob(v) || v.buttons.some(b => b.action === 'travel' || b.action === 'petition');
-const leaveScreen = v => button(v, 'deploy') ?? button(v, 'starmap') ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume') ?? talkPick(v) ?? takeJob(v);
+const leaveScreen = v => button(v, 'deploy') ?? (takeJob(v) ? null : button(v, 'starmap')) ?? button(v, 'brief') ?? button(v, 'restart-now') ?? button(v, 'resume') ?? talkPick(v) ?? takeJob(v);
 
 // Upgrade wish list for a careful player: armour the tank, then sharpen the damage dealers.
 const LAB_PLAN = [
@@ -59,7 +59,11 @@ const tactician = () => ({
     const onStore = v.buttons.some(b => b.action === 'buy-skin' || b.action === 'buy-holo' || b.action === 'wear-skin');
     const onCrew = !onStore && !onStarMap(v) && button(v, 'starmap') && !button(v, 'lab') && !button(v, 'deploy')
       && !v.buttons.some(b => b.action === 'buy');
+    if (v.buttons.some(b => b.action === 'ship-mount') && button(v, 'crew') && !this.crewed) {
+      this.crewed = true; d.press(button(v, 'crew')); return;
+    }
     if (onHangar) {
+      if (this.toLab) { this.toLab = false; this.shopped = true; d.press(button(v, 'lab')); return; }
       const deploy = v.buttons.find(b => b.action === 'deploy-mech' && /deploy/i.test(b.label) && !b.disabled);
       if (deploy) { d.press(deploy); return; }
       const buy = v.buttons.find(b => b.action === 'buy-mech' && !b.disabled);
@@ -85,8 +89,9 @@ const tactician = () => ({
       const buy = v.buttons.find(b => b.action === 'buy-mech' && !b.disabled);
       if (buy) { d.press(buy); return; }
       if (button(v, 'hangar') && !this.hung) { this.hung = true; d.press(button(v, 'hangar')); return; }
-      if (button(v, 'crew') && !this.crewed) { this.crewed = true; d.press(button(v, 'crew')); return; }
-      if (!this.shopped && button(v, 'lab')) { this.shopped = true; d.press(button(v, 'lab')); return; }
+      // Crew sits under the Ship tab, the lab under Hangar.
+      if (button(v, 'yard') && !this.crewed) { d.press(button(v, 'yard')); return; }
+      if (!this.shopped && button(v, 'hangar')) { this.toLab = true; d.press(button(v, 'hangar')); return; }
       const job = takeJob(v);
       if (job) { d.press(job); return; }
     }
