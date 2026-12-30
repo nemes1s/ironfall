@@ -230,8 +230,8 @@ test('worlds have their own ground and layouts carve it', () => {
     return {
       biomes: new Set(WORLDS.map(w => gen('cache', 1, { world: w.id }).biome)).size,
       wet: avg('tidemark', TERRAIN.WATER), dry: avg('ironvale', TERRAIN.WATER),
-      carved: (m.map.carve || []).length,
-      differs: share(m.map, TERRAIN.ROCK) !== share({ ...m.map, carve: [] }, TERRAIN.ROCK),
+      carved: (m.map.landform?.tiles || '').length, // layouts now ship whole terrain in place of carve strokes
+      differs: share(m.map, TERRAIN.ROCK) !== share({ ...m.map, landform: undefined }, TERRAIN.ROCK),
     };
   })()`);
   assert.ok(got.biomes >= 5, 'biomes: ' + got.biomes);

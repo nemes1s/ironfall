@@ -35,4 +35,7 @@ module.exports = {
   // Contract Run, tactician normal, two-mech damaged start. The run itself is endless; playtest samples 8 contracts.
   runWin: { tactician: { normal: [0.2, 1] } },
   runWins: [1.5, 8],
+  runEarlyWipes: [0, 0.4],  // share of runs wiped before their fourth win
+  runTimeBonus: [0.3, 0.9], // share of won contracts that earn the time bonus offered
+  runHareLosses: [0, 0.6],  // Hare's share of mechs lost
 };

@@ -32,7 +32,9 @@ function valueNoise(cell, rand = random) {
 // The seed is fixed per mission, so its map always comes out the same.
 // Generated maps may add `biome` thresholds and `carve` strokes [kind, ax, ay, bx, by, r].
 // `mirror` turns the top half round onto the bottom one, so both corners get the same ground.
-function generateMap({ seed, roads, clearings, biome = {}, carve = [], rocks = [], mirror = false }) {
+function generateMap({ seed, roads, clearings, biome = {}, carve = [], rocks = [], mirror = false, landform }) {
+  if (landform) return loadLandform(seed, landform); // generated contracts: fieldcraft.js
+  clearLandform();
   const { rock = 0.66, water = 0.3, scrub = 0.68 } = biome;
   seedRandom(seed);
   // Mirrored noise fades into its own reflection toward the middle, or a seam would show there.
@@ -194,7 +196,7 @@ function findPath(fromX, fromY, toX, toY) {
         if (dx && dy && (!isWalkable(cx + dx, cy) || !isWalkable(cx, cy + dy))) continue;
         const next = tileIndex(nx, ny);
         if (closed[next]) continue;
-        const step = (dx && dy ? 1.414 : 1) * (terrain[next] === TERRAIN.SCRUB ? SCRUB_PATH_COST : 1) +
+        const step = (dx && dy ? 1.414 : 1) * (terrain[next] === TERRAIN.SCRUB ? SCRUB_PATH_COST : 1) * (fieldZone ? fieldCost(next) : 1) +
           (next !== end && stepNearStructure(cx, cy, nx, ny) ? STRUCTURE_DETOUR : 0);
         const newCost = cost[current] + step;
         if (newCost < cost[next]) {

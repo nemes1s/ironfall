@@ -4,6 +4,7 @@
 const SHIP_REPAIR_RATE = 3;
 const SHIP_MODULE_RATE = 80;
 const BATTLE_WEAR = 6;
+const RUN_SHIP_REPAIR_RATE = 24; // Contract Run hulls: 144 cr a battle
 
 const SHIP_ITEMS = {
   driveStock:  { name: 'Stock drive',     role: 'drive',  jump: 150, wear: 8,  price: 0,   shop: false },
@@ -99,13 +100,12 @@ function wearShip(kind) {
 
 function shipRepairCost() {
   const missing = shipHullMax() - (campaign.ship?.hp ?? 0);
-  return Math.round(missing * SHIP_REPAIR_RATE * shipRepairMul());
+  return Math.round(missing * (mode === 'run' ? RUN_SHIP_REPAIR_RATE : SHIP_REPAIR_RATE) * shipRepairMul());
 }
 
 function repairShip() {
   const cost = shipRepairCost();
-  if (!cost || campaign.credits < cost) return false;
-  campaign.credits -= cost;
+  if (!cost || !payRepair(cost)) return false;
   campaign.ship.hp = shipHullMax();
   saveCampaign();
   return true;
@@ -115,8 +115,7 @@ function repairShipModule(mount) {
   const share = campaign.ship.condition[mount] ?? 1;
   if (share >= 1) return false;
   const cost = Math.round((1 - share) * SHIP_MODULE_RATE * shipRepairMul());
-  if (campaign.credits < cost) return false;
-  campaign.credits -= cost;
+  if (!payRepair(cost)) return false;
   campaign.ship.condition[mount] = 1;
   saveCampaign();
   return true;
@@ -206,6 +205,7 @@ function showShipYard() {
     return `<article class="mod fr${ok ? '' : ' dim'}">
       ${ok ? `<button class="mod-fit" data-action="ship-fit" data-uid="${s.uid}" data-mount="${shipMount}">${icon(item.role)}<b>${item.name}</b><small>${Math.round(s.condition * 100)}%</small></button>`
         : `<div class="mod-fit">${icon(item?.role)}<b>${item?.name ?? s.item}</b></div>`}
+      ${scrapShipSellHtml(s)}
     </article>`;
   }).join('') || '<p class="empty">No spare ship modules.</p>';
   const shop = Object.entries(SHIP_ITEMS).filter(([, item]) => item.shop).map(([id, item]) => `
@@ -232,13 +232,14 @@ function showShipYard() {
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
       + statCard('Hull', `${campaign.ship.hp} / ${hull.hull}`)
-      + statCard('Jump', formatCredits(jumpFee())),
+      + statCard('Jump', formatCredits(jumpFee()))
+      + (scrapCount() ? scrapStat() : ''),
     )}
     <div class="yard">
       <section class="bay-doll">${shipHullSvg()}
         <small>Hull ${campaign.ship.hp} / ${hull.hull}</small>
-        ${repair ? `<button class="small buy" data-action="ship-repair" ${campaign.credits < repair ? 'disabled' : ''}>Repair hull ${formatCredits(repair)}</button>` : ''}
-        ${modShare < 1 ? `<button class="small buy" data-action="ship-fix" data-mount="${shipMount}" ${campaign.credits < modCost ? 'disabled' : ''}>Repair ${SHIP_MOUNT_LABEL[shipMount]} ${formatCredits(modCost)}</button>` : ''}
+        ${repair ? `<button class="small buy" data-action="ship-repair" ${!canPayRepair(repair) ? 'disabled' : ''}>Repair hull ${repairLabel(repair)}</button>` : ''}
+        ${modShare < 1 ? `<button class="small buy" data-action="ship-fix" data-mount="${shipMount}" ${!canPayRepair(modCost) ? 'disabled' : ''}>Repair ${SHIP_MOUNT_LABEL[shipMount]} ${repairLabel(modCost)}</button>` : ''}
       </section>
       <section class="bays"><h2>Bays</h2>${mounts}</section>
       <section class="racks">

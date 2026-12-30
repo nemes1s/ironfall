@@ -3,6 +3,7 @@
 
 const FIELD_FLOOR = 0.5;
 const REPAIR_RATE = 6; // credits per missing condition point (hp share × 100, armor point)
+const RUN_REPAIR_RATE = 2; // mechs in Contract Run: fixing from half costs about half a new hull
 
 function captureMech(u) {
   if (!u?.body) return null;
@@ -14,7 +15,7 @@ function captureMech(u) {
     if (stock && def.item === stock) continue; // stock kit is replaced free
     modules[id] = { share: m.max ? m.hp / m.max : 0, item: def.item };
     const key = typeof unitKey === 'function' ? unitKey(u) : u.type;
-    if (campaign.fitted?.[key]?.[id]) {
+    if (campaign.fitted?.[key]?.[id] && def.role !== 'actuator') {
       if (!(modules[id].share > 0)) { // shot-out fitted kit is lost, same as enemy salvage
         delete campaign.fitted[key][id];
         const stock = BODIES[u.type].mounts[id]?.stock;
@@ -24,6 +25,7 @@ function captureMech(u) {
       } else campaign.fitted[key][id].condition = modules[id].share;
     }
   }
+  settleActuatorWear(u, modules);
   return { parts, modules, wrecked: u.hp <= 0 };
 }
 
@@ -98,12 +100,11 @@ function missingCondition(type) {
   return miss;
 }
 
-const repairCost = type => Math.ceil(missingCondition(type) * REPAIR_RATE);
+const repairCost = type => Math.ceil(missingCondition(type) * (mode === 'run' ? RUN_REPAIR_RATE : REPAIR_RATE));
 
 function repairMech(type) {
   const cost = repairCost(type);
-  if (!campaign.damage?.[type] || cost <= 0 || campaign.credits < cost) return false;
-  campaign.credits -= cost;
+  if (!campaign.damage?.[type] || cost <= 0 || !payRepair(cost)) return false;
   delete campaign.damage[type];
   saveCampaign();
   return true;

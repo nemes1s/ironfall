@@ -33,6 +33,15 @@ function balance(results) {
   if (runRuns.length >= 2) {
     const wins = mean(runRuns.map(r => r.missions.filter(m => m.won).length));
     if (outside(wins, TARGETS.runWins)) flag('run-wins', `tactician run: mean ${wins.toFixed(1)} contracts, target ${TARGETS.runWins.join('–')}`, runRuns.map(r => r.id));
+    const band = (kind, what, list, min, range) => {
+      const x = rate(list);
+      if (list.length >= min && outside(x, range)) flag(kind, `tactician run: ${what} ${pct(x)} of ${list.length}, target ${pct(range[0])}–${pct(range[1])}`, runRuns.map(r => r.id));
+    };
+    const fought = runRuns.flatMap(r => r.missions);
+    band('run-early', 'wiped before 4 wins', runRuns.map(r => r.outcome === 'lost' && r.missions.filter(m => m.won).length < 4), 3, TARGETS.runEarlyWipes);
+    band('run-time-bonus', 'time bonus earned', fought.filter(m => m.won).flatMap(m => Object.entries(m.objectives || {})
+      .filter(([text]) => text.startsWith('Win within')).map(([, s]) => s === 'done')), 5, TARGETS.runTimeBonus);
+    band('run-hare', 'Hare share of losses', fought.flatMap(m => m.losses || []).map(t => t === 'hare'), 8, TARGETS.runHareLosses);
   }
   const campaignRuns = results.filter(r => r.job.mode === 'campaign' && r.job.persona === 'tactician');
   for (const [difficulty, band] of Object.entries(TARGETS.campaignWin.tactician)) {

@@ -14,16 +14,16 @@ const LAYOUTS = [
   {
     spec: {seed: 42, world: 'ashfall', employer: 'unsworn', enemy: 'kade', template: 'assault'},
     reward: 1700,
-    spawns: [['turret', 49, 15], ['turret', 42, 17], ['bunker', 46, 18, 'bunker'], ['barrel', 47, 22], ['barrel', 44, 21], ['tank', 50, 18], ['kit111', 42, 20], ['kit111', 43, 15], ['tank', 51, 16], ['barrel', 40, 18], ['barrel', 44, 23], ['barrel', 45, 14], ['barrel', 54, 23], ['barrel', 50, 27], ['barrel', 53, 25], ['barrel', 45, 28], ['barrel', 40, 26], ['barrel', 46, 25]],
-    start: [[57, 41], [55, 42], [58, 39], [54, 40]],
-    roads: [[56, 41, 60, 26], [60, 26, 46, 18], [56, 41, 42, 33], [42, 33, 46, 18], [60, 26, 53, 26], [46, 18, 43, 25]],
+    spawns: [['turret', 24, 11], ['turret', 16, 10], ['bunker', 16, 6, 'bunker'], ['barrel', 23, 14], ['barrel', 16, 12], ['tank', 26, 11], ['kit111', 14, 13], ['kit111', 14, 10], ['tank', 26, 13], ['barrel', 12, 13], ['barrel', 12, 15], ['barrel', 13, 8], ['barrel', 36, 21], ['barrel', 32, 25], ['barrel', 38, 20], ['barrel', 30, 25], ['barrel', 27, 24], ['barrel', 31, 22]],
+    start: [[47, 39], [49, 41], [47, 42], [50, 39]],
+    roads: [[48, 40, 20, 11], [44, 16, 20, 11]],
   },
   {
     spec: {seed: 7, world: 'ashfall', employer: 'empire', enemy: 'covenant', template: 'relays'},
     reward: 1571,
-    spawns: [['turret', 32, 24], ['turret', 33, 22], ['relay', 36, 26, 'relay'], ['raider', 34, 26], ['raider', 38, 24], ['jammer', 38, 28], ['relay', 46, 12, 'relay'], ['raider', 49, 12], ['kit050', 44, 14], ['relay', 10, 6, 'relay'], ['kit041', 11, 9], ['raider', 27, 15, 'courier', null, {route: [[27, 15], [56, 7]], mark: 'Courier'}]],
-    start: [[5, 43], [7, 44], [4, 41], [8, 42]],
-    roads: [[6, 43, 22, 37], [22, 37, 36, 26], [36, 26, 46, 12], [36, 26, 10, 6], [36, 26, 42, 38], [42, 38, 56, 37], [36, 26, 27, 15], [46, 12, 56, 7]],
+    spawns: [['turret', 38, 5], ['turret', 38, 7], ['relay', 42, 7, 'relay'], ['kit050', 42, 4], ['jammer', 44, 10], ['relay', 42, 40, 'relay'], ['viper', 45, 41], ['raider', 47, 40], ['relay', 9, 24, 'relay'], ['kit041', 6, 23]],
+    start: [[30, 25], [32, 27], [30, 28], [33, 25]],
+    roads: [[31, 26, 42, 7], [42, 40, 42, 7], [9, 24, 42, 7]],
   },
 ];
 

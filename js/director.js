@@ -1,7 +1,7 @@
 // What a mission does once the battle is under way: orders on single spawns, field
 // conditions, and scripted events.
 //   spawn[5]        { route: [tiles], hull: multiplier, mark: label }
-//   mission.field   { sight: multiplier for both sides, aggro: multiplier for enemies }
+//   mission.field   { sight: multiplier for both sides, aggro: multiplier for enemies, might: enemy hull and guns }
 //   mission.events  [{ when, unless, spawns, march, crates, note }]
 //     when    { time } | { after: id, delay } | { held: id, share } | { lost: tag, delay }
 //     unless  tag of the unit that calls it; destroy that unit first and it never comes
@@ -25,9 +25,11 @@ function fieldStats(stats, team, field) {
   return next;
 }
 
-function spawnFoe([type, tx, ty, tag, fit, orders]) {
+function spawnFoe([type, tx, ty, tag, fit, orders], field = director()?.field) {
   const base = UNIT_TYPES[type];
-  const stats = orders?.hull ? { ...base, maxHp: Math.round(base.maxHp * orders.hull) } : base;
+  const might = field?.might && threatOf(type) ? field.might : 1;
+  const hull = (orders?.hull || 1) * might;
+  const stats = orders?.hull || might !== 1 ? { ...base, maxHp: Math.round(base.maxHp * hull), ...(might !== 1 && base.damage && { damage: base.damage * might }) } : base;
   const u = spawnUnit(type, type === 'barrel' ? NEUTRAL : ENEMY, spawnPoint(tx, ty),
     { tag, stats, fit: fit && BODIES[type] ? { ...stockFit(type), ...fit } : undefined });
   if (director()?.field) u.stats = fieldStats(u.stats, u.team, director().field);

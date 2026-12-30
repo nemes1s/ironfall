@@ -1,6 +1,26 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-30 Bal: early wipes and a flat late run→`RUN_CURVE` sizes foes by chassis and condition, eases in 3–4 mech lances, grows `field.might` and pay without cap; `resizeContract` refits taken jobs. Rsn: 10/16 wipes came in the first four fights, foes stopped growing at 10 wins. Gate: test/run-balance.test.js, playtest:run-early
+
+2026-12-30 Bal: repairs cost more than a new hull→run mech repair 6→2 cr/pt. Rsn: Bulwark 3084 cr to fix vs 1800 to buy. Gate: test/run-balance.test.js
+
+2026-12-30 Bal: two-mech risk tiers felt alike, Fire support was deadliest→per-tier force and might for ≤2 mechs, standoff force ×0.8. Rsn: 92/100/88% wins by tier; standoff 73% vs swarm 98%. A harder standoff cut overshot, so its gate sits at 90%. Gate: test/run-balance.test.js
+
+2026-12-30 Bal: scrap came late, rare drops flooded→fading +12 scrap per run win, builds 20% cheaper, one rare per win. Rsn: ~7 scrap early, 1–2 rares per late win; the salvage oracle skips capped rares. Gate: test/run-balance.test.js, playtest:salvage
+
+2026-12-30 Bal: half of surface fights were cut off, supply and reserves idle→factions regroup after 3–6 days, supply 7→5 and −1 per fight, reserves 2:00→0:45/1:00. Rsn: 27/53 cut off, 1/53 dry, median win 86s; pinned values in surface/landform tests follow. Gate: test/run-balance.test.js
+
+2026-12-30 Bal: free time bonus, trivial upkeep, fragile Hare→`CONTRACT_PAR` limits for 500 cr, run hull repair 24/pt, crew pay ×3, Hare hull ×1.25 in runs. Rsn: bonus always won, 18–25 cr costs, Hare 86/163 losses. Gate: test/run-balance.test.js, playtest:run-time-bonus/run-hare, RUN_BALANCE_OK
+
+2026-12-30 Feat: contracts were a flat list per world→hex surface operations (`surface.js`, `surface-view.js`): 14-day marches with supply, alert, roaming forces, sites, events and shifting borders; the hex feeds `generateMission` `site`. Surface tab holds Map and List. Rsn: user asked for a strategic hex layer; tab tests follow the renamed tab, programmatic `showStarMap` keeps the list so bots and older tests still run. Gate: test/surface.test.js, SURFACE_OK (red: surfLand is not defined)
+
+2026-12-30 Feat: generated maps looked alike→10 whole-map `LANDFORM` templates, analysed sites, mission shapes, A* roads, built places, per-biome look and rule (`fieldcraft.js`), no repeats on a board. Rsn: user found layouts samey; winding routes 5%→39%, one or two approaches 24%→53%. Director test reads `map.landform` in place of carve strokes; prose golden refreshed. Gate: test/landform.test.js, LANDFORM_PIXELS_OK (red: too few winding routes)
+
+2026-12-30 Feat: enemies only chased→`tactics.js` roles, squads, commander tasks, doctrine and faction temper, callouts, scaled by risk. Rsn: user found enemy behaviour naive; tactician stayed 9/9 and high-risk run wins went 29→26, so no compensation. Gate: test/tactics.test.js, TACTICS_PIXELS_OK (red: a sniper backs away)
+
+2026-12-30 Feat: unsellable salvage piled up→junk becomes scrap that pays repairs and builds rare modules, limited salvage picks, condition-based resale, one actuator per set, stacked stores. Rsn: user asked for a use for junk; kit bay expectations include `KIT_RARE_BAYS`, salvage oracle now checks picks and scrap. Gate: test/scrap.test.js, playtest:salvage, SCRAP_PIXELS_OK (red: addScrap is not defined)
+
 2026-12-30 Fix: Shift with 1–4 never added a mech, as Shift turns the 2 key into '@'→the number is read from `e.code`; a held number no longer selects again, so letting go of Shift first keeps the others; Add card in the help. Rsn: user asked for 1, Shift+3, Shift+4. Gate: test/hud.test.js a number picks a mech (red first: only mech 1)
 
 2026-12-30 Feat: the Silent button showed a muted speaker, which reads as sound off→a crossed radar dish (`#cmds` index.html). Rsn: user asked. Gate: none, a drawing: checked by eye at button size, STYLE_PIXELS_OK at 1280 and 390
@@ -58,23 +78,3 @@
 2026-12-26 Feat: take-talk and contract copy were one name slot-fill→`prose.js` seeds voice × job × place × weather × standing × depth into names, card summaries, briefings, petition/broker/crew lines. Rsn: user asked to expand writing into combinatorial meaningful variation. Gate: test/prose.test.js same parties still yield many briefings / take talk is spoken (red: 48 seeds, 1 briefing; "Redwake Syndicates wants Ashfall cache done against House Nacre.")
 
 2026-12-26 Fix: a retina fight painted 4× pixels and clipped overlay grain on every face→High caps at 1.5×, Medium at 1.25×, grain is source-over and skips faces under 10 px, `drawBoxes` fills without a seam stroke, scenery blits with smoothing off, uniform 2×2 rock tiles share one blit, smoke/fire/sparks stamp on a CSS-size layer. Rsn: user reported extremely slow performance. Gate: PERF_PIXELS 1280 and 1920 (red: 32.3 ms / 44.3 ms; later 1080p 33.5), FX_MOTION barrage (red: 17.4 ms), test/graphics.test.js (red: high 2)
-
-2026-12-26 Bal: an endless run kept opening-strength jobs→`generateMission` adds `min(4, floor(contractsWon/2))` escorts. Rsn: infinite Contract Run would snowball with no heat. Gate: test/contracts.test.js later contracts field more enemies (red: depth 8 spawned 12, same as depth 0)
-
-2026-12-26 Feat: Contract Run ended at eight wins→no win cap; board and save stay after every win, wipe is the only end. Rsn: user asked for an infinite rogue-like. Gate: test/run.test.js a Contract Run keeps going after eight wins (red: run save cleared after wins)
-
-2026-12-26 Feat: title mixed Play facts with Campaign cosmetics→`showModeSelect` splits Play/Company, names Start/Continue from saves, confirms New run and Restart campaign. Rsn: user asked to implement the clearer title flow. Gate: test/run.test.js mode select splits Play from Company / names start or continue / new run and restart ask (red: Choose a command; Start campaign false; new run wiped seed 9)
-
-2026-12-26 Feat: three drones and Scout-only bays→orbiters picket/spotter/relay/decoy plus `kitBayKinds` and named bays (Hare/Lancer/Mortar/Raider); strike stays Mortar salvage. Rsn: user asked to execute the nuanced drone map. Gate: test/kits.test.js kit drone bays follow role morph and look (red: picketBay missing), test/drones.test.js spotter/decoy/relay/picket (red: DRONES.picket undefined)
-
-2026-12-26 Bal: every kit could fit a drone bay→only Scout kits (`role` Scout) get empty torso `bay`; Assault/Sniper/Artillery stay gun-only. Rsn: user said not every kit, they need balancing. Gate: test/kits.test.js only Scout kit mechs have an empty torso drone bay (red: kit001–kit127 non-scouts still had bay)
-
-2026-12-26 Feat: kit mechs had no drone bay→empty torso `bay` on every `kit*` (`kits.js`); stock stays empty so enemy kits do not all launch recon. Rsn: only Hare could fit a bay, which blocked the 128-kit hangar. Gate: test/kits.test.js every kit mech has an empty torso drone bay a bay module can fit (red: missing kit000–kit127)
-
-2026-12-26 Tool: stop hook called unit tests red after 600s→per-gate cap 20 min, hook 45 min; loaded runs took 655–761s, check run 389 pass in 534s. Rsn: kit/run/talk tests grew past the 10 min budget. Gate: `npm run check` 389 pass / 0 fail, PLAYTEST_OK, MUTANTS_OK 36/36
-
-2026-12-26 Fix: Cinder talk still showed the old 280×380 primitive face→talk portrait/scene `<img>` src appends `?v=` `TALK_ART` so the browser cannot keep the pre-paint PNG. Rsn: disk files were painted 768×1024; the live plate reused the cached URL. Gate: test/talk.test.js petition/take/crew talk src includes `?v=` (red: `assets/portraits/unsworn.png` with no query)
-
-2026-12-26 Feat: kit chicken and humanoid bipeds were one hull each→`kitLook` families (dart/hopper/strider/gunbird, trooper/bruiser/marksman/gunner) with matching `KIT_STANCE`. Rsn: user asked for more variety after the biped mix. Gate: test/kits.test.js kit bipeds are not one chicken hull and one humanoid hull (red: chicken hulls 1 of 44)
-
-2026-12-26 Feat: talk portraits and faction scenes were primitive fills→Photoshop Firefly concept paintings; talk plate shows `assets/scenes/<id>.png` and painted crew busts `crew-N.png`. Rsn: user asked for actually painted concept art, not generated primitives. Gate: test/talk.test.js painted portraits/scenes (red: unique ~280–440), STYLE_PIXELS talk portrait/scene painted

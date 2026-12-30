@@ -10,7 +10,8 @@ const { ENEMY } = require('./driver');
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const centroid = units => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, y: units.reduce((s, u) => s + u.y, 0) / units.length });
 const nearest = (list, from) => list.reduce((best, o) => (!best || dist(o, from) < dist(best, from) ? o : best), null);
-const button = (v, action) => v.buttons.find(b => b.action === action && !b.disabled);
+const button = (v, action) => v.buttons.find(b => b.action === action && !b.disabled)
+  ?? (action === 'starmap' ? button(v, 'surface') : undefined); // the list sits under the Surface tab
 const takeJob = v => v.buttons.find(b => b.action === 'take' && !b.disabled);
 const talkPick = v => v.buttons.find(b => b.action === 'talk-choice' && !b.disabled && b.choice !== 'talk-leave');
 const onStarMap = v => !!takeJob(v) || v.buttons.some(b => b.action === 'travel' || b.action === 'petition');
@@ -318,7 +319,7 @@ const refitter = () => {
         this.shopped = true;
       }
       if (!this.shopped && onRefit) {
-        const shops = v.buttons.filter(b => b.action === 'shop' && !b.disabled && !this.tried.has('shop' + b.item));
+        const shops = v.buttons.filter(b => (b.action === 'shop' || b.action === 'scrap-build') && !b.disabled && !this.tried.has('shop' + b.item));
         if (shops.length && d.rng() < 0.45) {
           const pick = shops[Math.floor(d.rng() * shops.length)];
           this.tried.add('shop' + pick.item); d.press(pick); return;

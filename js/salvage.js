@@ -29,11 +29,11 @@ function recoverWreck(u) {
       let condition = m.hp / m.max;
       const part = u.body.parts[def.part];
       if (part && part.state !== 'ok') condition = Math.min(condition, 0.5);
-      recovered.push(addStore(item, condition));
+      recovered.push({ item, condition });
     }
-  } else {
-    for (const item of statsOf(u).salvage ?? []) recovered.push(addStore(item, 0.5));
+    return { recovered: scrapOneActuator(recovered), lost };
   }
+  for (const item of statsOf(u).salvage ?? []) recovered.push({ item, condition: 0.5 });
   return { recovered, lost };
 }
 
@@ -47,13 +47,14 @@ function recoverSalvage() {
   if (typeof recoverMechHulls === 'function') {
     lastSalvage.mechs = recoverMechHulls([...playerWrecks, ...wrecks.filter(u => u.body)]);
   }
+  settleSalvage(lastSalvage.recovered); // after hulls, so picks weigh what they can carry
   wrecks = [];
   playerWrecks = [];
 }
 
 function buyItem(item) {
   const def = ITEMS[item];
-  if (!def?.shop || campaign.credits < def.price) return false;
+  if (!def?.shop || isScrap(item, 1) || campaign.credits < def.price) return false;
   campaign.credits -= def.price;
   addStore(item, 1);
   saveCampaign();
@@ -63,9 +64,7 @@ function buyItem(item) {
 function repairStore(uid) {
   const row = storeByUid(uid);
   if (!row || row.condition >= 1) return false;
-  const cost = Math.ceil((1 - row.condition) * 100 * REPAIR_RATE);
-  if (campaign.credits < cost) return false;
-  campaign.credits -= cost;
+  if (!payRepair(storeRepairCost(row))) return false;
   row.condition = 1;
   saveCampaign();
   return true;
@@ -75,7 +74,7 @@ function sellStore(uid) {
   const i = campaign.stores.findIndex(s => s.uid === uid);
   if (i < 0) return 0;
   const [row] = campaign.stores.splice(i, 1);
-  const refund = Math.floor((ITEMS[row.item]?.price || 0) / 2);
+  const refund = sellPrice(row);
   campaign.credits += refund;
   saveCampaign();
   return refund;
@@ -90,6 +89,7 @@ function migrateCampaign(saved) {
   c.fitted ??= Object.fromEntries(ROSTER.map(type => [type, {}]));
   c.damage ??= {};
   nextStore = Math.max(1, ...c.stores.map(s => s.uid + 1), 1);
+  if (typeof migrateScrap === 'function') migrateScrap(c); // scrap.js does the first one itself
   return ensureShip(c);
 }
 
@@ -133,7 +133,7 @@ function legalFit(type, fit) {
 function returnFitted(type, mount) {
   const rec = campaign.fitted[type]?.[mount];
   if (!rec) return;
-  addStore(rec.item, rec.condition);
+  stowModule(rec.item, rec.condition);
   delete campaign.fitted[type][mount];
 }
 
@@ -143,16 +143,7 @@ function fitStore(type, mount, uid) {
   if (!row || !slot) return false;
   const item = ITEMS[row.item];
   if (!item || item.role !== slot.accepts || !sizeOk(item, slot) || !bayKindOk(item, slot)) return false;
-  if (item.role === 'actuator') {
-    const need = actuatorMounts(chassis);
-    const mates = [row];
-    for (const s of campaign.stores) {
-      if (mates.length >= need.length) break;
-      if (s.uid !== uid && s.item === row.item) mates.push(s);
-    }
-    if (mates.length < need.length) return false;
-    return fitPair(type, mates);
-  }
+  if (item.role === 'actuator') return fitPair(type, row);
   const next = { ...campaignFit(key), [mount]: row.item };
   if (!legalFit(chassis, next)) return false;
   const draw = Object.values(next).reduce((s, id) => s + itemPower(id), 0);
@@ -168,18 +159,18 @@ function fitStore(type, mount, uid) {
   return true;
 }
 
-function fitPair(type, mates) {
+// One actuator item serves every leg.
+function fitPair(type, row) {
   const chassis = typeof mechType === 'function' ? mechType(type) : type;
   const mounts = actuatorMounts(chassis);
   const next = { ...campaignFit(type) };
-  for (const id of mounts) next[id] = mates[0].item;
+  for (const id of mounts) next[id] = row.item;
   if (!legalFit(chassis, next)) return false;
-  for (const id of mounts) returnFitted(type, id);
-  const used = new Set(mates.map(s => s.uid));
-  campaign.stores = campaign.stores.filter(s => !used.has(s.uid));
+  returnActuators(type, mounts);
+  campaign.stores = campaign.stores.filter(s => s.uid !== row.uid);
   campaign.loadouts[type] = next;
   campaign.fitted[type] ??= {};
-  mounts.forEach((id, i) => { campaign.fitted[type][id] = { item: mates[0].item, condition: mates[i].condition }; });
+  for (const id of mounts) campaign.fitted[type][id] = { item: row.item, condition: row.condition };
   saveCampaign();
   return true;
 }
@@ -202,10 +193,8 @@ function fitStock(type, mount) {
   if (!stock && !isCoreMount(chassis, mount) && !['weapon', 'cm', 'designator', 'droneBay', 'pd', 'launcher', 'jet'].includes(accepts))
     return false;
   if (ITEMS[campaignFit(type)[mount]]?.role === 'actuator') {
-    for (const id of actuatorMounts(chassis)) {
-      returnFitted(type, id);
-      campaign.loadouts[type][id] = 'actuator';
-    }
+    returnActuators(type, actuatorMounts(chassis));
+    for (const id of actuatorMounts(chassis)) campaign.loadouts[type][id] = 'actuator';
     saveCampaign();
     return true;
   }

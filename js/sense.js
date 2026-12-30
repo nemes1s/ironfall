@@ -42,6 +42,9 @@ const emits = u => sensorsOf(u).some(k => SENSORS[k].emits) || jammerOn(u);
 
 // How strongly `u` shows on a channel.
 function signature(u, channel) {
+  return fieldZone ? bareSignature(u, channel) * fieldHide(u, channel) : bareSignature(u, channel);
+}
+function bareSignature(u, channel) {
   const s = statsOf(u), flash = missionTime - (u.firedAt ?? -Infinity) < SIGNATURE.flash.time;
   if (channel === 'visual') return s.size / SIGNATURE.size * (1 + SIGNATURE.moving * u.moveBlend) * (u.silent ? SIGNATURE.silent.visual : 1)
     * (terrain[tileIndexOf(u)] === TERRAIN.SCRUB ? SIGNATURE.scrub : 1) + (flash ? SIGNATURE.flash.visual : 0);
