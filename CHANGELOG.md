@@ -13,6 +13,8 @@
 
 2026-12-30 Bal: free time bonus, trivial upkeep, fragile Hare→`CONTRACT_PAR` limits for 500 cr, run hull repair 24/pt, crew pay ×3, Hare hull ×1.25 in runs. Rsn: bonus always won, 18–25 cr costs, Hare 86/163 losses. Gate: test/run-balance.test.js, playtest:run-time-bonus/run-hare, RUN_BALANCE_OK
 
+2026-12-30 Test: two mutants went unnoticed→`missile homes without track` was pinned to three battles that no longer lose a laser contact, `spread ignores distance` was hidden by clean mg far at 44% of a 45% floor in six battles; both play the shared `NORMAL` six, and spread is judged by the laser. Rsn: MUTANTS_FAIL 37/39 since #22; mg far is 49% over 45 battles, so no band or oracle changed. Gate: npm run mutants (red: both MISSED)
+
 2026-12-30 Feat: contracts were a flat list per world→hex surface operations (`surface.js`, `surface-view.js`): 14-day marches with supply, alert, roaming forces, sites, events and shifting borders; the hex feeds `generateMission` `site`. Surface tab holds Map and List. Rsn: user asked for a strategic hex layer; tab tests follow the renamed tab, programmatic `showStarMap` keeps the list so bots and older tests still run. Gate: test/surface.test.js, SURFACE_OK (red: surfLand is not defined)
 
 2026-12-30 Feat: generated maps looked alike→10 whole-map `LANDFORM` templates, analysed sites, mission shapes, A* roads, built places, per-biome look and rule (`fieldcraft.js`), no repeats on a board. Rsn: user found layouts samey; winding routes 5%→39%, one or two approaches 24%→53%. Director test reads `map.landform` in place of carve strokes; prose golden refreshed. Gate: test/landform.test.js, LANDFORM_PIXELS_OK (red: too few winding routes)
@@ -72,9 +74,3 @@
 2026-12-26 Fix: co-op froze silently when a line died, retried with no screen, leaving looked like a drop and could leave others paused→silence watchdog + server `beat`, backoff, lost screen, `leave` message, asked first, missing players named on the strip, seat kept for a closed tab; 1.25× catch-up drops leftover delay. Rsn: user asked. Gate: test/coop.test.js, server/room_test.go (red first), browser/coop.js COOP_OK
 
 2026-12-26 Fix: no range rings on phones in co-op→they were hidden with more than one mech picked, and two are a player's own; now up to two. Rsn: user missed them. Gate: test/hud.test.js (red first)
-
-2026-12-26 Fix: Take contract did nothing→index scripts share `?v=` so a cached `util.js` cannot load without `hashSeed` beside new `prose.js`. Rsn: click threw `hashSeed is not defined` and left the star map. Gate: test/talk.test.js index scripts share a cache-bust query (red: unbusted local asset: style.css, js/util.js, js/prose.js)
-
-2026-12-26 Feat: take-talk and contract copy were one name slot-fill→`prose.js` seeds voice × job × place × weather × standing × depth into names, card summaries, briefings, petition/broker/crew lines. Rsn: user asked to expand writing into combinatorial meaningful variation. Gate: test/prose.test.js same parties still yield many briefings / take talk is spoken (red: 48 seeds, 1 briefing; "Redwake Syndicates wants Ashfall cache done against House Nacre.")
-
-2026-12-26 Fix: a retina fight painted 4× pixels and clipped overlay grain on every face→High caps at 1.5×, Medium at 1.25×, grain is source-over and skips faces under 10 px, `drawBoxes` fills without a seam stroke, scenery blits with smoothing off, uniform 2×2 rock tiles share one blit, smoke/fire/sparks stamp on a CSS-size layer. Rsn: user reported extremely slow performance. Gate: PERF_PIXELS 1280 and 1920 (red: 32.3 ms / 44.3 ms; later 1080p 33.5), FX_MOTION barrage (red: 17.4 ms), test/graphics.test.js (red: high 2)

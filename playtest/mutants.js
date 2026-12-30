@@ -7,6 +7,8 @@ const { runPool, defaultWorkers } = require('./pool');
 const { balance } = require('./balance');
 
 const T1 = 'mission-tactician-normal-m1-s1', T2 = 'mission-tactician-easy-m2-s1', T3 = 'mission-tactician-normal-m3-s1';
+// Two seeds of every mission: for defects that show in some battles only. Shared, so the clean games are played once.
+const NORMAL = [1, 2].flatMap(s => [1, 2, 3].map(m => `mission-tactician-normal-m${m}-s${s}`));
 const MUTANTS = [
   { name: 'cooldown goes NaN', expect: 'nan', jobs: [T1],
     patch: { 'js/game.js': [['const wait = stats.reload * slow * (0.9 + random() * 0.2);', 'const wait = stats.reload * slow * (0.9 + random() * 0.2) * NaN;']] } },
@@ -25,7 +27,7 @@ const MUTANTS = [
     patch: { 'js/body.js': [['return m.hp > 0 && !m.hot && ', 'return m.hp > 0 && ']] } },
   { name: 'jammed module fires', expect: 'fired-module', about: 'jammed', jobs: ['mission-rusher-easy-m1-s3', 'mission-rusher-easy-m3-s2', 'mission-rusher-normal-m2-s3'],
     patch: { 'js/body.js': [[' && !(m.jammed > 0)', '']] } },
-  { name: 'spread ignores distance', expect: 'hit-rate', about: 'far', jobs: [T1, 'mission-tactician-normal-m2-s1', T3, 'mission-tactician-normal-m1-s2', 'mission-tactician-normal-m2-s2', 'mission-tactician-normal-m3-s2'],
+  { name: 'spread ignores distance', expect: 'hit-rate', about: 'laser far', jobs: NORMAL, // clean, six battles leave mg far at the edge of its band (44%; 49% over 45)
     patch: { 'js/game.js': [['const spread = spreadOf(u, module, offAxis),', 'const spread = spreadOf(u, module, offAxis) * 30 / Math.max(30, distance(u, target)),']] } },
   { name: 'bounce still damages', expect: 'armor', jobs: [T1, T3],
     patch: { 'js/ballistics.js': [["return { outcome: 'bounce', scale: 0 };", "return { outcome: 'bounce', scale: 0.5 };"]] } },
@@ -41,7 +43,7 @@ const MUTANTS = [
     patch: { 'js/body.js': [['if ((d.age += dt) >= DEBRIS.grace)', 'if ((d.age += dt) >= Infinity)']] } },
   { name: 'missile fuel never burns', expect: 'missile', jobs: [T1, T3],
     patch: { 'js/missiles.js': [['m.fuel -= step;', '']] } },
-  { name: 'missile homes without track', expect: 'missile', about: 'contact', jobs: ['mission-tactician-easy-m1-s1', 'mission-tactician-easy-m2-s1', 'mission-rusher-hard-m3-s2'],
+  { name: 'missile homes without track', expect: 'missile', about: 'contact', jobs: NORMAL,
     patch: { 'js/missiles.js': [["if (guidance === 'laser') return designatorsOf(team)", "if (guidance === 'laser') return true || designatorsOf(team)"]] } },
   { name: 'point defense ignores range', expect: 'point-defense', jobs: [T1, T3],
     patch: { 'js/missiles.js': [['t.team !== u.team && distance(u, t) <= rules.range', 't.team !== u.team']] } },
