@@ -54,6 +54,20 @@ test('Space on a focused order button is left to the button', () => {
   assert.equal(g.run('phase'), 'play');
 });
 
+test('a number picks a mech, Shift and a number adds one', () => {
+  const g = setup();
+  // As a browser sends them: with Shift held the 2 key is '@' on a US keyboard, '"' on a German one.
+  const press = (n, key, extra = {}) => g.dispatchWindow('keydown', { key, code: 'Digit' + n, shiftKey: false, target: {}, preventDefault() {}, ...extra });
+  const picked = () => JSON.parse(g.run('JSON.stringify([1, 2, 3, 4].filter(n => selected.has(unitInSlot(n - 1).id)))'));
+  const shift = { shiftKey: true };
+  press(1, '1'); assert.deepEqual(picked(), [1]);
+  press(2, '@', shift); assert.deepEqual(picked(), [1, 2]);
+  press(1, '1'); press(3, '#', shift); press(4, '$', shift); assert.deepEqual(picked(), [1, 3, 4]);
+  press(4, '4', { repeat: true }); assert.deepEqual(picked(), [1, 3, 4], 'Shift let go before the number drops the others');
+  press(2, '2'); assert.deepEqual(picked(), [2], 'a number alone starts over');
+  press(3, '"', shift); assert.deepEqual(picked(), [2, 3], 'another keyboard layout');
+});
+
 test('Space pauses and resumes; V finds the selection', () => {
   const g = setup();
   const key = (k, extra = {}) => {

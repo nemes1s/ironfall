@@ -294,6 +294,8 @@ svg.logo-chip { background: #1a2238; }
 .help-card, .stat-card, .obj-card, .pay-card, .result-card {
   display: flex; flex-direction: column; gap: 4px; min-height: 72px; padding: 8px 10px;
 }
+.help { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); column-gap: 24px; }
+.help h3 { margin: 8px 0 6px; font-size: 11px; letter-spacing: .18em; color: var(--mute); }
 .help-card.touch-help { display: none; }
 @media (pointer: coarse) {
   .help-card.mouse-help { display: none; }

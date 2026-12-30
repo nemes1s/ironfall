@@ -125,53 +125,41 @@ const statCard = (label, value, kind = 'stat-card') =>
   `<article class="${kind} fr"><small>${label}</small><b>${value}</b></article>`;
 const cardGrid = html => `<div class="card-grid">${html}</div>`;
 
-const HELP_MOUSE = [
-  ['Select', 'Click a mech, or drag a box'],
-  ['Move', 'Click the ground'],
-  ['Attack', 'Click an enemy or a barrel'],
-  ['Pick', '1–4, twice to centre'],
-  ['All', 'Q'],
-  ['Stop', 'X'],
-  ['Override', 'H, fire through heat'],
-  ['Silent', 'E'],
-  ['Hold CM', 'C'],
-  ['Power', 'F, then click where'],
-  ['Pause', 'Space or Esc'],
-  ['Find', 'V'],
-  ['Map', 'WASD, drag, minimap'],
-  ['Zoom', 'Wheel'],
-  ['Follow', 'Click a selected card'],
-  ['Jump', 'J, then click a landing'],
-];
-const HELP_TOUCH = [
-  ['Select', 'Tap a mech'],
-  ['Move', 'Tap the ground'],
-  ['Attack', 'Tap an enemy or barrel'],
-  ['Map', 'Drag'],
-  ['Zoom', 'Pinch'],
-  ['Box', 'Hold, then drag'],
-  ['All', 'All button'],
-  ['Hold CM', 'Keeps CM from firing'],
-  ['Power', 'Power, then tap the ground'],
-  ['Follow', 'Tap a selected card'],
-];
-const HELP_FIELD = [
-  ['Torso', 'Turns apart from the legs'],
-  ['Mortar', 'Needs a spotter'],
-  ['Lancer', 'Hits hardest far away'],
-  ['Hare', 'Sees furthest'],
-  ['Bulwark', 'Soaks fire'],
-  ['Barrels', 'Explode and hurt nearby'],
-  ['Crates', 'Wrecks sometimes drop them'],
-];
+// Categories in reading order; `mouse` or `touch` shows by pointer, `both` always.
+const HELP = {
+  Selection: {
+    mouse: [['Select', 'Click a mech, or drag a box'], ['Pick', '1–4, twice to centre'], ['Add', 'Shift + 1–4, or Shift-click'], ['All', 'Q']],
+    touch: [['Select', 'Tap a mech'], ['Box', 'Hold, then drag'], ['All', 'All button']],
+  },
+  Orders: {
+    mouse: [
+      ['Move', 'Click the ground'], ['Attack', 'Click an enemy or a barrel'], ['Stop', 'X'],
+      ['Power', 'F, then click where'], ['Jump', 'J, then click a landing'],
+    ],
+    touch: [['Move', 'Tap the ground'], ['Attack', 'Tap an enemy or barrel'], ['Power', 'Power, then tap the ground']],
+  },
+  Systems: {
+    mouse: [['Override', 'H, fire through heat'], ['Silent', 'E'], ['Hold CM', 'C']],
+    touch: [['Hold CM', 'Keeps CM from firing']],
+  },
+  Screen: {
+    mouse: [['Map', 'WASD, drag, minimap'], ['Zoom', 'Wheel'], ['Find', 'V'], ['Follow', 'Click a selected card'], ['Pause', 'Space or Esc']],
+    touch: [['Map', 'Drag'], ['Zoom', 'Pinch'], ['Follow', 'Tap a selected card']],
+  },
+  Mechs: {
+    both: [
+      ['Mortar', 'Needs a spotter'], ['Lancer', 'Hits hardest far away'],
+      ['Hare', 'Sees furthest'], ['Bulwark', 'Soaks fire'],
+    ],
+  },
+  Field: { both: [['Barrels', 'Explode and hurt nearby'], ['Crates', 'Wrecks sometimes drop them']] },
+};
 const helpCard = (kind, title, text) =>
   `<article class="help-card fr ${kind}"><b>${title}</b><span>${text}</span></article>`;
 function controlsHelp() {
-  return cardGrid(
-    HELP_MOUSE.map(([t, s]) => helpCard('mouse-help', t, s)).join('')
-    + HELP_TOUCH.map(([t, s]) => helpCard('touch-help', t, s)).join('')
-    + HELP_FIELD.map(([t, s]) => helpCard('', t, s)).join(''),
-  );
+  const cards = (kind, list = []) => list.map(([title, text]) => helpCard(kind, title, text)).join('');
+  return `<div class="help">${Object.entries(HELP).map(([name, { mouse, touch, both }]) =>
+    `<section><h3>${name}</h3>${cardGrid(cards('mouse-help', mouse) + cards('touch-help', touch) + cards('', both))}</section>`).join('')}</div>`;
 }
 
 function objectiveRows(list) {
@@ -219,7 +207,7 @@ function showBriefing() {
       + statCard('Bounty', 'Per kill', 'pay-card')
       + statCard('Credits', formatCredits(campaign.credits)),
     )}
-    <details><summary>Controls</summary>${controlsHelp()}</details>
+    <details><summary>Controls and info</summary>${controlsHelp()}</details>
     ${run ? '' : '<button class="link" data-action="restart">Restart campaign</button>'}`);
   // On a wide window the briefing is a column on the right: centre the lance in what is left.
   const column = dialog.getBoundingClientRect().width;

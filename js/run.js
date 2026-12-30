@@ -339,7 +339,7 @@ function showModeSelect(ask) {
       <button class="secondary" data-action="heraldry">Heraldry</button>
       <button class="secondary" data-action="logo">Logo</button>
     </div>
-    <details><summary>Controls</summary>${controlsHelp()}</details>`);
+    <details><summary>Controls and info</summary>${controlsHelp()}</details>`);
 }
 
 function standingRows() {

@@ -437,7 +437,7 @@ function showLobby() {
         <span>${UNIT_TYPES[type].name}</span>${playerTag(shared[i])}<small>${ULTIMATES[type].name}</small></button>`).join('')}</div>
     <h2>Mission</h2>
     ${isLeader() ? `<p class="choices">${choice('mission', MISSIONS.map((m, i) => [i, m.name]))} ${choice('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]))}</p>` : `<p>${playerTag(coop.room.leader)} picks the mission.</p>`}`}
-    <details><summary>Controls</summary>${controlsHelp()}</details>`);
+    <details><summary>Controls and info</summary>${controlsHelp()}</details>`);
   for (const canvas of dialog.querySelectorAll('canvas.doll')) {
     const type = canvas.dataset.type, stats = UNIT_TYPES[type];
     drawDoll(canvas, { id: 0, type, team: PLAYER, stats, body: buildBody(type, stats, stockFit(type)) });
