@@ -44,7 +44,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/util.js` | Seeded random, angles, 3D vector helpers |
 | `js/events.js` | Event bus (`on`, `off`, `emit`): mission start/end, fire, damage, destroy, objective |
 | `js/tuning.js` | Registry of every look-and-feel parameter, edited in the debug menu |
-| `js/options.js` | The Options panel and its saved settings, including difficulty (tuned in `DIFFICULTY` in `js/config.js`) |
+| `js/options.js` | The Options panel and its saved settings, including difficulty (tuned in `DIFFICULTY` in `js/config.js`), and the Full screen button |
 | `js/missions.js` | The campaign and the training tour: maps, spawns, objectives and rewards per mission |
 | `js/world.js` | Houses, Empire, Covenant, minor polities, worlds and jump lanes |
 | `js/objectives.js` | Objective types (destroy, reach, no losses, time…) and how they are checked |

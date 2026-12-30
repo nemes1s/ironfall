@@ -31,3 +31,16 @@ document.getElementById('options-list').innerHTML = Object.entries(OPTIONS).map(
 optionsPanel.addEventListener('change', e => setOption(e.target.dataset.option, e.target.type === 'checkbox' ? e.target.checked : e.target.value));
 // Hand the keyboard back to the game, or Space would reopen the panel.
 optionsPanel.addEventListener('toggle', e => { if (e.newState === 'closed') document.getElementById('options-button').blur(); });
+
+// Full screen. A browser only allows it on a click, so it is a button and not a saved option.
+// Where there is none (iPhone, some frames) the button stays hidden.
+const fullscreenButton = document.getElementById('fullscreen');
+fullscreenButton.hidden = !document.fullscreenEnabled;
+fullscreenButton.addEventListener('click', () => {
+  optionsPanel.hidePopover?.();
+  const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  change.catch(() => {}); // refused: the game goes on in the window
+});
+addEventListener('fullscreenchange', () => {
+  fullscreenButton.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
+});

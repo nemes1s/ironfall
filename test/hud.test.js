@@ -50,10 +50,31 @@ test('order buttons do nothing outside a battle', () => {
 
 test('Space on a focused order button is left to the button', () => {
   const g = setup();
-  g.run('camera.x += 400');
-  const before = g.run('camera.x');
   g.dispatchWindow('keydown', { key: ' ', target: { closest: sel => (sel.includes('#cmds') ? {} : null) }, preventDefault() {} });
-  assert.equal(g.run('camera.x'), before);
+  assert.equal(g.run('phase'), 'play');
+});
+
+test('Space pauses and resumes; V finds the selection', () => {
+  const g = setup();
+  const key = (k, extra = {}) => {
+    let stopped = false;
+    g.dispatchWindow('keydown', { key: k, target: {}, preventDefault() { stopped = true; }, ...extra });
+    return stopped;
+  };
+  const onResume = { target: { closest: sel => (sel.includes('#overlay button') ? {} : null) } }; // pausing focuses it
+  key(' '); assert.equal(g.run('phase'), 'paused');
+  assert.ok(key(' ', { ...onResume, repeat: true }), 'held Space reaches Resume, so letting go would press it');
+  assert.equal(g.run('phase'), 'paused', 'holding Space flickers');
+  assert.equal(key(' ', onResume), false); // a fresh press is the button's own, or both would act and cancel out
+  assert.equal(g.run('phase'), 'paused');
+  key(' '); assert.equal(g.run('phase'), 'play', 'with no button focused Space resumes');
+
+  g.run("COMMANDS.all(); camera.x += 400");
+  const away = g.run('camera.x');
+  key('v'); assert.notEqual(g.run('camera.x'), away);
+
+  g.run('showBriefing()');
+  key(' '); assert.equal(g.run('phase'), 'brief');
 });
 
 test('a unit cell reads core health, heat and flags; a lost mech says so', () => {

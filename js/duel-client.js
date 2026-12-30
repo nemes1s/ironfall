@@ -166,7 +166,7 @@ const DUEL_FX = {
 
 // ---- Screens ---------------------------------------------------------------------------------------
 
-// Esc: there is no pause, the other side plays on.
+// Space or Esc: there is no pause, the other side plays on.
 function toggleDuelMenu() {
   if (phase === 'paused') { phase = 'play'; overlay.hidden = true; return; }
   if (phase !== 'play') return;

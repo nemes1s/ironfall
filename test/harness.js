@@ -73,7 +73,7 @@ function hudLayout(w, h) {
   return { ...both, tasks: box(116, 8, w <= 700 ? w - 172 : 240, 44), cmds: box(w - 194, h - 99, 186, 91), cards: box(8, h - 102, 364, 94) };
 }
 
-function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console, globals = {} } = {}) {
+function loadGame({ patch, storage = {}, width = 1280, height = 800, console = globalThis.console, globals = {}, page = {} } = {}) {
   if (envPatch) {
     const merged = { ...envPatch, ...patch };
     for (const src of Object.keys(envPatch)) if (patch?.[src]) {
@@ -120,7 +120,7 @@ function loadGame({ patch, storage = {}, width = 1280, height = 800, console = g
   };
   const elements = {}, listeners = {};
   const sandbox = { // Math is left out: each game gets its own, since co-op replaces parts of it
-    document: { getElementById: id => (elements[id] ??= fakeElement(id)), createElement: () => fakeElement() },
+    document: { getElementById: id => (elements[id] ??= fakeElement(id)), createElement: () => fakeElement(), ...page }, // `page`: more of `document`
     localStorage: {
       getItem: k => storage[k] ?? null,
       setItem: (k, v) => { storage[k] = String(v); },
