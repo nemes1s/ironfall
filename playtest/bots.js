@@ -276,7 +276,7 @@ const monkey = () => ({
       [1, () => d.silent()],
       [1, () => d.countermeasures()],
       [1, () => { d.key('f'); if (r() < 0.8) d.leftClick(point()); }],
-      [1, () => d.key(' ')],
+      [1, () => d.key('v')],
       [2, () => d.key('wasd'[Math.floor(r() * 4)])],
       [2, () => d.lookAt(r() * 2048, r() * 1536)],
       [2, () => d.clickCard(Math.floor(r() * 4), r() < 0.3)],

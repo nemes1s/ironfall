@@ -354,7 +354,7 @@ const COMMANDS = {
   zoomOut: () => zoomBy(1 / 1.2),
   pause: () => togglePause(),
 };
-const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', f: 'power', ' ': 'centre', j: 'jump' };
+const KEY_COMMANDS = { q: 'all', x: 'stop', h: 'override', e: 'silent', c: 'cm', f: 'power', v: 'centre', j: 'jump' };
 COMMANDS.jump = () => { jumpArmed = !jumpArmed; };
 
 document.getElementById('cmds').addEventListener('click', e => {
@@ -368,16 +368,24 @@ document.getElementById('cmds').addEventListener('click', e => {
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (key === '`' || e.target.closest?.('#debug')) return; // the tuning menu's own (debug.js)
-  if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs, #tour')) return; // Space works the controls there
+  if (key === ' ' && e.target.closest?.('#options, #options-button, #cmds, #tabs, #tour, #overlay button')) { // Space works the controls there
+    if (e.repeat) e.preventDefault(); // still held from pausing, which focused Resume: letting go must not press it
+    return;
+  }
   if (e.target.closest?.('#options select')) return; // so do arrows and letters in a menu
   if (key === 'escape') { // with the Options panel open, Esc only closes that
     if (phase === 'play' && liveUnit(aiming)) { aiming = -1; return; }
     if (!e.repeat && !optionsPanel.matches(':popover-open')) togglePause();
     return;
   }
+  if (key === ' ' && ['play', 'paused'].includes(phase)) { // pauses too: in full screen the browser takes Esc, to leave
+    e.preventDefault();
+    if (!e.repeat) togglePause();
+    return;
+  }
   keysDown.add(key);
   if (phase !== 'play') return;
-  if (key.startsWith('arrow') || key === ' ') e.preventDefault();
+  if (key.startsWith('arrow')) e.preventDefault();
 
   if (['1', '2', '3', '4'].includes(key)) {
     const u = unitInSlot(+key - 1);

@@ -1,6 +1,10 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-26 Fix: kit quads and hexes read as bipeds→idle feet plant farther apart and the damage diagram uses a rear-three-quarter so front and back legs stay separate. Rsn: uncached battle capture showed Harrier 2 and Mule 3 as two-legged. Gate: test/kits.test.js idle quads and hexes keep neighbouring feet apart on screen (red: quad min 3.53), test/doll.test.js quad and hex diagrams keep front and back legs apart (red: quadFL=quadBL)
+
+2026-12-26 Feat: every mech walked the same sine→`gaitOf` picks bound/plod/stalk/waddle/trot/tripod from the rig and overlays combat, silent, limp, scrub and jump. Rsn: player asked for more automatic contextual gait variety. Gate: test/gait.test.js (red: gaitOf is not defined)
+
 2026-12-26 Fix: two-mech cache wiped on kit hexes→`contractLance` keeps kit mechs off the two-mech light pool so Brannoc still falls back to raiders. Rsn: seed-1 cache spawned kit088,kit088 after House kits gained hexes. Gate: test/run-play.test.js starting two-mech lance can win the seed-1 Ashfall cache (red: cache lost), test/kits.test.js two-mech contract keeps the old light kit (red: kit088,kit088)
 
 2026-12-26 Fix: Refit Briefing with no contract opened a campaign-labelled drop→`showBriefing` returns to the star map until a contract is held. Rsn: lab refit offered Deploy and Restart campaign on an untaken job. Gate: test/run.test.js run briefing with no contract held (red: Mission 1 of 3)
