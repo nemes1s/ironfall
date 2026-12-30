@@ -104,7 +104,8 @@ func TestADuelIsForTwoAndTellsEachItsOwnSide(t *testing.T) {
 
 	// Orders reach only their sender's own mechs, and what looks like a line for the referee stays inside its order.
 	a.raw(`{"t":"cmd","order":{"kind":"none","ids":[],"x":` + "\n" + `{"seat":1,"quit":true}` + "\n" + `}}`)
-	a.raw(fmt.Sprintf(`{"t":"cmd","seat":1,"order":{"seat":1,"kind":"move","ids":[%s],"x":900,"y":700}}`, strings.Join(append(theirs, mine[0]), ",")))
+	// To the other corner: every map joins the two, while any other spot can be walled in and end the order at once.
+	a.raw(fmt.Sprintf(`{"t":"cmd","seat":1,"order":{"seat":1,"kind":"move","ids":[%s],"x":1872,"y":176}}`, strings.Join(append(theirs, mine[0]), ",")))
 	moved := a.hear("the order", func(m report) bool { return m.V.Units[mine[0]] != nil && m.V.Units[mine[0]].Order == "move" })
 	if len(moved.V.Units) == 0 {
 		t.Fatal("no units")
