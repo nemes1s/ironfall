@@ -991,7 +991,7 @@ const SURF_ACTS = {
   repair: { at: 'town', can: () => { const o = surfRepairOffer(); return o.cost > 0 && canPayRepair(o.cost); }, run: () => {
     const o = surfRepairOffer();
     payRepair(o.cost);
-    if (o.full) for (const id of lanceIds()) delete campaign.damage[id]; else surfMend(SURF.patch);
+    if (o.full) lanceIds().forEach(mendMech); else surfMend(SURF.patch);
     surfSay(o.full ? 'Town fitters repaired the lance.' : 'Town fitters patched the lance.');
   } },
   buy: { at: 'town', can: s => { const o = surfOffers(s); return !!o.item && campaign.credits >= o.price; }, run: s => {

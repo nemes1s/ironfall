@@ -296,7 +296,7 @@ const monkey = () => ({
   },
 });
 
-// Fits random legal modules from the shop and stores, then fights like the tactician.
+// Fits random legal modules from the shop and inventory, then fights like the tactician.
 const refitter = () => {
   const fight = tactician();
   const bot = {
@@ -308,7 +308,7 @@ const refitter = () => {
     tried: new Set(),
     mech: 0,
     screen(d, v) {
-      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'shop');
+      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'rack');
       if (talkPick(v)) { d.press(talkPick(v)); return; }
       if (button(v, 'brief') && !onBrief && !onLab && !onRefit) { this.shopped = false; this.mech = 0; this.tried.clear(); }
       if (!this.shopped && onBrief) { d.press(button(v, 'lab')); return; }
@@ -324,11 +324,17 @@ const refitter = () => {
           const pick = shops[Math.floor(d.rng() * shops.length)];
           this.tried.add('shop' + pick.item); d.press(pick); return;
         }
-        const fits = v.buttons.filter(b => b.action === 'fit' && !this.tried.has('fit' + b.mech + b.mount + b.uid));
+        const fits = v.buttons.filter(b => b.action === 'fit' && !b.disabled && !this.tried.has('fit' + b.mech + b.mount + b.uid));
         if (fits.length && d.rng() < 0.8) {
           const pick = fits[Math.floor(d.rng() * fits.length)];
           this.tried.add('fit' + pick.mech + pick.mount + pick.uid); d.press(pick); return;
         }
+        const tabs = v.buttons.filter(b => b.action === 'rack' && !this.tried.has('rack' + b.item)); // every tab once per mount
+        if (tabs.length) {
+          const pick = tabs[Math.floor(d.rng() * tabs.length)];
+          this.tried.add('rack' + pick.item); d.press(pick); return;
+        }
+        for (const id of [...this.tried]) if (id.startsWith('rack')) this.tried.delete(id);
         const mounts = v.buttons.filter(b => b.action === 'pick-mount' && !this.tried.has('mount' + b.mech + b.mount));
         if (mounts.length) {
           const pick = mounts[Math.floor(d.rng() * mounts.length)];
