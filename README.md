@@ -23,6 +23,7 @@ npm run check             # tests, quick playtest, and the mutation check of the
 npm run test:server       # the co-op server's own tests
 npm run test:coop-browser # two Chrome windows play one co-op battle
 node test/browser/run.js  # pixel gates in headless Chrome (CHROME=<path> if not the macOS default)
+node test/browser/tabs.js # run tab bar on phone and desktop sizes
 ```
 
 `test/smoke.js` loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, options, sound rules and enemy targeting, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves. `node test/smoke.js 9000 1` runs only mission 1 for 9000 frames.

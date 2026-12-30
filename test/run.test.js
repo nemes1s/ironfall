@@ -533,7 +533,7 @@ test('the star map names every world and marks the lance’s current hold', () =
   const g = loadGame();
   const got = json(g, `(() => {
     startRun(3);
-    showStarMap();
+    showJump();
     return { html: dialog.innerHTML, worlds: WORLDS.map(w => w.name), here: worldById(campaign.world).name };
   })()`);
   for (const name of got.worlds) assert.match(got.html, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));

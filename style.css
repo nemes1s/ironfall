@@ -400,6 +400,67 @@ svg.logo-chip { background: #1a2238; }
   .standing .meter { grid-column: 1 / -1; }
 }
 
+/* ---- Contract Run hub: one tab bar along the bottom, sub-tabs under the title ---- */
+.dialog.hub { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+#overlay:has(.dialog.hub) { scroll-padding-bottom: 72px; }
+.screen-nav.run-tabs {
+  position: fixed; top: auto; right: 0; bottom: 0; left: 0; z-index: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch; gap: 0; margin: 0; padding: 0 max(0px, calc((100% - 720px) / 2)) env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line); background: var(--black);
+}
+.run-tab { position: relative; display: flex; align-items: center; justify-content: center; margin: 0; border: 0; background: transparent; color: var(--mute); white-space: nowrap; cursor: pointer; }
+.run-tabs .run-tab { flex-direction: column; gap: 5px; height: 60px; padding: 0 2px; font-size: 12px; letter-spacing: .06em; }
+.run-tabs .ico { width: 22px; height: 20px; margin: 0; stroke: currentColor; stroke-width: 1.3; }
+.run-tabs .run-tab[aria-current] { color: var(--key); background: color-mix(in srgb, var(--deep) 45%, var(--black)); }
+.run-tabs .run-tab[aria-current]::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--key); }
+.tab-mark { flex: none; width: 7px; height: 7px; background: var(--signal); transform: rotate(45deg); }
+.run-tabs .tab-mark { position: absolute; top: 10px; left: calc(50% + 15px); }
+.run-subtabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 540px; margin: 0 0 16px; border: 1px solid var(--line); }
+.run-subtabs .run-tab { gap: 8px; min-height: 44px; padding: 0 6px; font-size: 13px; letter-spacing: .08em; }
+.run-subtabs .run-tab + .run-tab { border-left: 1px solid var(--line); }
+.run-subtabs .run-tab[aria-current] { color: var(--black); background: var(--key); }
+.run-subtabs .run-tab[aria-current] .tab-mark { background: var(--black); }
+@media (hover: hover) { .run-tab:not([aria-current]):hover { color: var(--text); background: var(--faint); } }
+.run-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
+.run-head h1 { margin: 0 0 8px; }
+.run-head .conditions { margin: 0; }
+.run-logo { flex: none; display: grid; place-items: center; width: 56px; height: 64px; padding: 4px; border: 1px solid var(--faint); background: transparent; cursor: pointer; }
+.run-logo .logo-shield { width: 42px; height: 50px; }
+@media (hover: hover) { .run-logo:hover { border-color: var(--key); } }
+.run-status { display: grid; grid-template-columns: minmax(112px, auto) minmax(0, 1fr); gap: 6px; margin: 0 0 12px; }
+.run-status .ship-strip { grid-template-columns: 120px minmax(0, 1fr); margin: 0; }
+.run-status .ship-strip .ship-hull { width: 120px; }
+.run-status + h2 { margin-top: 16px; }
+.jump-board { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.jump-board .star-map { max-height: 480px; margin: 0; }
+.jump-board .hops { grid-template-columns: minmax(0, 1fr); }
+#options { max-height: calc(100dvh - 72px); overflow: auto; }
+#options-run { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+#options-run small { display: block; color: var(--mute); font-size: 12px; }
+#options-run .secondary { width: 100%; }
+@media (max-width: 700px) {
+  .run-tabs .run-tab { font-size: 11px; letter-spacing: 0; }
+  .run-subtabs .run-tab { gap: 5px; padding: 0 2px; font-size: 12px; letter-spacing: .02em; }
+  .run-head h1 { font-size: clamp(28px, 9vw, 38px); }
+  .run-status { grid-template-columns: auto minmax(0, 1fr); }
+  .run-status .ship-strip { grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .run-status .ship-strip .ship-hull { width: 76px; height: 40px; }
+  .run-status .ship-strip b { font-size: 12px; line-height: 1.2; letter-spacing: .04em; }
+  .jump-board { grid-template-columns: minmax(0, 1fr); }
+  .jump-board .star-map { max-height: 260px; }
+}
+@media (max-width: 360px) {
+  .dialog.hub { padding-left: 12px; padding-right: 12px; }
+  .run-tabs .run-tab { font-size: 10px; padding: 0; }
+  .run-status .ship-strip { grid-template-columns: 60px minmax(0, 1fr); }
+  .run-status .ship-strip .ship-hull { width: 60px; }
+}
+@media (max-height: 520px) {
+  .run-tabs .run-tab { flex-direction: row; gap: 6px; height: 44px; }
+  .run-tabs .tab-mark { top: 6px; left: auto; right: 8px; }
+  .dialog.hub { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
+
 /* ---- Compact: narrow or short windows. One strip on top, the battle, cells and orders below. --- */
 @media (max-width: 700px), (max-height: 520px) {
   #mfd { display: contents; }
