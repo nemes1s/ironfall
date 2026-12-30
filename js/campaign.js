@@ -99,11 +99,23 @@ function sellUpgrade(type, key) {
 
 const screenNav = buttons => `<nav class="screen-nav" aria-label="Between battles">${buttons}</nav>`;
 
+const runOptions = document.getElementById('options-run');
+runOptions.hidden = true;
+runOptions.addEventListener('click', e => {
+  if (!e.target.closest('button[data-action="modes"]')) return;
+  optionsPanel.hidePopover?.();
+  showModeSelect();
+});
+
 function showScreen(html, wide = false) {
   overlay.hidden = false;
   dialog.classList.toggle('wide', wide);
   const before = dialog.querySelector('h1')?.textContent;
   dialog.innerHTML = html;
+  const hub = html.includes('run-tabs');
+  dialog.classList.toggle('hub', hub);
+  runOptions.hidden = !hub;
+  runOptions.innerHTML = hub ? `<small>Contract Run · Seed ${campaign.seed}</small><button class="secondary" data-action="modes">Modes</button>` : '';
   // A new screen opens at its title, even where the focused button is further down.
   if (dialog.querySelector('h1')?.textContent !== before) overlay.scrollTop = 0;
   dialog.querySelector('[data-focus]')?.focus({ preventScroll: true });
@@ -180,6 +192,7 @@ function showBriefing() {
   if (!m) { if (mode === 'run') return showStarMap(); return showModeSelect(); }
   startMission(m, upgradedStats);
   const run = mode === 'run' && campaign.contract;
+  fromBriefing = true;
   const chips = lanceIds().map(id => {
     const type = mechType(id);
     return `<span class="chip fr">${dollCanvas(`data-type="${type}" data-mech="${id}"`)}<span>${UNIT_TYPES[type].name}</span></span>`;
@@ -253,8 +266,9 @@ function showLab() {
       </section>`;
   }).join('');
   showScreen(`
+    ${onRunHub() ? `<p class="kicker"><span>Contract Run</span><em>Hangar ${campaign.hangar.length} / ${hangarCap()}</em></p>` : ''}
     <h1>Mech lab</h1>
-    ${screenNav(`<button class="start-button" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}" data-focus>${mode === 'run' && !campaign.contract ? 'Back to star map' : 'Back to briefing'}</button>
+    ${onRunHub() ? runNav('lab') : screenNav(`<button class="start-button" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}" data-focus>${mode === 'run' && !campaign.contract ? 'Back to star map' : 'Back to briefing'}</button>
       <button class="secondary" data-action="yard">Ship yard</button>
       <button class="secondary" data-action="heraldry">Heraldry</button>
       <button class="secondary" data-action="logo">Logo</button>`)}
@@ -372,8 +386,9 @@ function showRefit(type) {
       <em>${formatCredits(item.price)}</em>
     </button>`).join('');
   showScreen(`
+    ${onRunHub() ? '<p class="kicker"><span>Mech lab</span><em>Refit</em></p>' : ''}
     <h1>Refit ${UNIT_TYPES[chassis].name}</h1>
-    ${screenNav(`<button class="start-button" data-action="lab" data-focus>Back to lab</button>
+    ${onRunHub() ? runNav('lab') : screenNav(`<button class="start-button" data-action="lab" data-focus>Back to lab</button>
       <button class="secondary" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}">${mode === 'run' && !campaign.contract ? 'Star map' : 'Briefing'}</button>`)}
     <div class="lance-strip">${chips}</div>
     ${cardGrid(

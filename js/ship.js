@@ -181,7 +181,7 @@ function shipStripHtml() {
       <small>Hull ${campaign.ship.hp} / ${ship.hull} · Jump ${formatCredits(jumpFee())}</small>
       <i class="meter"><i style="width:${pct}%"></i></i>
     </div>
-    <button class="secondary" data-action="yard">Ship yard</button>
+    ${onRunHub() ? '' : '<button class="secondary" data-action="yard">Ship yard</button>'}
   </section>`;
 }
 
@@ -226,7 +226,7 @@ function showShipYard() {
   showScreen(`
     <p class="kicker"><span>Ship yard</span><em>${hull.name}</em></p>
     <h1>${hull.name}</h1>
-    ${screenNav(`<button class="start-button" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}" data-focus>${mode === 'run' && !campaign.contract ? 'Star map' : 'Briefing'}</button>
+    ${onRunHub() ? runNav('yard') : screenNav(`<button class="start-button" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}" data-focus>${mode === 'run' && !campaign.contract ? 'Star map' : 'Briefing'}</button>
       <button class="secondary" data-action="lab">Mech lab</button>`)}
     <article class="info-card fr">${hull.brief}</article>
     ${cardGrid(

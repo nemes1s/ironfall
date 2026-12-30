@@ -379,6 +379,35 @@ function petitionButtons() {
     </button>`).join('');
 }
 
+// The hub between contracts: one tab per group, its screens as sub-tabs. The first screen
+// of a group is where its tab leads. RUN_MARKS names what waits on a screen and can be paid for now.
+const affordable = cost => cost > 0 && campaign.credits >= cost;
+const RUN_TABS = [
+  { name: 'Contracts', icon: 'contracts', screens: [['starmap', 'Contracts']] },
+  { name: 'Hangar', icon: 'lance', screens: [['hangar', 'Roster'], ['lab', 'Mech lab'], ['heraldry', 'Heraldry']] },
+  { name: 'Ship', icon: 'vessel', screens: [['yard', 'Yard'], ['crew', 'Crew']] },
+  { name: 'Jump', icon: 'warp', screens: [['jump', 'Jump']] },
+  { name: 'Diplomacy', icon: 'envoy', screens: [['diplomacy', 'Diplomacy']] },
+];
+const RUN_MARKS = {
+  lab: () => lanceIds().some(id => affordable(repairCost(id))) && 'Repairs available',
+  yard: () => affordable(shipRepairCost()) && 'Hull repair available',
+  crew: () => (campaign.crew || []).length < crewCap() && (campaign.hirePool || []).some(c => affordable(c.hire)) && 'Crew for hire',
+};
+let fromBriefing = false; // screens opened from a briefing lead back to it
+const onRunHub = () => mode === 'run' && !(campaign.contract && fromBriefing);
+
+function runNav(here) {
+  if (!campaign.ship) ensureShip(campaign);
+  const markOf = id => RUN_MARKS[id]?.() || '';
+  const tab = (action, name, on, mark, art = '', focus = on) => `<button class="run-tab" data-action="${action}"${on ? ' aria-current="page"' : ''}${focus ? ' data-focus' : ''}>${art}<span>${name}</span>${mark ? `<i class="tab-mark" role="img" aria-label="${mark}" title="${mark}"></i>` : ''}</button>`;
+  const group = RUN_TABS.find(t => t.screens.some(([id]) => id === here)), nested = group.screens.length > 1;
+  const bar = RUN_TABS.map(t => tab(t.screens[0][0], t.name, t === group, t.screens.map(([id]) => markOf(id)).filter(Boolean).join(', '), icon(t.icon), t === group && !nested)).join('');
+  const subs = nested
+    ? `<nav class="run-subtabs" aria-label="${group.name}">${group.screens.map(([id, name]) => tab(id, name, id === here, markOf(id))).join('')}</nav>` : '';
+  return `<nav class="screen-nav run-tabs" aria-label="Between battles">${bar}</nav>${subs}`;
+}
+
 function showJump() {
   if (mode !== 'run') return;
   phase = 'brief';
@@ -386,14 +415,16 @@ function showJump() {
   showScreen(`
     <p class="kicker"><span>Contract Run</span><em>${w.name}</em></p>
     <h1>Jump</h1>
-    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>`)}
+    ${runNav('jump')}
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
       + statCard('Fee', formatCredits(jumpFee()))
       + statCard('Hull', `${Math.round(campaign.ship.hp)} / ${shipHullMax()}`),
     )}
-    ${shipStripHtml()}
-    <div class="card-grid hops">${hopButtons()}</div>`, true);
+    <div class="jump-board">
+      ${starMapHtml()}
+      <div class="card-grid hops">${hopButtons()}</div>
+    </div>`, true);
 }
 
 function showDiplomacy() {
@@ -403,7 +434,7 @@ function showDiplomacy() {
   showScreen(`
     <p class="kicker"><span>Contract Run</span><em>${w.name}</em></p>
     <h1>Diplomacy</h1>
-    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>`)}
+    ${runNav('diplomacy')}
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
       + statCard('Petition', formatCredits(PETITION_COST))
@@ -426,6 +457,7 @@ function contractTags({ mission: m, chain }) {
 function showStarMap() {
   phase = 'brief';
   mode = 'run';
+  fromBriefing = false;
   const w = worldById(campaign.world);
   startMission(campaign.board[0]?.mission ?? generateMission({ seed: campaign.seed, world: campaign.world, employer: w.holder, enemy: 'kade', template: 'assault' }), upgradedStats);
   const jobs = campaign.board.map(c => `
@@ -439,23 +471,18 @@ function showStarMap() {
     </article>`).join('');
   showScreen(`
     <p class="kicker"><span>Contract Run</span><em>${campaign.contractsWon} won</em></p>
-    <h1>${w.name}</h1>
-    <p class="conditions">${FACTIONS[w.holder].name} · ${conditionsLabel({ conditions: w.conditions })}</p>
-    ${cardGrid(
-      statCard('Credits', formatCredits(campaign.credits))
-      + statCard('Seed', campaign.seed)
-      + statCard('Won', `${campaign.contractsWon}`),
-    )}
-    ${screenNav(`<button class="secondary" data-action="lab">Mech lab</button>
-      <button class="secondary" data-action="yard">Ship yard</button>
-      <button class="secondary" data-action="hangar">Hangar</button>
-      <button class="secondary" data-action="crew">Crew</button>
-      <button class="secondary" data-action="jump">Jump</button>
-      <button class="secondary" data-action="diplomacy">Diplomacy</button>
-      <button class="secondary" data-action="logo">Logo</button>
-      <button class="link" data-action="modes">Modes</button>`)}
-    ${shipStripHtml()}
-    ${starMapHtml()}
+    ${runNav('starmap')}
+    <header class="run-head">
+      <div>
+        <h1>${w.name}</h1>
+        <p class="conditions">${FACTIONS[w.holder].name} · ${conditionsLabel({ conditions: w.conditions })}</p>
+      </div>
+      <button class="run-logo" data-action="logo" aria-label="Logo" title="Logo">${logoShieldHtml()}</button>
+    </header>
+    <div class="run-status">
+      ${statCard('Credits', formatCredits(campaign.credits))}
+      ${shipStripHtml()}
+    </div>
     <h2>Contracts</h2>
     <div class="board">${jobs}</div>`, true);
 }
@@ -490,7 +517,7 @@ function showCrew() {
   showScreen(`
     <p class="kicker"><span>Contract Run</span><em>Crew ${campaign.crew.length} / ${crewCap()}</em></p>
     <h1>Crew</h1>
-    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>`)}
+    ${runNav('crew')}
     <h2>Aboard</h2>
     <div class="card-grid">${hired}</div>
     <h2>For hire</h2>
@@ -512,7 +539,7 @@ function showHangar() {
   showScreen(`
     <p class="kicker"><span>Contract Run</span><em>Hangar ${campaign.hangar.length} / ${hangarCap()}</em></p>
     <h1>Hangar</h1>
-    ${screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>
+    ${onRunHub() ? runNav('hangar') : screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>
       <button class="secondary" data-action="lab">Mech lab</button>`)}
     <p>Deploy up to ${LANCE_CAP}. Spare hulls stay aboard.</p>
     <div class="card-grid">${rows}</div>

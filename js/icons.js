@@ -36,6 +36,11 @@ const ICONS = {
   hold: 'M3 5h12v8H3zM3 8h12M7 5v8',
   bay: 'M2 11h14v3H2zM4 11V6h10v5M7 6V4h4v2',
   plate: 'M9 1l7 3v5c0 4-3 6-7 7c-4-1-7-3-7-7V4z',
+  // run tabs (RUN_TABS)
+  contracts: 'M4 1h7l3 3v11H4zM11 1v3h3M6.5 7.5h5M6.5 10.5h5',
+  vessel: 'M3 12V6l2-2h5l7 5v3zM10 4v4h5.5M3 6L1 3v9h2M6 12v2.5M13 12v2.5',
+  warp: 'M3.5 10a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0-5zM14 1a3 3 0 1 1 0 6a3 3 0 0 1 0-6zM6 11l4.5-4.5M8 6.5h2.5V9',
+  envoy: 'M1 2h10v7H6l-3 3V9H1zM13 6h4v7h-2v2l-2-2H9v-2',
 };
 
 tunables('icons', 'Stat icons', {
