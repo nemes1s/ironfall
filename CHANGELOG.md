@@ -1,6 +1,14 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-30 Test: a duel server test failed on about 1 map in 400→its move order went to a fixed spot that can be walled in, so the order ended unseen; it now goes to the other corner, which every map joins. Rsn: CI failed on #18 by chance. Gate: server/duel_test.go TestADuelIsForTwo; 9,000 random maps: old spot walled in on 21, corner on 0
+
+2026-12-29 Feat: that fix left Silent and radar with little to do in a duel→`duelSweep`: radar, or hearing one, tells a side which square of the map's 8×6 grid holds something, held 3 s; not where, what or how many. Rsn: user liked radar as a hint. Gate: test/duel.test.js radar ×2, warned before they meet (red: hint 0.3 s before contact on a fixed 3 s clock), 4 planted leaks
+
+2026-12-29 Fix: a duel showed red markers, at times whole mechs, in the fog→solo's radar and muzzle flashes read past sight and a hit marked its shooter; in a duel `updateSenses` reads only units on visible ground, `reveal` on a hit is solo's again. Rsn: user saw markers while closing in; enemies are to be seen only outside the fog. Gate: test/duel.test.js no sensor tells (red: told of an enemy 900 px off, told who hit it)
+
+2026-12-29 Feat: no player against player→**Duel** over a link: two stock lances from opposite corners of a mirrored map, barrels, no NPCs; the battle runs only in a Node referee beside the Go server (`js/duel.js`, `server/referee.js`, `server/duel.go`), each page gets just what its side sees and draws it (`js/duel-client.js`); container `lite`→1 CPU, 512 MB. Rsn: user asked for PvP immune to fog cheats, which lockstep cannot give. Gate: test/duel.test.js (10 planted leaks each noticed; red first: Overcharge beam told to nobody), coop.test.js duels, server/duel_test.go, DUEL_OK
+
 2026-12-29 Feat: star map menu wrapped to 346px and stayed pinned over a phone→five grouped tabs fixed along the bottom (`RUN_TABS`), sub-tabs for lab, heraldry and crew, map moved under Jump, shield opens Logo, seed and Modes in Options. Rsn: user chose the tab bar; bots now walk through the tabs, and the world-names test reads the Jump screen. Gate: test/tabs.test.js, test/browser/tabs.js TABS_OK (red: nav 402px tall at 320px)
 
 2026-12-29 Feat: a new player met every rule at once on Landfall→optional Training tour (`TOUR` missions.js, `LESSONS` tour.js): 11 lessons as `lesson` objectives, each target spawns when asked for; first visit leads with it, later a button on the title; stock lance, no save touched. Rsn: user asked for an intro that explains movement, targeting, powers, line of sight, range, heat and damage. Gate: test/tour.test.js (red first; also red: barrage out of reach shelled the Hare, Raiders killed it alone)
@@ -70,11 +78,3 @@
 2026-12-26 Fix: run Refit left the big diagram blank→bay canvas names the chassis and the hangar id (`data-type`/`data-mech`), same as the lance chips. Rsn: Contract Run keys are `m1`…, so `previewMech` looked up `BODIES.m3`. Gate: test/doll.test.js run refit diagram uses the hangar chassis (red: data-type="m1")
 
 2026-12-26 Fix: quad and hex paperdolls were a slanted row of diamonds→top-down rest-pose boxes, front at the top, each leg its own pad. Rsn: lab capture of Harrier 2 and Mule 3 did not read as walkers. Gate: test/doll.test.js quad and hex diagrams read as top-down walkers (red: quad legs sit in one row), quad-doll-pixels.js
-
-2026-12-26 Fix: kit quads and hexes read as bipeds→idle feet plant farther apart and the damage diagram uses a rear-three-quarter so front and back legs stay separate. Rsn: uncached battle capture showed Harrier 2 and Mule 3 as two-legged. Gate: test/kits.test.js idle quads and hexes keep neighbouring feet apart on screen (red: quad min 3.53), test/doll.test.js quad and hex diagrams keep front and back legs apart (red: quadFL=quadBL)
-
-2026-12-26 Feat: every mech walked the same sine→`gaitOf` picks bound/plod/stalk/waddle/trot/tripod from the rig and overlays combat, silent, limp, scrub and jump. Rsn: player asked for more automatic contextual gait variety. Gate: test/gait.test.js (red: gaitOf is not defined)
-
-2026-12-26 Fix: two-mech cache wiped on kit hexes→`contractLance` keeps kit mechs off the two-mech light pool so Brannoc still falls back to raiders. Rsn: seed-1 cache spawned kit088,kit088 after House kits gained hexes. Gate: test/run-play.test.js starting two-mech lance can win the seed-1 Ashfall cache (red: cache lost), test/kits.test.js two-mech contract keeps the old light kit (red: kit088,kit088)
-
-2026-12-26 Fix: Refit Briefing with no contract opened a campaign-labelled drop→`showBriefing` returns to the star map until a contract is held. Rsn: lab refit offered Deploy and Restart campaign on an untaken job. Gate: test/run.test.js run briefing with no contract held (red: Mission 1 of 3)

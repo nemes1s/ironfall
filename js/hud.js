@@ -93,7 +93,7 @@ function updateHud() {
   statusPanel.innerHTML = [
     ['Time', formatTime(missionTime)],
     ['Kills', String(kills).padStart(2, '0')],
-    ['Bounty', Math.round(bounty)],
+    ...(mode === 'duel' ? [] : [['Bounty', Math.round(bounty)]]),
     ['Lance', `${playerUnits().length}/${typeof lanceSize === 'function' ? lanceSize() : ROSTER.length}`],
   ].map(([label, value]) => `<span><small>${icon(label.toLowerCase())}${label}</small>${value}</span>`).join('');
 

@@ -39,6 +39,7 @@ jobs:
           node-version: 22
       - run: npm run test:server
       - run: node --test test/gate.test.js
+      - run: node --test test/duel.test.js # no side is told what it can't see
       - run: node --test test/coop.test.js # alone: it uses the real clock
       - run: npx --yes wrangler@4.177.0 deploy --dry-run # the setup and the image still build
 

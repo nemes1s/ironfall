@@ -66,16 +66,17 @@ const homingOn = m => m.seekId === undefined ? m.targetId : m.seekId;
 
 // How far `team` has got on locking `target`: 0..1, and 1 while a guided missile is after it.
 function lockProgress(target, team) {
+  if (team === ENEMY && target.threat !== undefined) return target.threat; // a duel's page is told it
   if (missiles.some(m => m.team === team && m.guidance && homingOn(m) === target.id)) return 1;
   return Math.max(0, ...units.filter(u => u.team === team && u.hp > 0 && u.lock?.id === target.id && missionTime - u.lock.at < LOCK_GAP)
     .map(u => Math.min(1, u.lock.t / u.lock.time)));
 }
 
 // Only a passive receiver tells a mech it is being locked.
-const warnedOf = u => sensorsOf(u).includes('esm') && lockProgress(u, u.team === PLAYER ? ENEMY : PLAYER) > 0;
+const warnedOf = u => sensorsOf(u).includes('esm') && lockProgress(u, otherSide(u.team)) > 0;
 // A lock the receiver hears, or a guided missile already in the air after this unit.
 const inboundOn = u => missiles.some(m => m.guidance && m.team !== u.team && homingOn(m) === u.id);
-const threatened = u => warnedOf(u) || inboundOn(u);
+const threatened = u => u.threat !== undefined ? u.threat > 0 : warnedOf(u) || inboundOn(u);
 const CM_FLAG = { flare: 'FLR', chaff: 'CHF', smoke: 'SMK' };
 const chargesLeft = u => u.body ? modulesWith(u, 'cm').map(id => ({ kind: moduleOf(u, id).kind, ammo: u.body.modules[id].ammo })) : [];
 
@@ -405,7 +406,7 @@ function updateDefenses(dt) {
       state.pdAt = missionTime + rules.cooldown;
       if (u.body) addHeat(u, 'module', id, rules.heat);
       const hit = random() < rules.hit;
-      beams.push({ from: [u.x, u.y, unitTop(u)], to: [target.x, target.y, target.z], life: 0.08, color: '#fff2c4' });
+      beams.push({ team: u.team, from: [u.x, u.y, unitTop(u)], to: [target.x, target.y, target.z], life: 0.08, color: '#fff2c4' });
       emit('intercept', { unit: u, target, hit });
       if (!hit) continue;
       if (target.drone) target.hp -= 20;

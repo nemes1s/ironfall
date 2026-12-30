@@ -31,10 +31,13 @@ function valueNoise(cell, rand = random) {
 // Builds the terrain for a mission's map definition (see missions.js).
 // The seed is fixed per mission, so its map always comes out the same.
 // Generated maps may add `biome` thresholds and `carve` strokes [kind, ax, ay, bx, by, r].
-function generateMap({ seed, roads, clearings, biome = {}, carve = [], rocks = [] }) {
+// `mirror` turns the top half round onto the bottom one, so both corners get the same ground.
+function generateMap({ seed, roads, clearings, biome = {}, carve = [], rocks = [], mirror = false }) {
   const { rock = 0.66, water = 0.3, scrub = 0.68 } = biome;
   seedRandom(seed);
-  const elevation = valueNoise(6), detail = valueNoise(3), vegetation = valueNoise(5);
+  // Mirrored noise fades into its own reflection toward the middle, or a seam would show there.
+  const shaped = f => !mirror ? f : (x, y) => { const k = clamp((y - 14) / 19, 0, 0.5); return f(x, y) * (1 - k) + f(MAP_W - 1 - x, MAP_H - 1 - y) * k; };
+  const elevation = shaped(valueNoise(6)), detail = shaped(valueNoise(3)), vegetation = shaped(valueNoise(5));
   terrain = new Uint8Array(MAP_W * MAP_H);
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
@@ -70,6 +73,7 @@ function generateMap({ seed, roads, clearings, biome = {}, carve = [], rocks = [
   }
   for (const [x, y, r] of clearings) fillCircle(x, y, r, TERRAIN.GROUND);
   for (const [x, y, r] of rocks) fillCircle(x, y, r, TERRAIN.ROCK);
+  if (mirror) for (let i = 0; i < terrain.length / 2; i++) terrain[terrain.length - 1 - i] = terrain[i];
 }
 
 // Closest walkable tile to (tx, ty), searching outward in square rings.
@@ -99,7 +103,7 @@ const structureLattice = new Uint8Array(LATTICE_W * (MAP_H * 2 + 1));
 let standingStructures = [], structureKey = '';
 const structureReach = s => statsOf(s).size + MOVER_CLEARANCE;
 function updateStructureTiles() {
-  standingStructures = units.filter(u => u.hp > 0 && statsOf(u).kind === 'structure');
+  standingStructures = duel ? duelObstacles() : units.filter(u => u.hp > 0 && statsOf(u).kind === 'structure');
   const key = standingStructures.map(u => `${u.x},${u.y}`).join(';');
   if (key === structureKey) return;
   structureKey = key;

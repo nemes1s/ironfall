@@ -13,7 +13,7 @@ import (
 
 // A room is one shared battle, or the lobby before it. Every browser runs the same battle;
 // the room only decides which orders fall into which turn, and keeps the last snapshot of the
-// battle plus the turns since, which is all a returning player needs.
+// battle plus the turns since, which is all a returning player needs. A duel is different: duel.go.
 
 const (
 	seats      = 4
@@ -64,6 +64,8 @@ type message struct {
 	Hash  string          `json:"h,omitempty"`
 	State string          `json:"state,omitempty"`
 	Turns []turn          `json:"turns,omitempty"`
+
+	Duel bool `json:"duel,omitempty"`
 }
 type command struct {
 	Player int             `json:"player"` // -1: the server itself
@@ -135,6 +137,10 @@ type room struct {
 	emptyAt time.Time
 	newKey  func(seat int) string
 
+	duel    bool // for two, one lance each
+	duels   *duels
+	referee *referee // while a duel is on
+
 	revived    bool     // from before a restart: may still be given its battle back
 	recovering bool     // waiting for the browsers' copies
 	best       *message // the furthest one so far
@@ -180,6 +186,14 @@ func (r *room) leader() int {
 	return -1
 }
 
+// places are the seats that can be taken.
+func (r *room) places() []*player {
+	if r.duel {
+		return r.players[:duelSeats]
+	}
+	return r.players[:]
+}
+
 func (r *room) broadcast(m message) {
 	b := encode(m)
 	for _, p := range r.players {
@@ -196,7 +210,7 @@ func (r *room) announce() {
 	} else if r.recovering {
 		phase = "recover"
 	}
-	m := message{T: "room", Leader: &leader, Owners: r.owners, Phase: phase}
+	m := message{T: "room", Leader: &leader, Owners: r.owners, Phase: phase, Duel: r.duel}
 	for i, p := range r.players {
 		if p != nil {
 			m.Players = append(m.Players, status{i, p.client != nil, p.ready, p.name})
@@ -242,7 +256,7 @@ func (r *room) join(c *client, key string, signed int, name string) string {
 			return "later"
 		}
 		r.revived = false // someone new has a seat: the old battle no longer fits
-		for i, p := range r.players {
+		for i, p := range r.places() {
 			if p == nil {
 				seat = i
 				break
@@ -271,7 +285,9 @@ func (r *room) join(c *client, key string, signed int, name string) string {
 		c.send(encode(message{T: "recover"})) // before the room is told, so the page still knows who was in it
 	}
 	r.announce()
-	if r.battle {
+	if r.referee != nil {
+		r.referee.here(seat, true)
+	} else if r.battle {
 		for m, owner := range r.home { // its own mechs come back
 			if owner == seat {
 				r.owners[m] = seat
@@ -292,6 +308,9 @@ func (r *room) leave(c *client) {
 		return // its seat was taken over
 	}
 	p.client, p.left, p.ready = nil, time.Now(), false
+	if r.referee != nil {
+		r.referee.here(c.seat, false)
+	}
 	if r.leader() < 0 {
 		r.emptyAt = time.Now()
 	}
@@ -303,6 +322,9 @@ func (r *room) leave(c *client) {
 func (r *room) tidy(now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.referee != nil && now.Sub(r.referee.heard) > deafAfter {
+		r.referee.kill()
+	}
 	if r.battle || r.recovering {
 		return
 	}
@@ -322,9 +344,12 @@ func (r *room) tidy(now time.Time) {
 	}
 }
 
-// quit gives the seat up for good. In a battle the next turn hands its mechs over.
+// quit gives the seat up for good. In a battle the next turn hands its mechs over; a duel is lost.
 func (r *room) quit(c *client) {
 	r.players[c.seat] = nil
+	if r.referee != nil {
+		r.referee.tell(news{Seat: c.seat, Quit: true})
+	}
 	if r.leader() < 0 {
 		r.emptyAt = time.Now()
 	}
@@ -350,7 +375,18 @@ func (r *room) receive(c *client, m message) bool {
 	}
 	c.budget--
 
+	if r.duel { // no browser has a say in how it goes
+		switch m.T {
+		case "swap", "snap", "hash", "end":
+			return true
+		}
+	}
 	switch m.T {
+	case "duel": // from the page that opened the room; there is no way back
+		if !r.battle && !r.recovering && c.seat == r.leader() && r.players[2] == nil && r.players[3] == nil {
+			r.duel = true
+			r.announce()
+		}
 	case "restore":
 		r.restore(p, m)
 	case "swap": // takes that mech, for one of its own
@@ -372,7 +408,13 @@ func (r *room) receive(c *client, m message) bool {
 	case "start":
 		r.start(c, m)
 	case "cmd":
-		if r.battle && len(m.Order) > 0 && m.Order[0] == '{' {
+		if len(m.Order) == 0 || m.Order[0] != '{' {
+			break
+		}
+		if r.referee != nil {
+			c.budget -= orderCost - 1
+			r.referee.tell(news{Seat: c.seat, Order: m.Order})
+		} else if r.battle {
 			r.pending = append(r.pending, command{c.seat, m.Order})
 		}
 	case "snap":
@@ -407,6 +449,10 @@ func (r *room) start(c *client, m message) {
 		}
 	}
 	if r.battle || r.recovering || c.seat != r.leader() || here < 2 || m.Mission < 0 || m.Mission > 99 || !difficulties[m.Difficulty] {
+		return
+	}
+	if r.duel {
+		r.startDuel(c)
 		return
 	}
 	gone := false
@@ -450,7 +496,8 @@ func (r *room) restore(p *player, m message) {
 		return
 	}
 	p.asked = true
-	if m.fits() && (r.best == nil || m.Turn > r.best.Turn) {
+	r.duel = r.duel || m.Duel && r.players[2] == nil && r.players[3] == nil // its battle is gone: the referee had the only copy
+	if !r.duel && m.fits() && (r.best == nil || m.Turn > r.best.Turn) {
 		r.best = &m
 	}
 	for _, q := range m.Players { // whoever was there a moment ago is still on the way
@@ -518,6 +565,11 @@ func (r *room) settle() {
 func (r *room) finish() {
 	if r.battle {
 		r.battle, r.revived = false, false
+		if r.referee != nil {
+			r.referee.kill()
+			r.referee = nil
+			return
+		}
 		close(r.stop)
 		r.snap, r.backlog, r.hashes = "", nil, nil
 	}
@@ -550,7 +602,9 @@ func (r *room) describe() (here int, battle bool, row string) {
 		names = append(names, name)
 	}
 	row = "Lobby"
-	if r.battle {
+	if r.referee != nil {
+		row = fmt.Sprintf("Duel, %d min", int(time.Since(r.referee.began).Minutes()))
+	} else if r.battle {
 		row = fmt.Sprintf("Battle, mission %d, %s, %d min", r.begin.Mission+1, r.begin.Difficulty, int((time.Duration(r.turn) * turnTime).Minutes()))
 	}
 	return here, r.battle, row + ": " + strings.Join(names, ", ")

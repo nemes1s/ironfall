@@ -10,7 +10,7 @@ To play on a phone, run `npm run phone` and open one of the addresses it prints 
 
 ### Co-op
 
-`npm run coop` (needs Go 1.23+) starts the co-op server and prints its addresses. Open one, choose **New co-op battle**, and send the link to one to three friends who can reach that address. How it works: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+`npm run coop` (needs Go 1.23+) starts the co-op server and prints its addresses. Open one, choose **New co-op battle** (two to four players share a lance) or **New duel** (one lance against another), and send the link to friends who can reach that address. How it works: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
 
 ## Test
 
@@ -22,6 +22,7 @@ npm run playtest          # bots play every mission; bugs, edge cases and balanc
 npm run check             # tests, quick playtest, and the mutation check of the playtest itself
 npm run test:server       # the co-op server's own tests
 npm run test:coop-browser # two Chrome windows play one co-op battle
+npm run test:duel-browser # two Chrome windows fight a duel
 node test/browser/run.js  # pixel gates in headless Chrome (CHROME=<path> if not the macOS default)
 node test/browser/tabs.js # run tab bar on phone and desktop sizes
 ```
@@ -59,6 +60,8 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/orders.js` | The one door for everything a player does to a battle |
 | `js/tour.js` | The training tour: lesson rules, the panel, the first-visit hint |
 | `js/coop.js` | Co-op: lobby, turns, snapshots; its server is `server/` |
+| `js/duel.js` | Duel: rules, and what each side may know; runs on the server (`server/referee.js`) |
+| `js/duel-client.js` | Duel in the browser: draws what the referee reports |
 | `js/post.js` | WebGL post pass: two unsharp masks and the colour grade |
 | `js/render.js` | Drawing the world and the minimap |
 | `js/marks.js` | What the HUD draws on the field (callouts, brackets, target) and the muted terrain |

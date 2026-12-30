@@ -14,6 +14,7 @@
     "coop": "go -C server run . -key-file .coop-key",
     "test:server": "go -C server test -race ./...",
     "test:coop-browser": "node test/browser/coop.js",
+    "test:duel-browser": "node test/browser/duel.js",
     "phone:down": "node tools/serve.js down",
     "autoloop": "node playtest/autoloop.js",
     "autoloop:selftest": "node playtest/autoloop-selftest.js"

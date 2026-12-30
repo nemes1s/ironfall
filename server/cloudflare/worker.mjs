@@ -25,7 +25,7 @@ export class CoopServer extends DurableObject {
     if (!container.running) {
       const key = await storage.get('key') ?? crypto.randomUUID() + crypto.randomUUID(); // signs seats, so battles outlive a restart
       await storage.put({ image, key });
-      container.start({ image, instance: 'lite', enableInternet: false, env: { COOP_KEY: key } });
+      container.start({ image, instance: { vcpu: 1, memoryMib: 512, diskMb: 2000 }, enableInternet: false, env: { COOP_KEY: key } });
     }
     await container.setInactivityTimeout(IDLE_MS);
     for (let tries = 0; ; tries++) {

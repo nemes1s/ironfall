@@ -14,6 +14,7 @@ npm run phone               # serve to phones on Wi-Fi/Tailscale, reload on code
 npm run coop                # co-op server (Go) on port 8090; prints addresses, Ctrl-C stops, restart after edits
 npm run test:server         # its tests, race detector on
 npm run test:coop-browser   # two real Chromes play one battle → COOP_OK
+npm run test:duel-browser   # two real Chromes fight a duel → DUEL_OK
 npm run autoloop -- --agent claude       # unattended fix loop (clean git tree, own branch)
 IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a test red with its fix reverted
 ```

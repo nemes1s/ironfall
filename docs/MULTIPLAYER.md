@@ -1,4 +1,6 @@
-# Co-op multiplayer: design
+# Multiplayer: design
+
+Co-op first; [Duel](#duel), one lance against another, is at the end and works differently.
 
 Built: `server/` (Go), `js/coop.js`, `js/orders.js`, `js/portable-math.js`, `js/powers.js`. Internet hosting: `server/cloudflare/`, deployed from `main`.
 
@@ -142,8 +144,8 @@ One Worker, `ironfall`, on one address. The page is static files; only `/rooms`,
 |---|---|
 | In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`, and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
-| Inside | `FROM scratch`: the binary and the game, no shell, user 65532, SSH off. The password stays in the Worker. |
-| Size | One `lite` container (1/16 CPU, 256 MB), never more: the most a flood can run up there is a few dollars a month. |
+| Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. The password stays in the Worker. |
+| Size | One container with 1 CPU and 512 MB, never more. Memory is paid for while awake: the plan covers about 50 hours a month, then half a cent an hour. CPU is paid for as used: about 6 hours of a full CPU are covered, then 7 cents an hour; a duel uses perhaps a fifth of one. 100 hours a month: about $1. A flood that keeps the CPU busy all month: about $55. |
 | In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts only; Google Fonts is the one outside host. |
 
 - `go -C server run . -export ../dist` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
@@ -187,4 +189,58 @@ By hand, from the project root (Podman only: first the `export` line in `server/
 | 5. Real devices, then hosting | iPhone Safari + desktop Chrome finish a mission with no hash mismatch |
 
 ## Left out of the first version
-Chat, public matchmaking, co-op campaign progress and credits, Contract Run co-op, spectators, versus mode. Versus needs more than this: in lockstep every browser holds the whole battle, so a modified client could see through fog.
+Chat, public matchmaking, co-op campaign progress and credits, Contract Run co-op, spectators.
+
+## Duel
+Two players, a stock lance each, opposite corners, barrels, nobody else. `js/duel.js` (rules, and what a side may know), `js/duel-client.js` (drawing it), `server/duel.go` + `server/referee.js` (running it).
+
+### Why not lockstep
+In lockstep every browser holds the whole battle, so a changed page could see through fog. A duel therefore runs in one place only, the **referee**: a Node process on the server, one per duel, running the game's own scripts. A page gets a report of what its side sees and sends orders. What it was never sent, no cheat can show.
+
+| Question | Choice | Why |
+|---|---|---|
+| Who simulates? | Node beside the Go server | Same code as solo, so new mechs and weapons need no second version. |
+| What is sent? | Lists of allowed fields, 10×/s, only what changed (about 8 KB/s per player) | A new field stays secret until someone lists it. |
+| Smoothness | Drawn 0.15 s late, between two reports | An order shows after about 0.2–0.3 s plus ping. |
+| Pause | None | The other side would have to wait. |
+
+### What a side is told
+| Of the enemy | Told | Never told |
+|---|---|---|
+| Mech in sight | Place, pose, damage, as drawn | Its order, target, path, cooldowns, module health |
+| Mech in the fog | Where it was last seen, for 10 s; that one was lost, by the kill count; a radar square (below) | Its place, that it fired, or which one died |
+| Shot | Where it is while in sight, its line | Who fired it, and from where |
+| Barrel | As last seen | That it blew up out of sight, also not through routes |
+| Sounds, smoke, wrecks | In sight only | |
+
+- Seeing takes sight: unlike in solo, no sensor shows a mech on ground the side does not see, and being hit does not mark the shooter. The one exception is the last four minutes (Rules).
+- Radar still reaches into the fog, but gives only a **square** of the map's 8×6 grid with something in it: not where, what or how many. The server works the square out, so no cheat can sharpen it. It shows the moment something is found, then stays as it is for 3 s. It is no target; a Barrage can be aimed at the ground there.
+- Radar cuts both ways: Bulwark and Mortar carry it (about 440 px against a mech), and a Hare hears it from about 940 px. Rock blocks both. Silent (`E`) turns it off, at 30 % less speed. Two lances that run straight at each other get about 2.4 s of warning.
+- Things are numbered per side in the order that side met them, so gaps in the numbers say nothing.
+- The dice are thrown anew each tick from the system's randomness, so nobody can work out the next hit.
+- Orders: only the sender's mechs, only targets it knows, 10 a second. The Go server rewrites each as one line, so none can pose as the other seat's.
+- The referee gets no environment: the signing key stays out of the process that reads players' input.
+- Public to both: the ground and where barrels stood at the start (from the seed), names, who is connected.
+- Not prevented: a script that clicks well, or two people sharing what they see.
+
+### Rules
+- Ends when a lance is destroyed or can neither walk nor shoot, when someone leaves, or after 60 s without them. At 8 minutes every mech shows on the map; at 12 the lance with more left wins.
+- A reload or lost line: the page gets its whole view again. A server restart ends the duel and brings both back to its lobby: only the referee had the battle, and a player's copy could not be trusted.
+- Two duels at once on Cloudflare (`-duels 2`), 6 under `npm run coop`; then Start says there is no room. A referee silent for 10 s is stopped.
+
+### Protocol
+Rooms, seats and signs of life as in co-op. Also: `duel` (first player: make this room a duel), `begin {duel, seed}`, `view {v, fx}` (changes to the view, and effects seen), `over {result, reason, mine, theirs, time}`. `swap`, `snap`, `hash` and `end` do nothing here.
+
+### Measured (2026-12-29)
+| Check | Result |
+|---|---|
+| Referee, this Mac | Ready in 0.14 s, 76 MB at first and at most 136 MB over a full 12 minutes, 10–40 ms of CPU per second of battle |
+| Two duels in the container, 1/4 CPU | Pauses up to 0.7 s, once 1.3 s and slower than real time |
+| Same, 1/2 CPU | Real time, longest gap between reports 0.15 s |
+| Same, 1 CPU and 512 MB (what runs on Cloudflare) | Real time, longest gap 0.11 s; about 100 MB in use |
+
+Not measured: Cloudflare's own CPUs, which are likely slower. If duels stutter there, raise `instance` in `worker.mjs`.
+
+### Later
+- Drone depots: a neutral unit whose `team` changes on capture. Rules in `judgeDuel`; its drones already hide in fog like any other.
+- Own fits instead of stock lances, 2 against 2, spectators (they would need a delay).

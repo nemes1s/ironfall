@@ -67,6 +67,8 @@ const OBJECTIVE_TYPES = {
       return doneWhenNoneLeft(o);
     },
   },
+  // The referee ends a duel (duel.js); this is only its line on the screen.
+  duel: { check: () => null },
   // Destroy `need` armed hostiles. An emptied field with nothing left to come ends it too.
   cull: {
     fields: ['need'],
