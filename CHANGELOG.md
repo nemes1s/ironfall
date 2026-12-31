@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-31 Feat: game renamed Ironfall→Iron Hunger: title, share text, status sign-in, docs, the `Iron fall` motto; one `GAME_NAME` config.js, which `showLogo` compares instead of a typed name (Back would have left the title). Save keys, Worker, repo and Go module keep `ironfall`. Rsn: user chose the name with iron-hunger.online. Gate: test/logo.test.js Iron Hunger wherever a player reads it, back to the title (3 red first)
+
 2026-12-31 Feat: Inventory tabs and the visual bay both claimed the refit screen→Fit/Lance/Storage stays; Storage reuses grouped cards, specs, stock and power refusal (`shopHtml` racks.js). Rsn: merge origin racks without dropping the bay. Gate: test/racks.test.js, SCRAP_PIXELS_OK
 
 2026-12-31 Fix: playtest flagged relay-drone contacts over rock and spotter-guided rockets→contact-only readings keep their drone (`readSignal`), missile oracle accepts spotters. Rsn: refitter bot fits rare drones. Gate: test/regressions.test.js relay and spotter (red first)
@@ -12,6 +14,8 @@
 2026-12-31 Fix: one kind of swapped gun fired with chassis stats, refit hid core bonuses→`swappedGun` in `applyFitStats`, `refitReadout` uses battle stats. Rsn: Bulwark with two lances fired 16 dmg at 140. Gate: test/refit.test.js
 
 2026-12-30 Fix: Second force intel read "close. 0:45"→restored "Reserve at". Rsn: words dropped when the time became `RESERVE_AT`. Gate: test/run-balance.test.js
+
+2026-12-30 Doc: progress and position live in one browser→`docs/ONLINE.md`, a proposal: shared world, passkey or email-code sign-in, a keyed hash instead of the address, deletion, `world`/`battles`/`admin` Workers, admin behind Cloudflare Access, on `iron-hunger.online`. Rsn: user asked for a design. Gate: none, nothing built; travel and surface rules replayed on a second copy, 2,400 of 2,400 the same; saves cross between addresses in real Chrome only with two header changes
 
 2026-12-30 Fix: Repair mech charged for a worn fitted part and left it worn, one fitted before a battle could not be repaired, and the next part on that mount, stock too, fought at the old wear→wear is only `campaign.fitted[].condition`: `mendMech` mends it, `fittedRepairCost` bills it as the inventory does (6 cr/pt, a leg set once), `applyCondition` skips another part's record; surface towns too. Rsn: user asked about items that cannot be repaired. Gate: test/racks.test.js wear belongs to the part (red: 240 cr spent, still 0.6; new laser at 0.6)
 
@@ -74,7 +78,3 @@
 2026-12-28 Feat: no way to see whether a deploy would end a battle→`/status`: players, battles, names, behind HTTP sign-in with the creator password; no links shown, never wakes the server. Rsn: user asked for a console. Gate: test/gate.test.js status page, server/room_test.go TestStatus (red first)
 
 2026-12-28 Fix: a co-op link opened in Telegram's own browser took a place, and each reopening another→opening shows a name screen, only Join connects; one browser keeps one seat; lobby places of closed pages are freed after 30 s; names shown everywhere, cleaned on both sides. Rsn: user saw 4 players with 2 there, asked for names. Gate: test/coop.test.js "takes no place until Join" / "called by their names", server/room_test.go (red first), browser/coop.js COOP_OK
-
-2026-12-28 Feat: the live game was a hand-made upload without co-op→one Worker on its address: static page exported by the Go server (`-export`), co-op container behind `gate.mjs`; `deploy` job on a tested `main`; keep-awake call is `/awake`, as files no longer reach the container. Rsn: user asked for CI/CD and a server nobody can abuse. Gate: test/gate.test.js (red first), `wrangler deploy --dry-run` in CI, live check after each deploy
-
-2026-12-27 Fix: origin co-op/phone and local Contract Run landed on the same files→kept both: jump goes through `applyOrder`, Power help, overwatch plus spotter lasers, co-op card on the title; phone server also serves talk `assets/`. Rsn: merge without losing either side's intent. Gate: npm test, test/orders.test.js, test/coop.test.js, test/talk.test.js cache-bust, test/serve.test.js portraits (red: 404)

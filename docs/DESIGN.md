@@ -1,6 +1,7 @@
-# Ironfall — design (what is true now)
+# Iron Hunger — design (what is true now)
 
 ## Pitch
+- Name: `GAME_NAME` config.js + `index.html`. Save keys and the Worker keep `ironfall`: renaming them loses saves or the live server. Repo and Go module keep it too.
 - Isometric RTS-lite: campaign lance of 4. Contract Run starts Hare+Bulwark, cap 4. Logo constructor is the cosmetic centre of progression. Campaign (3 missions) or Contract Run (seeded, wipe ends). Browser, no build, no deps. Feel: readable tactics over APM. Focus fire, terrain, explosives, retreat-to-heal.
 
 ## Loop

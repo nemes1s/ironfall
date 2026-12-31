@@ -26,7 +26,7 @@ function basicPassword(header) {
 }
 function signIn() {
   const r = refuse(401, 'sign in with any name and the status password');
-  r.headers.set('www-authenticate', 'Basic realm="Ironfall status", charset="UTF-8"');
+  r.headers.set('www-authenticate', 'Basic realm="Iron Hunger status", charset="UTF-8"');
   return r;
 }
 

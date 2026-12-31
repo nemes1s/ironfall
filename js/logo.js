@@ -18,7 +18,7 @@ const LOGO_PARTS = {
   helmCrest:    { slot: 'helm',   name: 'Crest helm', unlock: { wins: 2 } },
   mottoNone:    { slot: 'motto',  name: 'No motto' },
   mottoHold:    { slot: 'motto',  name: 'Hold the line', unlock: { wins: 4 } },
-  mottoFall:    { slot: 'motto',  name: 'Iron fall', unlock: { campaign: 2 } },
+  mottoFall:    { slot: 'motto',  name: 'Iron hunger', unlock: { campaign: 2 } },
 };
 
 const starterLogoParts = () => Object.keys(LOGO_PARTS).filter(id => !LOGO_PARTS[id].unlock);
@@ -115,7 +115,7 @@ let logoReturn = 'modes';
 
 function showLogo() {
   const title = dialog.querySelector('h1')?.textContent;
-  if (title === 'Ironfall') logoReturn = 'modes';
+  if (title === GAME_NAME) logoReturn = 'modes';
   else if (mode === 'run' && campaign?.contract) logoReturn = 'brief';
   else if (mode === 'run' && campaign?.seed) logoReturn = 'starmap';
   else if (mode === 'campaign' && title && title !== 'Logo') logoReturn = 'brief';

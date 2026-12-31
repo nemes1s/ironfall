@@ -78,3 +78,21 @@ test('wiping a run leaves the Logo; wearing a part never writes credits or marks
   assert.equal(got.wiped, null);
   assert.equal(got.marks, got.marksBefore);
 });
+
+test('the game is called Iron Hunger wherever a player reads it', () => {
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+  const files = ['index.html', 'server/cloudflare/gate.mjs', ...fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f)];
+  // Lower-case `ironfall-…` stays: those are the names saves are stored under.
+  assert.deepEqual(files.filter(f => /iron ?fall/i.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/ironfall[-.]/g, ''))), []);
+  assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<title>Iron Hunger<\/title>/);
+});
+
+test('Logo opened from the title goes back to the title, also with a run open', () => {
+  const g = loadGame();
+  // The fake page has no headings; read the one on the screen.
+  g.elements.dialog.querySelector = s => s === 'h1' ? { textContent: g.elements.dialog.innerHTML.match(/<h1>([^<]*)<\/h1>/)?.[1] } : null;
+  g.run('startRun(1); showModeSelect()');
+  assert.match(g.run('dialog.innerHTML'), /<h1>Iron Hunger<\/h1>/);
+  g.run('showLogo()');
+  assert.match(g.run('dialog.innerHTML'), /data-action="modes"[^>]*>Back</);
+});

@@ -126,7 +126,7 @@ async function main() {
       check('Options offers Modes', await b.evaluate(`(document.querySelector('#options-run button')?.getBoundingClientRect().height ?? 0) >= 40`));
       if (keep) await b.shot(path.join(dir, `${width}x${height}-options.png`));
       await press('#options-run button');
-      check('Modes leaves the run', await b.evaluate(`dialog.querySelector('h1').textContent === 'Ironfall' && !optionsPanel.matches(':popover-open')`));
+      check('Modes leaves the run', await b.evaluate(`dialog.querySelector('h1').textContent === 'Iron Hunger' && !optionsPanel.matches(':popover-open')`));
       check(`page errors ${b.errors.join('; ')}`, !b.errors.length);
     } finally { await b.close(); }
   }

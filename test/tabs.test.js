@@ -61,7 +61,7 @@ test('Modes and the seed sit in Options only while the hub is open', () => {
   assert.equal(box.hidden, false);
   assert.match(box.innerHTML, /Seed 4\b/);
   g.dispatch('options-run', 'click', { target: { closest: () => ({ dataset: { action: 'modes' } }) } });
-  assert.match(html(), /<h1>Ironfall<\/h1>/);
+  assert.match(html(), /<h1>Iron Hunger<\/h1>/);
   assert.equal(box.hidden, true);
   press('continue-run');
   assert.equal(box.hidden, false);

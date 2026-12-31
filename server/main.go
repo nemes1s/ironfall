@@ -1,4 +1,4 @@
-// Ironfall co-op server: hands out the game's files and runs the rooms (room.go) and duels (duel.go).
+// Iron Hunger co-op server: hands out the game's files and runs the rooms (room.go) and duels (duel.go).
 //
 //	go run . -root .. -addr :8090
 //
@@ -457,7 +457,7 @@ func main() {
 			s.sweep(now)
 		}
 	}()
-	log.Printf("ironfall co-op, build %s; restart after changing the game", s.build)
+	log.Printf("Iron Hunger co-op, build %s; restart after changing the game", s.build)
 	for _, a := range reachable(*addr) {
 		log.Printf("  http://%s", a)
 	}
