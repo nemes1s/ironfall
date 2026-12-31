@@ -59,6 +59,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/powers.js` | The four ultimates |
 | `js/orders.js` | The one door for everything a player does to a battle |
 | `js/tour.js` | The training tour: lesson rules, the panel, the first-visit hint |
+| `js/refit.js` | The refit bay: mounts, previews, damage and heat charts, lance view, test range |
 | `js/coop.js` | Co-op: lobby, turns, snapshots; its server is `server/` |
 | `js/duel.js` | Duel: rules, and what each side may know; runs on the server (`server/referee.js`) |
 | `js/duel-client.js` | Duel in the browser: draws what the referee reports |

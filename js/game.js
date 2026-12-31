@@ -50,6 +50,11 @@ function applyFitStats(u) {
   if (sensor?.sensors) next.sensors = sensor.sensors;
   if (sensor?.sight) next.sight = (next.sight ?? next.aggro ?? 0) * sensor.sight;
   if (act?.speed) next.speed = next.speed * act.speed;
+  const gun = swappedGun(u);
+  if (gun) {
+    const { heat, ...spec } = gun;
+    Object.assign(next, spec, { gunMul: { damage: gunScale(u, 'damage'), range: gunScale(u, 'range') } });
+  }
   u.stats = next;
 }
 
@@ -67,7 +72,7 @@ function startMission(mission, statsFor) {
   // Face the lance toward the middle of the map.
   const [sx, sy] = mission.start[0];
   const facing = Math.atan2(MAP_H / 2 - sy, MAP_W / 2 - sx);
-  lanceIds().forEach((id, i) => {
+  (mission.lance ?? lanceIds()).forEach((id, i) => {
     const tile = mission.start[i] ?? mission.start[0];
     spawnUnit(mechType(id), PLAYER, spawnPoint(...tile), { slot: i, lanceId: id, stats: statsFor(id), heading: facing });
   });

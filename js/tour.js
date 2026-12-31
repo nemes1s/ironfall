@@ -95,6 +95,7 @@ OBJECTIVE_TYPES.lesson = {
 const tourPanel = document.getElementById('tour');
 let tourHtml = '';
 function renderTour() {
+  if (testRange) return renderTestRange();
   const o = mode === 'tour' && currentLesson();
   tourPanel.hidden = !o;
   if (!o) return;

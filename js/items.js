@@ -74,6 +74,7 @@ const moduleOf = (u, id) => modulesOf(u)?.[id];
 
 // Upgrade multipliers live on `u.stats`; gun rows keep the un-upgraded numbers.
 const gunScale = (u, key) => {
+  if (statsOf(u)?.gunMul) return statsOf(u).gunMul[key];
   const base = UNIT_TYPES[u.type]?.[key], now = statsOf(u)?.[key];
   return base > 0 && now > 0 ? now / base : 1;
 };
@@ -101,6 +102,13 @@ function weaponGroups(u) {
   return groups;
 }
 const mixedGuns = u => weaponGroups(u).length > 1;
+// One kind of gun that is not this chassis' own: the mech fights with its numbers.
+function swappedGun(u) {
+  const groups = weaponGroups(u);
+  if (groups.length !== 1) return null;
+  const own = Object.values(BODIES[u.type].mounts).some(m => m.accepts === 'weapon' && m.stock === groups[0].key);
+  return own || !ITEMS[groups[0].key] ? null : groups[0].spec;
+}
 const gunKindOf = (u, part) => {
   const id = Object.keys(modulesOf(u) || {}).find(m => moduleOf(u, m)?.part === part && moduleOf(u, m).role === 'weapon');
   return id ? (moduleOf(u, id).kind || statsOf(u).weapon) : null;

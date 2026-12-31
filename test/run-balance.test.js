@@ -197,6 +197,7 @@ test('reinforcements arrive inside the first minute', () => {
   assert.ok(got.field <= 60 && got.mod <= 60, JSON.stringify(got));
   assert.equal(got.mast, got.mod);
   assert.doesNotMatch(got.text, /2:00/);
+  assert.equal(got.text.match(/Reserve at 0:45/g)?.length, 2, got.text);
 });
 
 test('the time bonus fits how long each job takes', () => {

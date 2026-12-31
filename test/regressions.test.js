@@ -233,3 +233,39 @@ test('the rusher stops attacking and goes for a crate when it has no gun left', 
   assert.equal(order, 'move');
   assert.ok(dest && Math.hypot(dest[0] - crate.x, dest[1] - crate.y) < 40, 'walking to ' + JSON.stringify(dest));
 });
+
+// A lone enemy behind a wall of rock, with one lance mech far away and one drone of `kind` near it.
+function droneWatch(kind) {
+  const { Watcher } = require('../playtest/invariants');
+  const g = loadGame();
+  g.run("campaign = newCampaign(); showBriefing(); phase = 'play'; overlay.hidden = true;");
+  const watcher = new Watcher(g);
+  g.run(`globalThis.m = playerUnits().find(u => u.type === 'mortar');
+    globalThis.foe = spawnUnit('jammer', ENEMY, [600, 600]);
+    units = [m, foe]; tracks = [new Map(), new Map()]; clouds = []; drones = [];
+    terrain.fill(TERRAIN.GROUND);
+    for (let y = 0; y < MAP_H; y++) terrain[y * MAP_W + Math.floor(500 / TILE)] = TERRAIN.ROCK;
+    Object.assign(m, { x: 100, y: 1400 }); Object.assign(foe, { x: 600, y: 600 });
+    globalThis.d = { id: -99, drone: true, kind: '${kind}', team: PLAYER, sourceId: m.id, x: 400, y: 600, z: 80, life: 20, hp: 16, angle: 0, targetId: foe.id, spot: { x: 400, y: 600 } };
+    drones.push(d); emit('droneLaunch', { unit: m, drone: d });`);
+  return { g, found: kind => watcher.check().filter(f => f.kind === kind).map(f => f.detail ?? JSON.stringify(f)) };
+}
+
+// campaign-refitter-easy-s1: a relay drone's passive reading over rock counted as a ground reading.
+test('a relay drone hearing an emitter over rock is an aerial reading', () => {
+  const { g, found } = droneWatch('relay');
+  g.run('updateSenses(PLAYER, true)');
+  assert.equal(g.run('tracks[PLAYER].get(foe.id)?.age'), 0, 'relay heard nothing');
+  assert.deepEqual(found('perception'), []);
+});
+
+// campaign-refitter-normal-s1: the oracle did not know spotter drones paint for laser rockets.
+test('a laser rocket may steer onto a target a spotter drone paints', () => {
+  const { g, found } = droneWatch('spotter');
+  const steer = `emit('steer', { missile: { weapon: 'laserRocket', team: PLAYER, sourceId: m.id, targetId: foe.id }, at: [600, 600, 10] })`;
+  assert.ok(g.run(`hasContact('laser', PLAYER, m, foe)`));
+  g.run(steer);
+  assert.deepEqual(found('missile'), []);
+  g.run(`d.targetId = null; ${steer}`);
+  assert.equal(found('missile').length, 1, 'steering with nothing painted went unflagged');
+});

@@ -1,4 +1,4 @@
-// Gate for salvage picks on the debrief and the refit hangar's Inventory, Shop and Build tabs.
+// Gate for salvage picks on the debrief and the refit hangar's Storage view.
 //   node test/browser/run.js scrap                 layout and clicks, in the page
 //   node test/browser/scrap-pixels.js [shot dir]   desktop and phone, plus pixels of real captures
 (() => {
@@ -52,7 +52,7 @@
     function stores() {
       campaign.credits = 1200; campaign.scrap = 64;
       for (const [id, c] of [['lightLaser', 0.9], ['lightLaser', 0.6], ['lightLaser', 0.5], ['turretMg', 0.5], ['flare', 1], ['flare', 0.8], ['sinkDeep', 1]]) addStore(id, c);
-      showRefit('hare');
+      refit.view = 'storage'; showRefit('hare');
       const cards = all('.scrap-mod');
       check('stores stack copies', cards.length === new Set(campaign.stores.map(s => s.item)).size && cards.length < campaign.stores.length);
       check('stack count shown', /×3/.test(dialog.querySelector('.scrap-mods').textContent));
@@ -65,14 +65,12 @@
       return { count: box(dialog.querySelector('.scrap-n')), bar: box(dialog.querySelector('.scrap-count b')), fix: box(dialog.querySelector('[data-action="fix-store"]')) };
     }
 
-    const openTab = id => dialog.querySelector(`[data-action="rack"][data-item="${id}"]`).click();
-
     // A card the player cannot pay for: greyed, but its specs must still open under a real mouse.
     function shop() {
-      campaign.credits = 260; openTab('shop');
+      campaign.credits = 260; refit.view = 'storage'; showRefit('hare');
       const racks = dialog.querySelector('.racks');
-      show(racks); fits('shop', racks);
-      const card = racks.querySelector('.part:has(.mod:disabled)');
+      const card = racks.querySelector('.part:has([data-action="shop"]:disabled)');
+      show(card); fits('shop', racks);
       check('a part too dear says how much is missing', /Need .* more/.test(card.textContent));
       const inline = innerWidth <= 700;
       check('specs are printed on a phone, hidden until hover on a desktop', (getComputedStyle(card.querySelector('.spec')).visibility === 'visible') === inline);
@@ -92,7 +90,7 @@
     }
 
     function builds() {
-      campaign.credits = 1200; openTab('build');
+      campaign.credits = 1200; refit.view = 'storage'; showRefit('hare');
       check('build list', all('[data-action="scrap-build"]').length === Object.keys(SCRAP_BUILDS).length);
       const root = dialog.querySelector('.scrap-builds');
       show(root.previousElementSibling);
@@ -105,7 +103,7 @@
       const before = campaign.stores.length;
       dialog.querySelector('[data-action="scrap-build"]:not(:disabled)').click();
       check('building adds a module', campaign.stores.length === before + 1);
-      openTab('inventory');
+      refit.view = 'storage'; showRefit('hare');
       const mid = campaign.stores.length;
       dialog.querySelector('[data-action="scrap-sell-surplus"]').click();
       check('selling surplus clears copies', campaign.stores.length < mid && campaign.stores.some(s => s.item === 'sinkDeep'));

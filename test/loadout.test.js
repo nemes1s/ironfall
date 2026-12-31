@@ -289,12 +289,12 @@ test('the lab opens a refit hangar with a diagram, mount bays and shop cards', (
   g.run("showRefit('hare')");
   const html = g.elements.dialog.innerHTML;
   assert.match(html, /<canvas class="doll"[^>]*data-type="hare"/);
-  const mounts = json(g, 'Object.keys(BODIES.hare.mounts)');
+  const mounts = json(g, "Object.keys(BODIES.hare.mounts).filter(id => id !== 'actR')"); // legs share one slot
   const picks = [...html.matchAll(/data-action="pick-mount"[^>]*data-mount="(\w+)"|data-mount="(\w+)"[^>]*data-action="pick-mount"/g)]
     .map(m => m[1] || m[2]);
   assert.deepEqual([...picks].sort(), [...mounts].sort());
   assert.match(html, /Light machine gun/);
-  assert.match(html, /data-action="shop"/);
+  assert.match(html, /data-choice="shop:/);
   assert.match(html, /Light laser/);
   assert.match(html, /Power /);
   assert.doesNotMatch(html, /<ul class="mounts">/);
@@ -326,7 +326,7 @@ test('a drone bay only fits kinds that mount allows', () => {
 
 test('a store card offers Fit only for the selected mount', () => {
   const g = loadGame();
-  g.run(`campaign = newCampaign(); addStore('lightLaser', 1); addStore('reconBay', 1); showRefit('hare')`);
+  g.run(`campaign = newCampaign(); addStore('lightLaser', 1); addStore('reconBay', 1); showRefit('hare'); refit.view = 'storage'; showRefit('hare')`);
   const html = g.elements.dialog.innerHTML;
   const fits = [...html.matchAll(/data-action="fit"[^>]*data-mount="(\w+)"|data-mount="(\w+)"[^>]*data-action="fit"/g)]
     .map(m => m[1] || m[2]);

@@ -119,7 +119,7 @@ function stockCard(key) {
   </button>`);
 }
 
-function shopHtml(key) {
+function shopHtml(key, { lead = stockCard(key) } = {}) {
   const goods = Object.keys(ITEMS).filter(id => ITEMS[id].shop && ITEMS[id].price > 0).map(item => ({ item }));
   return partGroups(key, goods, ({ item: id }, place, mount) => {
     const item = ITEMS[id], owned = campaign.stores.filter(s => s.item === id).length, missing = item.price - campaign.credits;
@@ -130,7 +130,7 @@ function shopHtml(key) {
       ${place === 'here' ? '' : `<small>${mount ? mountLabel(mount) + ' mount' : partOwners(id)}</small>`}
       <em>${formatCredits(item.price)}${missing > 0 ? `<small>Need ${formatCredits(missing)} more</small>` : ''}</em>
     </button>`;
-  }, { lead: stockCard(key) });
+  }, { lead });
 }
 
 // ---- Tabs -----------------------------------------------------------------------

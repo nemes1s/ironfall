@@ -29,13 +29,14 @@ function savedCampaign() {
   return null;
 }
 function saveCampaign() {
-  if (mode === 'coop' || mode === 'duel' || mode === 'tour') return;
+  if (mode === 'coop' || mode === 'duel' || mode === 'tour' || testRange) return;
   if (mode === 'run') { saveRun(); return; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(campaign)); } catch {}
 }
 let campaign = loadCampaign();
+let testRange = null; // the refit bay's practice battle (refit.js)
 
-const currentMission = () => mode === 'run'
+const currentMission = () => testRange ? TEST_RANGE : mode === 'run'
   ? (campaign.contract?.mission ?? campaign.board?.[0]?.mission ?? MISSIONS[0])
   : mode === 'tour' ? TOUR : mode === 'duel' ? duelGround : MISSIONS[campaign.mission];
 const formatCredits = n => `${Math.round(n).toLocaleString('en-US')} cr`;
@@ -175,6 +176,7 @@ function objectiveRows(list) {
 // Builds the mission's battlefield (it shows behind the briefing) and describes it.
 function showBriefing() {
   if (mode === 'tour') return startTour();
+  if (testRange) return leaveTestRange();
   phase = 'brief';
   if (mode === 'run' && !campaign.contract) return showStarMap();
   if (mode === 'run' && resizeContract(campaign.contract)) saveRun();
@@ -287,20 +289,6 @@ const MOUNT_LABEL = {
 const mountLabel = id => MOUNT_LABEL[id] || id;
 const itemLabel = id => ITEMS[id]?.name || 'Empty';
 
-function fitStats(key) {
-  const type = mechType(key);
-  const now = upgradedStats(key), fit = campaignFit(key);
-  now.speed *= Object.values(fit).map(id => ITEMS[id]?.speed).find(Boolean) ?? 1; // as applyFitStats does
-  const guns = Object.values(fit).map(id => ITEMS[id]).filter(item => item?.role === 'weapon');
-  if (!guns.length) return now;
-  return {
-    ...now,
-    damage: guns.reduce((s, g) => s + g.damage, 0) / guns.length * (now.damage / UNIT_TYPES[type].damage),
-    range: Math.max(...guns.map(g => g.range)) * (now.range / UNIT_TYPES[type].range),
-    reload: Math.min(...guns.map(g => g.reload)),
-  };
-}
-
 let refitType = 'hare';
 let refitMount = null;
 const firstGunMount = key => {
@@ -322,64 +310,6 @@ function previewMech(key, type = mechType(key)) {
 }
 function salvageReport() { return scrapReport(); }
 
-function showRefit(type) {
-  phase = 'lab';
-  const chassis = mechType(type);
-  if (type !== refitType || !refitMount || !BODIES[chassis].mounts[refitMount]) refitMount = firstGunMount(type);
-  refitType = type;
-  const fit = campaignFit(type), used = powerUsed(type), supply = powerSupply(type), now = fitStats(type);
-  const chips = lanceIds().map(id => {
-    const chassisId = mechType(id);
-    return `<button class="chip fr${id === type ? ' on' : ''}" data-action="refit-pick" data-mech="${id}">
-      ${dollCanvas(`data-type="${chassisId}" data-mech="${id}"`)}<span>${UNIT_TYPES[chassisId].name}</span>
-    </button>`;
-  }).join('');
-  const byPart = {};
-  for (const [id, mount] of Object.entries(BODIES[chassis].mounts)) (byPart[mount.part] ??= []).push([id, mount]);
-  const bays = Object.keys(BODIES[chassis].parts).filter(part => byPart[part]).map(part => `
-    <section class="bay">
-      <h2>${PART_NAMES[part] || part}</h2>
-      ${byPart[part].map(([id, mount]) => {
-        const item = fit[id], share = mountCondition(type, id, item);
-        const card = `<button class="mount fr${id === refitMount ? ' on' : ''}" data-action="pick-mount" data-mech="${type}" data-mount="${id}">
-          ${icon(mount.accepts)}<b>${mountLabel(id)}</b>
-          <span>${itemLabel(item)}</span>
-          <i class="meter"><i style="width:${share * 100}%"></i></i>
-          <small>${item ? Math.round(share * 100) + '%' : '—'} · ${mount.size}</small>
-        </button>`;
-        return item ? partCard(type, item, share, card, true) : card;
-      }).join('')}
-    </section>`).join('');
-  const { [refitMount]: fitted, ...stripped } = fit;
-  const remove = fitted && legalFit(type, stripped)
-    ? `<button class="small" data-action="strip" data-mech="${type}" data-mount="${refitMount}">Remove ${itemLabel(fitted)}</button>` : '';
-  showScreen(`
-    ${onRunHub() ? '<p class="kicker"><span>Mech lab</span><em>Refit</em></p>' : ''}
-    <h1>Refit ${UNIT_TYPES[chassis].name}</h1>
-    ${onRunHub() ? runNav('lab') : screenNav(`<button class="start-button" data-action="lab" data-focus>Back to lab</button>
-      <button class="secondary" data-action="${mode === 'run' && !campaign.contract ? 'starmap' : 'brief'}">${mode === 'run' && !campaign.contract ? 'Star map' : 'Briefing'}</button>`)}
-    <div class="lance-strip">${chips}</div>
-    ${cardGrid(
-      statCard('Credits', formatCredits(campaign.credits))
-      + scrapStat(),
-    )}
-    <div class="power hangar-power"><span>${icon('power')}Power ${used} / ${supply}</span><div class="meter"><i style="width:${supply ? used / supply * 100 : 0}%"></i></div></div>
-    <div class="hangar">
-      <div class="bays">${bays}</div>
-      <section class="bay-doll">
-        ${dollCanvas(`data-type="${chassis}" data-mech="${type}" data-bay="1"`)}
-        ${remove}
-        ${repairCost(type) ? `<button class="small buy" data-action="repair" data-mech="${type}">Repair mech ${repairLabel(repairCost(type))}</button>` : ''}
-        <dl class="stats">${[
-          ['health', 'Health', now.maxHp], ['damage', 'Damage', now.damage.toFixed(1)], ['range', 'Range', Math.round(now.range)],
-          ['speed', 'Speed', Math.round(now.speed)], ['reload', 'Reload', `${now.reload.toFixed(2)} s`], ['cooling', 'Cooling', `×${now.dissipation.toFixed(2)}`],
-        ].map(([key, label, value]) => `<div><dt>${icon(key)}${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-      </section>
-      ${racksHtml(type)}
-    </div>`, true);
-  for (const canvas of dialog.querySelectorAll('canvas.doll')) drawDoll(canvas, previewMech(canvas.dataset.mech || canvas.dataset.type, canvas.dataset.type));
-}
-
 function togglePause() {
   if (mode === 'coop') { coopTogglePause(); return; }
   if (mode === 'duel') { toggleDuelMenu(); return; }
@@ -389,13 +319,14 @@ function togglePause() {
   drag = null; // letting go of the mouse now must not give an order
   showScreen(`
     <h1>Paused</h1>
-    ${screenNav(`<button class="start-button" data-action="resume" data-focus>Resume</button>${mode === 'tour' ? '<button class="secondary" data-action="tour-leave">Leave tour</button>' : ''}`)}
+    ${screenNav(`<button class="start-button" data-action="resume" data-focus>Resume</button>${mode === 'tour' ? '<button class="secondary" data-action="tour-leave">Leave tour</button>' : ''}${testRange ? '<button class="secondary" data-action="range-leave">Back to refit</button>' : ''}`)}
     ${controlsHelp()}`, true);
 }
 
 // Called by the simulation when the lance is wiped out or the primaries are done.
 function endMission(won) {
   if (phase !== 'play') return;
+  if (testRange) return leaveTestRange();
   phase = 'over';
   if (won) SOUNDS.victory(); else SOUNDS.defeat();
   const m = currentMission(), time = formatTime(missionTime);
@@ -505,6 +436,7 @@ dialog.addEventListener('click', e => {
 
   if (Object.hasOwn(COOP_ACTIONS, action)) COOP_ACTIONS[action](button);
   else if (Object.hasOwn(TOUR_ACTIONS, action)) TOUR_ACTIONS[action]();
+  else if (Object.hasOwn(REFIT_ACTIONS, action)) REFIT_ACTIONS[action](button);
   else if (Object.hasOwn(SCRAP_ACTIONS, action)) SCRAP_ACTIONS[action](button);
   else if (Object.hasOwn(SURFACE_ACTIONS, action)) SURFACE_ACTIONS[action](button);
   else if (action === 'deploy') { phase = 'play'; overlay.hidden = true; centerCameraOn([...selected]); }
@@ -548,9 +480,8 @@ dialog.addEventListener('click', e => {
   else if (action === 'buy-holo') { buyHeraldry('holo', button.dataset.item); showHeraldry(); }
   else if (action === 'wear-skin') { equipHeraldry(button.dataset.mech, 'skin', button.dataset.item); showHeraldry(); }
   else if (action === 'wear-holo') { equipHeraldry(button.dataset.mech, 'holo', button.dataset.item); showHeraldry(); }
-  else if (action === 'refit' || action === 'refit-pick') showRefit(mech);
-  else if (action === 'rack') openRack(button.dataset.item, mech);
-  else if (action === 'pick-mount') { refitMount = button.dataset.mount; showRefit(mech); }
+  else if (action === 'refit' || action === 'refit-pick') openRefit(mech);
+  else if (action === 'pick-mount') pickRefitMount(mech, button.dataset.mount);
   else if (action === 'shop') { buyItem(button.dataset.item); showRefit(mech || lanceIds()[0]); }
   else if (action === 'fit') { fitStore(mech, button.dataset.mount, +button.dataset.uid); showRefit(mech); }
   else if (action === 'stock') { fitStock(mech, button.dataset.mount); showRefit(mech); }
