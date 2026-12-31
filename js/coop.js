@@ -457,7 +457,7 @@ const COOP_ACTIONS = {
   'coop-ready': () => coopSend({ t: 'ready' }),
   'coop-swap': button => coopSend({ t: 'swap', mech: +button.dataset.slot }),
   'coop-start': () => coopSend({ t: 'start', mission: +coop.mission, difficulty: coop.difficulty }),
-  'coop-share': () => navigator.share({ title: `Ironfall ${roomKind().toLowerCase()}`, url: coopLink() }).catch(() => {}), // closed without sharing
+  'coop-share': () => navigator.share({ title: `${GAME_NAME} ${roomKind().toLowerCase()}`, url: coopLink() }).catch(() => {}), // closed without sharing
   'coop-copy': async button => {
     const field = dialog.querySelector('.invite input');
     field.select();

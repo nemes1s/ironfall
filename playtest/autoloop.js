@@ -43,7 +43,7 @@ function playtest() {
 
 function task(f) {
   const repro = f.jobs[0] ? `npm run playtest -- --job ${f.jobs[0]} --trace` : 'npm run playtest';
-  return `You are fixing one finding from the Ironfall autoplay playtest. Work in ${root}.
+  return `You are fixing one finding from the Iron Hunger autoplay playtest. Work in ${root}.
 Read AGENTS.md, then .cursor/rules/red-green-refactor.mdc and .cursor/rules/playtest-loop.mdc, and follow them.
 
 Finding: ${f.severity}/${f.kind}: ${f.detail}

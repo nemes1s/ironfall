@@ -1,5 +1,6 @@
 // Game constants and unit definitions. Everything tunable lives here.
 
+const GAME_NAME = 'Iron Hunger'; // saves keep their old `ironfall-` names
 const PI = Math.PI;
 
 // The map is a grid of TILE-pixel tiles. World coordinates are pixels, top-down.

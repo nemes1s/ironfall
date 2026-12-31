@@ -332,7 +332,7 @@ function showModeSelect(ask) {
     ? `<b class="mode-progress">${savedRun.contractsWon} won · ${worldById(savedRun.world)?.name ?? savedRun.world}</b>`
     : '';
   showScreen(`
-    <h1>Ironfall</h1>
+    <h1>${GAME_NAME}</h1>
     ${typeof logoShieldHtml === 'function' ? `<button class="logo-plate" data-action="logo" aria-label="Logo">${logoShieldHtml()}</button>` : ''}
     ${hint ? tourHint() : ''}
     <h2>Play</h2>

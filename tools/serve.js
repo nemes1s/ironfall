@@ -104,7 +104,7 @@ async function main(command) {
         await new Promise(done => setTimeout(done, 100));
       }
     }
-    console.log('Ironfall is up; open pages reload when code changes. Stop: npm run phone:down');
+    console.log('Iron Hunger is up; open pages reload when code changes. Stop: npm run phone:down');
     printAddresses();
   }
 }

@@ -1,5 +1,5 @@
 ---
-description: Modular, data-driven architecture for Ironfall game code and its tooling
+description: Modular, data-driven architecture for Iron Hunger game code and its tooling
 globs: js/**,playtest/**,test/**,index.html
 alwaysApply: false
 ---

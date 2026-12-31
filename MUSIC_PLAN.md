@@ -1,4 +1,4 @@
-# Ironfall audio plan
+# Iron Hunger audio plan
 
 Three phases, cheapest and highest payoff first. Everything is generated in code with the Web Audio API and the browser's speech engine: no audio files, no samples, nothing borrowed. It lives in `js/audio.js`.
 
