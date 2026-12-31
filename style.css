@@ -349,9 +349,6 @@ svg.logo-chip { background: #1a2238; }
 .stats dd { margin: 0; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
 .meter { height: 6px; background: var(--faint); }
 .meter i { display: block; height: 100%; background: var(--key); }
-.stores { list-style: none; padding: 0; margin: 0 0 12px; }
-.stores li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--faint); }
-.stores span { display: block; color: var(--mute); font-size: 12px; }
 .mech .secondary { min-height: 44px; margin: 8px 8px 0 0; }
 
 /* ---- Refit hangar: lance chips, mount bays, diagram, module cards ---- */
@@ -388,7 +385,39 @@ svg.logo-chip { background: #1a2238; }
 .mod .meter, .mod.shop .meter { width: 100%; margin-top: 4px; }
 .mod-acts { display: flex; gap: 4px; padding: 0 6px 6px; }
 .mod.dim { opacity: .45; }
-.mod.shop em { margin-top: auto; font-style: normal; color: var(--key); font-variant-numeric: tabular-nums; }
+.mod em { margin-top: auto; padding-top: 4px; font-style: normal; color: var(--key); font-variant-numeric: tabular-nums; }
+.mod em small { display: block; }
+.mod-fit em { font: 600 12px/1.2 var(--ui); letter-spacing: .04em; }
+div.mod-fit em, .mod-fit:disabled em { color: var(--mute); }
+
+/* Parts: cards grouped by where they fit, each with its specs beside the fitted part's. */
+.racks h3 { margin: 0 0 6px; color: var(--mute); font: 600 12px/1.3 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
+.part { position: relative; display: flex; flex-direction: column; }
+.part > .mod { flex: 1; }
+.spec { padding: 8px 10px; border: 1px solid var(--faint); border-top: 0; background: var(--black); color: var(--mute); font-size: 12px; line-height: 1.35; }
+.spec b { display: none; }
+.dialog .spec p { margin: 0 0 4px; }
+.spec table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.spec th { padding: 1px 0; font-weight: 400; text-align: left; }
+.spec td { padding: 1px 0 1px 8px; text-align: right; white-space: nowrap; }
+.spec tbody td:nth-child(2) { color: var(--text); }
+.spec i { margin-left: 4px; font-size: 9px; font-style: normal; }
+.spec .better td:nth-child(2) { color: var(--key); }
+.spec .worse td:nth-child(2) { color: var(--signal); }
+.bays .part { margin: 0 0 4px; }
+.bays .part .mount { margin: 0; }
+.bays .mount:not(.on) + .spec { display: none; }
+@media (hover: hover) { button.mod-fit:not(:disabled):hover, .mod.shop:not(:disabled):hover { background: color-mix(in srgb, var(--deep) 45%, transparent); } }
+/* With a mouse the specs float beside the card: over the diagram, never over the card itself. */
+@media (hover: hover) and (min-width: 701px) {
+  .part .spec, .bays .mount:not(.on) + .spec {
+    position: absolute; right: calc(100% + 6px); bottom: 0; z-index: 5; display: block; width: 250px; padding: 10px 12px;
+    border: 1px solid var(--key); font-size: 13px; pointer-events: none; visibility: hidden;
+  }
+  .bays .part .spec { right: auto; left: calc(100% + 6px); }
+  .spec b { display: block; margin: 0 0 4px; color: var(--text); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  .part:hover .spec, .part:has(:focus-visible) .spec { visibility: visible; transition: visibility 0s .12s; }
+}
 .empty { color: var(--mute); }
 @media (max-width: 980px) {
   .hangar { grid-template-columns: 1fr 1fr; }
@@ -549,8 +578,6 @@ svg.logo-chip { background: #1a2238; }
 .scrap-mods { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .scrap-mod .mod-fit { position: relative; flex: 1; }
 .scrap-mod div.mod-fit { cursor: default; }
-.scrap-mod.dim { opacity: 1; }
-.scrap-mod.dim .mod-fit { opacity: .5; }
 .scrap-n { position: absolute; top: 8px; right: 10px; font: 600 14px/1 var(--num); font-style: normal; color: var(--key); }
 .scrap-mod .mod-acts, .yard .mod-acts { flex-wrap: wrap; }
 .scrap-mod .mod-acts .small, .yard .mod-acts .small { flex: 1 1 auto; padding: 4px 6px; line-height: 1.15; }

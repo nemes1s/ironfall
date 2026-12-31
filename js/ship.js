@@ -243,7 +243,7 @@ function showShipYard() {
       </section>
       <section class="bays"><h2>Bays</h2>${mounts}</section>
       <section class="racks">
-        <h2>Ship stores</h2><div class="mods">${stores}</div>
+        <h2>Inventory</h2><div class="mods">${stores}</div>
         <h2>Yard shop</h2><div class="mods">${shop}</div>
       </section>
     </div>

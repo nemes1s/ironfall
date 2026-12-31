@@ -1,5 +1,5 @@
 // Scrap: what junk and unkept salvage turn into. It pays for repairs before credits do
-// and builds rare modules. Also the salvage picks on the debrief and the stacked stores.
+// and builds rare modules. Also the salvage picks on the debrief and the stacked inventory.
 
 const SCRAP_RULES = {
   credits: 15,   // repair credits one scrap replaces
@@ -264,8 +264,7 @@ function scrapReport() {
 }
 
 function scrapStoresHtml(key) {
-  const stacks = scrapStacks().map(st => ({ ...st, ok: mountFitsItem(key, refitMount, ITEMS[st.item]) }))
-    .sort((a, b) => b.ok - a.ok || !!ITEMS[b.item]?.rare - !!ITEMS[a.item]?.rare);
+  const stacks = scrapStacks().sort((a, b) => !!ITEMS[b.item]?.rare - !!ITEMS[a.item]?.rare);
   const surplus = scrapSurplus();
   const worth = surplus.reduce((s, r) => s + sellPrice(r), 0);
   const pile = surplus.reduce((s, r) => s + scrapYield(r.item, r.condition), 0);
@@ -275,34 +274,32 @@ function scrapStoresHtml(key) {
     ${stacks.length ? `<div class="scrap-bulk"><button class="small" data-action="scrap-sell-surplus" data-mech="${key}" ${off} title="Extra copies and modules none of your mechs fit">Sell surplus${surplus.length ? ` (${surplus.length}) ${formatCredits(worth)}` : ''}</button>
     <button class="small" data-action="scrap-surplus" data-mech="${key}" ${off} title="Extra copies and modules none of your mechs fit">Scrap surplus${surplus.length ? ` +${pile}` : ''}</button></div>` : ''}
   </div>`;
-  const cards = stacks.map(({ item: id, rows, ok }) => {
+  const cards = partGroups(key, stacks.map(st => ({ ...st, condition: st.rows[0].condition })), ({ item: id, rows }, place, mount) => {
     const s = rows[0], item = ITEMS[id], at = `data-mech="${key}" data-uid="${s.uid}"`;
     const face = `${icon(item?.role)}${rows.length > 1 ? `<i class="scrap-n">×${rows.length}</i>` : ''}<b>${itemLabel(id)}</b>
       <small>${scrapRareTag(id)}${item?.size || ''} · ${scrapPct(s.condition)}</small>
       <i class="meter"><i style="width:${s.condition * 100}%"></i></i>`;
-    const fix = storeRepairCost(s);
-    return `<article class="mod scrap-mod fr${ok ? '' : ' dim'}">
-      ${ok ? `<button class="mod-fit" data-action="fit" data-mech="${key}" data-mount="${refitMount}" data-uid="${s.uid}">${face}</button>`
-        : `<div class="mod-fit">${face}</div>`}
+    const fix = storeRepairCost(s), short = place === 'here' ? powerShort(key, mount, id) : 0;
+    return `<article class="mod scrap-mod fr">
+      ${place === 'here' ? `<button class="mod-fit" data-action="fit" data-mech="${key}" data-mount="${mount}" data-uid="${s.uid}" ${short ? 'disabled' : ''}>${face}<em>${powerNote(short) || 'Fit'}</em></button>`
+        : place === 'other' ? `<button class="mod-fit" data-action="pick-mount" data-mech="${key}" data-mount="${mount}">${face}<em>Go to ${mountLabel(mount)} mount</em></button>`
+        : `<div class="mod-fit">${face}<em>${partOwners(id)}</em></div>`}
       <div class="mod-acts">
         ${s.condition < 1 ? `<button class="small buy" data-action="fix-store" ${at} ${canPayRepair(fix) ? '' : 'disabled'}>Repair ${repairLabel(fix)}</button>` : ''}
         <button class="small" data-action="sell-store" ${at}>Sell ${formatCredits(sellPrice(s))}</button>
         <button class="small" data-action="scrap-store" ${at}>Scrap +${scrapYield(id, s.condition)}</button>
       </div>
     </article>`;
-  }).join('') || '<p class="empty">No spare modules.</p>';
-  return `${bar}<div class="mods scrap-mods">${cards}</div>`;
+  }, { cls: 'scrap-mods', lead: stockCard(key) });
+  return bar + (cards || '<p class="empty">No spare parts. Salvage you keep, parts you buy and parts you take off a mech land here.</p>');
 }
 
-// Folded above the shop until something can be built; stays open once used.
-let scrapBuildsOpen = false;
-const scrapBuildsHtml = key => `<details class="scrap-fold"${scrapBuildsOpen || Object.keys(SCRAP_BUILDS).some(canBuildFromScrap) ? ' open' : ''}>
-  <summary><h2>Build from scrap</h2></summary><div class="mods scrap-builds">${Object.entries(SCRAP_BUILDS).map(([id, b]) => `
+const scrapBuildsHtml = key => partGroups(key, Object.keys(SCRAP_BUILDS).map(item => ({ item })), ({ item: id }, place, mount) => `
   <button class="mod shop scrap-build fr" data-action="scrap-build" data-mech="${key}" data-item="${id}" ${canBuildFromScrap(id) ? '' : 'disabled'}>
     ${icon(ITEMS[id].role)}<b>${ITEMS[id].name}</b>
-    <small>${b.note}${scrapFitsAny(id) ? '' : ' · No fit'}</small>
-    <em>${b.scrap} scrap + ${formatCredits(b.credits)}</em>
-  </button>`).join('')}</div></details>`;
+    <small>${place === 'here' ? SCRAP_BUILDS[id].note : mount ? mountLabel(mount) + ' mount' : partOwners(id)}</small>
+    <em>${SCRAP_BUILDS[id].scrap} scrap + ${formatCredits(SCRAP_BUILDS[id].credits)}</em>
+  </button>`, { cls: 'scrap-builds' });
 
 const scrapShipSellHtml = row => `<div class="mod-acts"><button class="small" data-action="scrap-ship-sell" data-uid="${row.uid}">Sell ${formatCredits(scrapShipPrice(row))}</button></div>`;
 
@@ -319,7 +316,7 @@ const SCRAP_ACTIONS = {
   'scrap-store': scrapRefit(d => { const row = storeByUid(+d.uid); if (row) scrapStores([row]); }),
   'scrap-sell-surplus': scrapRefit(() => sellSurplus()),
   'scrap-surplus': scrapRefit(() => scrapStores(scrapSurplus())),
-  'scrap-build': scrapRefit(d => { if (buildFromScrap(d.item)) scrapBuildsOpen = true; }),
+  'scrap-build': scrapRefit(d => buildFromScrap(d.item)),
   'scrap-ship-sell': b => { sellShipStore(+b.dataset.uid); showShipYard(); },
 };
 

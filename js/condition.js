@@ -53,7 +53,7 @@ function applyCondition(u) {
   }
   for (const [id, m] of Object.entries(u.body.modules)) {
     const rec = saved.modules[id];
-    if (!rec) { m.hp = m.max; continue; }
+    if (rec?.item !== moduleOf(u, id).item) { m.hp = m.max; continue; } // what sat here before keeps its own wear
     m.hp = m.max * rec.share;
   }
   syncHp(u);
@@ -86,6 +86,12 @@ function fieldRepairAll() {
   for (const key of keys) if (campaign.damage[key]) fieldRepair(campaign.damage[key], typeof mechType === 'function' ? mechType(key) : key);
 }
 
+// A fitted part costs what it would in the inventory; one actuator item serves every leg.
+function fittedRepairCost(key) {
+  const recs = Object.values(campaign.fitted?.[key] || {}), legs = recs.filter(r => ITEMS[r.item].role === 'actuator');
+  return recs.filter(r => !legs.includes(r) || r === legs[0]).reduce((sum, r) => sum + storeRepairCost(r), 0);
+}
+
 function missingCondition(type) {
   const saved = campaign.damage?.[type];
   if (!saved) return 0;
@@ -96,16 +102,22 @@ function missingCondition(type) {
     const stock = BODIES[chassis].parts[id].armor;
     for (const face of ['front', 'side', 'rear', 'top']) miss += Math.max(0, stock[face] - (p.armor[face] ?? stock[face]));
   }
-  for (const m of Object.values(saved.modules)) miss += (1 - m.share) * 100;
+  const fit = campaignFit(type), own = campaign.fitted?.[type] || {}; // fitted parts: fittedRepairCost
+  for (const [id, m] of Object.entries(saved.modules)) if (!own[id] && fit[id] === m.item) miss += (1 - m.share) * 100;
   return miss;
 }
 
-const repairCost = type => Math.ceil(missingCondition(type) * (mode === 'run' ? RUN_REPAIR_RATE : REPAIR_RATE));
+const repairCost = type => Math.ceil(missingCondition(type) * (mode === 'run' ? RUN_REPAIR_RATE : REPAIR_RATE)) + fittedRepairCost(type);
+
+function mendMech(key) {
+  if (campaign.damage) delete campaign.damage[key];
+  for (const rec of Object.values(campaign.fitted?.[key] || {})) rec.condition = 1;
+}
 
 function repairMech(type) {
   const cost = repairCost(type);
-  if (!campaign.damage?.[type] || cost <= 0 || !payRepair(cost)) return false;
-  delete campaign.damage[type];
+  if (cost <= 0 || !payRepair(cost)) return false;
+  mendMech(type);
   saveCampaign();
   return true;
 }

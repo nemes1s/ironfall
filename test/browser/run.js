@@ -66,6 +66,7 @@ async function openBrowser({ width = 1280, height = 800, scale = 2, gpu = true }
       await evaluate(`localStorage.clear(); document.fonts.ready.then(() => 1)`);
       errors.length = 0;
     },
+    mouse: (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }),
     async shot(file, clip) {
       const { data } = await send('Page.captureScreenshot', { format: 'png', ...(clip && { clip: { scale: 1, ...clip } }) });
       fs.mkdirSync(path.dirname(file), { recursive: true });

@@ -130,6 +130,14 @@ function legalFit(type, fit) {
   return fitHasGun(type, fit);
 }
 
+// Power still missing with `item` on `mount`, upgrades and the rest of the fit included; 0 if it runs.
+function powerShort(key, mount, item) {
+  const chassis = chassisOf(key), next = { ...campaignFit(key), [mount]: item };
+  const draw = Object.values(next).reduce((sum, id) => sum + itemPower(id), 0);
+  const upgrades = Object.keys(UPGRADES).reduce((sum, up) => sum + levelOf(key, up) * UPGRADES[up].power, 0);
+  return Math.max(0, upgrades + draw - POWER_SUPPLY[chassis] - stockDraw(chassis) - (ITEMS[next.reactor]?.supply || 0));
+}
+
 function returnFitted(type, mount) {
   const rec = campaign.fitted[type]?.[mount];
   if (!rec) return;
@@ -146,10 +154,7 @@ function fitStore(type, mount, uid) {
   if (item.role === 'actuator') return fitPair(type, row);
   const next = { ...campaignFit(key), [mount]: row.item };
   if (!legalFit(chassis, next)) return false;
-  const draw = Object.values(next).reduce((s, id) => s + itemPower(id), 0);
-  const supply = POWER_SUPPLY[chassis] + stockDraw(chassis) + (ITEMS[next.reactor]?.supply || 0);
-  const upgrades = Object.keys(UPGRADES).reduce((sum, uk) => sum + levelOf(key, uk) * UPGRADES[uk].power, 0);
-  if (upgrades + draw > supply) return false;
+  if (powerShort(key, mount, row.item)) return false;
   returnFitted(type, mount);
   campaign.stores = campaign.stores.filter(s => s.uid !== uid);
   campaign.loadouts[type] = next;
@@ -200,6 +205,7 @@ function fitStock(type, mount) {
   }
   const next = { ...campaignFit(type) };
   if (stock) next[mount] = stock; else delete next[mount];
+  if (stock && powerShort(type, mount, stock)) return false; // the stock reactor feeds less than a heavy one
   if (!legalFit(type, next) && stock) return false;
   if (!stock && !legalFit(type, next)) return false;
   returnFitted(type, mount);
@@ -214,7 +220,7 @@ function applyFittedCondition(u) {
   if (!recs || !u.body) return;
   for (const [id, rec] of Object.entries(recs)) {
     const m = u.body.modules[id];
-    if (!m || campaign.damage?.[key]?.modules?.[id]) continue;
+    if (!m) continue;
     m.hp = m.max * rec.condition;
   }
   syncHp(u);

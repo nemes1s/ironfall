@@ -266,7 +266,7 @@ test('spare ship modules sell in the yard', () => {
   assert.match(b.label, /157 cr/);
   press(g, b);
   assert.deepEqual(json(g, '[campaign.credits, campaign.shipStores.length]'), [157, 0]);
-  assert.match(html(g), /Ship stores/);
+  assert.match(html(g), /<h2>Inventory<\/h2>/);
 });
 
 test('one actuator item covers every leg', () => {
@@ -325,6 +325,7 @@ test('stores stack identical items, fitting ones first, and act on the best', ()
   assert.match(html(g), /×\s?2/);
 
   g.run("campaign.scrap = 500; campaign.credits = 5000; showRefit('hare')");
+  press(g, buttons(g, 'rack').find(b => b.item === 'build'));
   const build = buttons(g, 'scrap-build').find(b => b.item === 'sinkDeep');
   press(g, build);
   assert.ok(g.run("campaign.stores.some(s => s.item === 'sinkDeep')"));

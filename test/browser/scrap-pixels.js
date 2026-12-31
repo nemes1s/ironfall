@@ -1,4 +1,4 @@
-// Gate for salvage picks on the debrief and the stacked stores in the refit hangar.
+// Gate for salvage picks on the debrief and the refit hangar's Inventory, Shop and Build tabs.
 //   node test/browser/run.js scrap                 layout and clicks, in the page
 //   node test/browser/scrap-pixels.js [shot dir]   desktop and phone, plus pixels of real captures
 (() => {
@@ -56,16 +56,44 @@
       const cards = all('.scrap-mod');
       check('stores stack copies', cards.length === new Set(campaign.stores.map(s => s.item)).size && cards.length < campaign.stores.length);
       check('stack count shown', /×3/.test(dialog.querySelector('.scrap-mods').textContent));
-      check('fitting modules lead', cards[0].querySelector('[data-action="fit"]') && cards.at(-1).classList.contains('dim'));
+      const place = cards.map(c => ['fit', 'pick-mount'].findIndex(act => c.querySelector(`[data-action="${act}"]`))).map(i => i < 0 ? 2 : i);
+      check('parts for this mount lead, then other mounts, then other mechs', new Set(place).size === 3 && place.every((p, i) => !i || p >= place[i - 1]));
       check('repair shows scrap', /scrap/.test(dialog.querySelector('[data-action="fix-store"]').textContent));
       check('one scrap button per stack', all('[data-action="scrap-store"]').length === cards.length);
-      check('build list', all('[data-action="scrap-build"]').length === Object.keys(SCRAP_BUILDS).length);
       const racks = dialog.querySelector('.racks');
       show(racks); fits('stores', racks);
       return { count: box(dialog.querySelector('.scrap-n')), bar: box(dialog.querySelector('.scrap-count b')), fix: box(dialog.querySelector('[data-action="fix-store"]')) };
     }
 
+    const openTab = id => dialog.querySelector(`[data-action="rack"][data-item="${id}"]`).click();
+
+    // A card the player cannot pay for: greyed, but its specs must still open under a real mouse.
+    function shop() {
+      campaign.credits = 260; openTab('shop');
+      const racks = dialog.querySelector('.racks');
+      show(racks); fits('shop', racks);
+      const card = racks.querySelector('.part:has(.mod:disabled)');
+      check('a part too dear says how much is missing', /Need .* more/.test(card.textContent));
+      const inline = innerWidth <= 700;
+      check('specs are printed on a phone, hidden until hover on a desktop', (getComputedStyle(card.querySelector('.spec')).visibility === 'visible') === inline);
+      return { card: box(card) };
+    }
+
+    function hovered() {
+      const open = all('.spec').filter(s => getComputedStyle(s).visibility === 'visible' && getComputedStyle(s).position === 'absolute');
+      const nav = dialog.querySelector('.screen-nav.run-tabs')?.getBoundingClientRect().top ?? innerHeight;
+      for (const s of open) {
+        const r = s.getBoundingClientRect(), c = s.parentElement.querySelector('.fr').getBoundingClientRect();
+        check('specs on screen', r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= nav);
+        check('specs beside their card', r.right <= c.left || r.left >= c.right);
+        check('specs weigh it against the fitted part', /fitted/.test(s.textContent) && s.querySelector('.better, .worse'));
+      }
+      return { open: open.length, spec: open.length ? box(open[0]) : null };
+    }
+
     function builds() {
+      campaign.credits = 1200; openTab('build');
+      check('build list', all('[data-action="scrap-build"]').length === Object.keys(SCRAP_BUILDS).length);
       const root = dialog.querySelector('.scrap-builds');
       show(root.previousElementSibling);
       const open = root.querySelector('button:not(:disabled)');
@@ -77,6 +105,7 @@
       const before = campaign.stores.length;
       dialog.querySelector('[data-action="scrap-build"]:not(:disabled)').click();
       check('building adds a module', campaign.stores.length === before + 1);
+      openTab('inventory');
       const mid = campaign.stores.length;
       dialog.querySelector('[data-action="scrap-sell-surplus"]').click();
       check('selling surplus clears copies', campaign.stores.length < mid && campaign.stores.some(s => s.item === 'sinkDeep'));
@@ -90,13 +119,13 @@
       const failed = checks.filter(([, ok]) => !ok).map(([w]) => w);
       return failed.length ? 'SCRAP_PIXELS_FAIL ' + failed.join('; ') : `SCRAP_PIXELS_OK ${checks.length} checks`;
     };
-    return { debrief, stores, builds, finish, verdict, check };
+    return { debrief, stores, shop, hovered, builds, finish, verdict, check };
   }
 
   if (typeof window !== 'undefined') {
     const gate = scrapGate();
     if (window.scrapDriven) { window.scrapGate = gate; return 'ready'; }
-    gate.debrief(); gate.stores(); gate.builds(); gate.finish();
+    gate.debrief(); gate.stores(); gate.shop(); gate.builds(); gate.finish();
     return gate.verdict();
   }
 
@@ -144,6 +173,12 @@
         check('stack count drawn yellow', count(si, s.count, yellow) > 10);
         check('scrap count drawn orange', count(si, s.bar, orange) > 15);
         check('repair button drawn yellow', count(si, s.fix, yellow) > s.fix.w);
+        const [{ card }] = await stage('shop');
+        await browser.mouse(card.x + card.w / 2, card.y + card.h / 2);
+        await sleep(300);
+        const [{ open, spec }, hi] = await stage('hovered');
+        check('one spec opens under the mouse on a desktop, none on a phone', open === (width > 700 ? 1 : 0));
+        if (spec) check('specs framed in yellow', count(hi, spec, yellow) > spec.w);
         const [b, bi] = await stage('builds');
         check('build cost drawn orange', count(bi, b.build, orange) > 20);
         await browser.evaluate('scrapGate.finish()');

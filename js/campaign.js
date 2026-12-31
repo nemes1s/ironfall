@@ -222,6 +222,7 @@ function showBriefing() {
 
 function showLab() {
   phase = 'lab';
+  rackTab = null;
   const cards = lanceIds().map(key => {
     const type = mechType(key);
     const base = UNIT_TYPES[type], now = upgradedStats(key), used = powerUsed(key), supply = powerSupply(key);
@@ -280,6 +281,8 @@ const MOUNT_LABEL = {
   gunL: 'L gun', gunR: 'R gun', cannonL: 'L cannon', cannonR: 'R cannon', rifle: 'Rifle',
   tubesL: 'L tubes', tubesR: 'R tubes', gun: 'Gun', pod: 'Pod', designator: 'Designator',
   flares: 'Flares', bay: 'Drone bay', smoke: 'Smoke', pd: 'Point defense', chaff: 'Chaff',
+  jetL: 'L jump pack', jetR: 'R jump pack',
+  actFL: 'FL actuator', actFR: 'FR actuator', actML: 'ML actuator', actMR: 'MR actuator', actBL: 'BL actuator', actBR: 'BR actuator',
 };
 const mountLabel = id => MOUNT_LABEL[id] || id;
 const itemLabel = id => ITEMS[id]?.name || 'Empty';
@@ -287,6 +290,7 @@ const itemLabel = id => ITEMS[id]?.name || 'Empty';
 function fitStats(key) {
   const type = mechType(key);
   const now = upgradedStats(key), fit = campaignFit(key);
+  now.speed *= Object.values(fit).map(id => ITEMS[id]?.speed).find(Boolean) ?? 1; // as applyFitStats does
   const guns = Object.values(fit).map(id => ITEMS[id]).filter(item => item?.role === 'weapon');
   if (!guns.length) return now;
   return {
@@ -324,7 +328,6 @@ function showRefit(type) {
   if (type !== refitType || !refitMount || !BODIES[chassis].mounts[refitMount]) refitMount = firstGunMount(type);
   refitType = type;
   const fit = campaignFit(type), used = powerUsed(type), supply = powerSupply(type), now = fitStats(type);
-  const selected = BODIES[chassis].mounts[refitMount], fitted = fit[refitMount];
   const chips = lanceIds().map(id => {
     const chassisId = mechType(id);
     return `<button class="chip fr${id === type ? ' on' : ''}" data-action="refit-pick" data-mech="${id}">
@@ -338,24 +341,18 @@ function showRefit(type) {
       <h2>${PART_NAMES[part] || part}</h2>
       ${byPart[part].map(([id, mount]) => {
         const item = fit[id], share = mountCondition(type, id, item);
-        return `<button class="mount fr${id === refitMount ? ' on' : ''}" data-action="pick-mount" data-mech="${type}" data-mount="${id}">
+        const card = `<button class="mount fr${id === refitMount ? ' on' : ''}" data-action="pick-mount" data-mech="${type}" data-mount="${id}">
           ${icon(mount.accepts)}<b>${mountLabel(id)}</b>
           <span>${itemLabel(item)}</span>
           <i class="meter"><i style="width:${share * 100}%"></i></i>
           <small>${item ? Math.round(share * 100) + '%' : '—'} · ${mount.size}</small>
         </button>`;
+        return item ? partCard(type, item, share, card, true) : card;
       }).join('')}
     </section>`).join('');
-  const stock = selected.stock && fitted !== selected.stock
-    ? `<button class="small" data-action="stock" data-mech="${type}" data-mount="${refitMount}">Stock</button>` : '';
-  const empty = !isCoreMount(chassis, refitMount) && fitted
-    ? `<button class="small" data-action="strip" data-mech="${type}" data-mount="${refitMount}">Empty</button>` : '';
-  const shop = Object.entries(ITEMS).filter(([, item]) => item.shop && item.price > 0).map(([id, item]) => `
-    <button class="mod shop fr" data-action="shop" data-mech="${type}" data-item="${id}" ${campaign.credits < item.price ? 'disabled' : ''}>
-      ${icon(item.role)}<b>${item.name}</b>
-      <small>${item.size} · ${item.power || 0} power</small>
-      <em>${formatCredits(item.price)}</em>
-    </button>`).join('');
+  const { [refitMount]: fitted, ...stripped } = fit;
+  const remove = fitted && legalFit(type, stripped)
+    ? `<button class="small" data-action="strip" data-mech="${type}" data-mount="${refitMount}">Remove ${itemLabel(fitted)}</button>` : '';
   showScreen(`
     ${onRunHub() ? '<p class="kicker"><span>Mech lab</span><em>Refit</em></p>' : ''}
     <h1>Refit ${UNIT_TYPES[chassis].name}</h1>
@@ -364,29 +361,21 @@ function showRefit(type) {
     <div class="lance-strip">${chips}</div>
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
-      + scrapStat()
-      + statCard('Power', `${used} / ${supply}`)
-      + statCard('Stock', 'Free to refit'),
+      + scrapStat(),
     )}
     <div class="power hangar-power"><span>${icon('power')}Power ${used} / ${supply}</span><div class="meter"><i style="width:${supply ? used / supply * 100 : 0}%"></i></div></div>
     <div class="hangar">
       <div class="bays">${bays}</div>
       <section class="bay-doll">
         ${dollCanvas(`data-type="${chassis}" data-mech="${type}" data-bay="1"`)}
-        <div class="slot-acts">${stock}${empty}</div>
+        ${remove}
         ${repairCost(type) ? `<button class="small buy" data-action="repair" data-mech="${type}">Repair mech ${repairLabel(repairCost(type))}</button>` : ''}
         <dl class="stats">${[
           ['health', 'Health', now.maxHp], ['damage', 'Damage', now.damage.toFixed(1)], ['range', 'Range', Math.round(now.range)],
           ['speed', 'Speed', Math.round(now.speed)], ['reload', 'Reload', `${now.reload.toFixed(2)} s`], ['cooling', 'Cooling', `×${now.dissipation.toFixed(2)}`],
         ].map(([key, label, value]) => `<div><dt>${icon(key)}${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
       </section>
-      <section class="racks">
-        <h2>Stores</h2>
-        ${scrapStoresHtml(type)}
-        ${scrapBuildsHtml(type)}
-        <h2>Shop</h2>
-        <div class="mods">${shop}</div>
-      </section>
+      ${racksHtml(type)}
     </div>`, true);
   for (const canvas of dialog.querySelectorAll('canvas.doll')) drawDoll(canvas, previewMech(canvas.dataset.mech || canvas.dataset.type, canvas.dataset.type));
 }
@@ -560,6 +549,7 @@ dialog.addEventListener('click', e => {
   else if (action === 'wear-skin') { equipHeraldry(button.dataset.mech, 'skin', button.dataset.item); showHeraldry(); }
   else if (action === 'wear-holo') { equipHeraldry(button.dataset.mech, 'holo', button.dataset.item); showHeraldry(); }
   else if (action === 'refit' || action === 'refit-pick') showRefit(mech);
+  else if (action === 'rack') openRack(button.dataset.item, mech);
   else if (action === 'pick-mount') { refitMount = button.dataset.mount; showRefit(mech); }
   else if (action === 'shop') { buyItem(button.dataset.item); showRefit(mech || lanceIds()[0]); }
   else if (action === 'fit') { fitStore(mech, button.dataset.mount, +button.dataset.uid); showRefit(mech); }
