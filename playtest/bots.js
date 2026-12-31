@@ -308,7 +308,8 @@ const refitter = () => {
     tried: new Set(),
     mech: 0,
     screen(d, v) {
-      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'rack');
+      const onBrief = !!button(v, 'deploy'), onLab = v.buttons.some(b => b.action === 'buy'), onRefit = v.buttons.some(b => b.action === 'refit-view');
+      const storage = v.buttons.find(b => b.action === 'refit-view' && b.choice === 'storage');
       if (talkPick(v)) { d.press(talkPick(v)); return; }
       if (button(v, 'brief') && !onBrief && !onLab && !onRefit) { this.shopped = false; this.mech = 0; this.tried.clear(); }
       if (!this.shopped && onBrief) { d.press(button(v, 'lab')); return; }
@@ -319,6 +320,7 @@ const refitter = () => {
         this.shopped = true;
       }
       if (!this.shopped && onRefit) {
+        if (!v.buttons.some(b => b.action === 'shop')) { d.press(storage); return; }
         const shops = v.buttons.filter(b => (b.action === 'shop' || b.action === 'scrap-build') && !b.disabled && !this.tried.has('shop' + b.item));
         if (shops.length && d.rng() < 0.45) {
           const pick = shops[Math.floor(d.rng() * shops.length)];
@@ -329,12 +331,6 @@ const refitter = () => {
           const pick = fits[Math.floor(d.rng() * fits.length)];
           this.tried.add('fit' + pick.mech + pick.mount + pick.uid); d.press(pick); return;
         }
-        const tabs = v.buttons.filter(b => b.action === 'rack' && !this.tried.has('rack' + b.item)); // every tab once per mount
-        if (tabs.length) {
-          const pick = tabs[Math.floor(d.rng() * tabs.length)];
-          this.tried.add('rack' + pick.item); d.press(pick); return;
-        }
-        for (const id of [...this.tried]) if (id.startsWith('rack')) this.tried.delete(id);
         const mounts = v.buttons.filter(b => b.action === 'pick-mount' && !this.tried.has('mount' + b.mech + b.mount));
         if (mounts.length) {
           const pick = mounts[Math.floor(d.rng() * mounts.length)];

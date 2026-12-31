@@ -178,7 +178,7 @@ class Watcher {
       const open = (a, b) => hasClearPath([a.x, a.y], [b.x, b.y], (x, y) => !isRock(x, y) || (x === Math.floor(b.x / TILE) && y === Math.floor(b.y / TILE)));
       const s = units.find(o => o.id === m.sourceId);
       const ok = !!t && (how === 'laser'
-        ? units.some(d => d.team === m.team && d.hp > 0 && !d.silent && d.body?.modules.designator?.hp > 0 && distance(d, t) <= MODULE_ROLES.designator.range && open(d, t)) || drones.some(d => d.team === m.team && d.kind === 'overwatch' && distance(d, t) <= DRONES.overwatch.sight)
+        ? units.some(d => d.team === m.team && d.hp > 0 && !d.silent && d.body?.modules.designator?.hp > 0 && distance(d, t) <= MODULE_ROLES.designator.range && open(d, t)) || drones.some(d => d.team === m.team && d.kind === 'overwatch' && distance(d, t) <= DRONES.overwatch.sight) || drones.some(d => d.team === m.team && d.kind === 'spotter' && d.hp > 0 && d.targetId === t.id && distance(d, t) <= DRONES.spotter.paint)
         : !!s && s.hp > 0 && open(s, t) && tracks[m.team].get(t.id)?.age === 0);
       if (!ok) __badSteer.push(m.weapon + ' from ' + m.sourceId + ' steered with no ' + how + ' contact');
     });`);

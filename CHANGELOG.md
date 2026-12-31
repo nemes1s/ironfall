@@ -1,11 +1,25 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2026-12-31 Feat: Inventory tabs and the visual bay both claimed the refit screen→Fit/Lance/Storage stays; Storage reuses grouped cards, specs, stock and power refusal (`shopHtml` racks.js). Rsn: merge origin racks without dropping the bay. Gate: test/racks.test.js, SCRAP_PIXELS_OK
+
+2026-12-31 Fix: playtest flagged relay-drone contacts over rock and spotter-guided rockets→contact-only readings keep their drone (`readSignal`), missile oracle accepts spotters. Rsn: refitter bot fits rare drones. Gate: test/regressions.test.js relay and spotter (red first)
+
+2026-12-31 Feat: no way to try a fit before battle→test range from the refit bay (`startTestRange`). Rsn: feel a loadout at no cost. Gate: test/refit.test.js
+
+2026-12-31 Feat: refit was a text list with blind one-click fitting→visual bay with previews, one filtered list, DPS/heat charts, model and lance views, card numbers include upgrades (`showRefit` refit.js). Rsn: see what a module changes before paying. Gate: test/refit.test.js, refit-pixels.js
+
+2026-12-31 Fix: one kind of swapped gun fired with chassis stats, refit hid core bonuses→`swappedGun` in `applyFitStats`, `refitReadout` uses battle stats. Rsn: Bulwark with two lances fired 16 dmg at 140. Gate: test/refit.test.js
+
+2026-12-30 Fix: Second force intel read "close. 0:45"→restored "Reserve at". Rsn: words dropped when the time became `RESERVE_AT`. Gate: test/run-balance.test.js
+
 2026-12-30 Fix: Repair mech charged for a worn fitted part and left it worn, one fitted before a battle could not be repaired, and the next part on that mount, stock too, fought at the old wear→wear is only `campaign.fitted[].condition`: `mendMech` mends it, `fittedRepairCost` bills it as the inventory does (6 cr/pt, a leg set once), `applyCondition` skips another part's record; surface towns too. Rsn: user asked about items that cannot be repaired. Gate: test/racks.test.js wear belongs to the part (red: 240 cr spent, still 0.6; new laser at 0.6)
 
 2026-12-30 Feat: refit listed Stores, builds and Shop in one column with no figures, and grey cards did not say why→tabs Inventory (was Stores) / Shop / Build, cards grouped by mount, each names its mount, mech or missing credits or power; specs against the fitted part on hover, printed on phones; Stock is a card; Power and Stock tiles dropped as repeats (`racks.js`). Rsn: user could not tell which part is better or what the grey ones were for. The refitter bot presses the tabs; the last-card pixel check now expects other-mech parts. Gate: test/racks.test.js (6 red first), SCRAP_PIXELS_OK with a real mouse
 
 2026-12-30 Fix: putting the stock reactor back left a mech drawing 9 of 8 power, and the stats missed Tuned actuators→`powerShort` guards `fitStock` as it does `fitStore`; `fitStats` counts speed. Rsn: found while making Stock a card. Gate: test/racks.test.js a part the reactor cannot feed (red first)
+
+2026-12-30 Test: two mutants went unnoticed→`missile homes without track` was pinned to three battles that no longer lose a laser contact, `spread ignores distance` was hidden by clean mg far at 44% of a 45% floor in six battles; both play the shared `NORMAL` six, and spread is judged by the laser. Rsn: MUTANTS_FAIL 37/39 since #22; mg far is 49% over 45 battles, so no band or oracle changed. Gate: npm run mutants (red: both MISSED)
 
 2026-12-30 Bal: early wipes and a flat late run→`RUN_CURVE` sizes foes by chassis and condition, eases in 3–4 mech lances, grows `field.might` and pay without cap; `resizeContract` refits taken jobs. Rsn: 10/16 wipes came in the first four fights, foes stopped growing at 10 wins. Gate: test/run-balance.test.js, playtest:run-early
 
@@ -18,8 +32,6 @@
 2026-12-30 Bal: half of surface fights were cut off, supply and reserves idle→factions regroup after 3–6 days, supply 7→5 and −1 per fight, reserves 2:00→0:45/1:00. Rsn: 27/53 cut off, 1/53 dry, median win 86s; pinned values in surface/landform tests follow. Gate: test/run-balance.test.js
 
 2026-12-30 Bal: free time bonus, trivial upkeep, fragile Hare→`CONTRACT_PAR` limits for 500 cr, run hull repair 24/pt, crew pay ×3, Hare hull ×1.25 in runs. Rsn: bonus always won, 18–25 cr costs, Hare 86/163 losses. Gate: test/run-balance.test.js, playtest:run-time-bonus/run-hare, RUN_BALANCE_OK
-
-2026-12-30 Test: two mutants went unnoticed→`missile homes without track` was pinned to three battles that no longer lose a laser contact, `spread ignores distance` was hidden by clean mg far at 44% of a 45% floor in six battles; both play the shared `NORMAL` six, and spread is judged by the laser. Rsn: MUTANTS_FAIL 37/39 since #22; mg far is 49% over 45 battles, so no band or oracle changed. Gate: npm run mutants (red: both MISSED)
 
 2026-12-30 Feat: contracts were a flat list per world→hex surface operations (`surface.js`, `surface-view.js`): 14-day marches with supply, alert, roaming forces, sites, events and shifting borders; the hex feeds `generateMission` `site`. Surface tab holds Map and List. Rsn: user asked for a strategic hex layer; tab tests follow the renamed tab, programmatic `showStarMap` keeps the list so bots and older tests still run. Gate: test/surface.test.js, SURFACE_OK (red: surfLand is not defined)
 
@@ -66,17 +78,3 @@
 2026-12-28 Feat: the live game was a hand-made upload without co-op→one Worker on its address: static page exported by the Go server (`-export`), co-op container behind `gate.mjs`; `deploy` job on a tested `main`; keep-awake call is `/awake`, as files no longer reach the container. Rsn: user asked for CI/CD and a server nobody can abuse. Gate: test/gate.test.js (red first), `wrangler deploy --dry-run` in CI, live check after each deploy
 
 2026-12-27 Fix: origin co-op/phone and local Contract Run landed on the same files→kept both: jump goes through `applyOrder`, Power help, overwatch plus spotter lasers, co-op card on the title; phone server also serves talk `assets/`. Rsn: merge without losing either side's intent. Gate: npm test, test/orders.test.js, test/coop.test.js, test/talk.test.js cache-bust, test/serve.test.js portraits (red: 404)
-
-2026-12-27 Fix: later co-op tests timed out reconnecting or saw Catching up instead of a leave notice→close each test's pages before the next; `coopNote` shows a live notice before "Catching up…". Rsn: leftover headless tabs kept stepping; merge kept local draw/sim so catch-up hid the handover (red: timed out: back in; leave input Catching up…). Gate: test/coop.test.js
-
-2026-12-27 Tool: `npm test` ran co-op beside the rest of the suite→`tools/unit.js` runs other unit files first, then `test/coop.test.js`. Rsn: co-op uses the real clock; parallel load timed out on orders/room (red: npm test, four players / pause). Gate: npm test
-
-2026-12-27 Bal: starting Hare+Bulwark died on the assault turret or a 1000 hp bunker→two-mech jobs skip turrets; bunker hull scales with lance/4 (500 at the open); index `?v=` bumped so a cached `game.js` cannot keep 1000. Rsn: user said the starting bunker was unkillable with the starting lance. Gate: test/run-play.test.js seed-6 assault (red: bunker 280, run over), test/run.test.js two-mech bunker 500 (red: 1000)
-
-2026-12-27 Feat: star map dumped jump, petition, market and standing under the board→Jump and Diplomacy submenu screens; market stays on Hangar. Rsn: user asked to nest that kind of stuff under a submenu. Gate: test/run.test.js star map keeps the board (red: showJump is not defined)
-
-2026-12-26 Feat: a server restart ended every co-op battle→signed seat keys, `recover`/`restore`: the furthest browser copy goes to all; key kept in `server/.coop-key` or the Durable Object. Rsn: user asked. Gate: server/room_test.go, test/coop.test.js "outlives a crash" (red first), browser/coop.js COOP_OK
-
-2026-12-26 Fix: co-op froze silently when a line died, retried with no screen, leaving looked like a drop and could leave others paused→silence watchdog + server `beat`, backoff, lost screen, `leave` message, asked first, missing players named on the strip, seat kept for a closed tab; 1.25× catch-up drops leftover delay. Rsn: user asked. Gate: test/coop.test.js, server/room_test.go (red first), browser/coop.js COOP_OK
-
-2026-12-26 Fix: no range rings on phones in co-op→they were hidden with more than one mech picked, and two are a player's own; now up to two. Rsn: user missed them. Gate: test/hud.test.js (red first)

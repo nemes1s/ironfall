@@ -273,10 +273,10 @@
   await leaveNavInView('refit');
   check('refit names the fitted gun', dialog.textContent.includes('Light machine gun'));
   check('refit hangar has a diagram', !!dialog.querySelector('canvas.doll[data-type="hare"]'));
-  check('refit hangar has a mount bay per hare mount', dialog.querySelectorAll('[data-action="pick-mount"]').length === Object.keys(BODIES.hare.mounts).length);
-  check('refit store and shop cards sit in the hangar', dialog.querySelectorAll('.mod').length > 0);
+  check('refit hangar has a slot per hare mount, legs as one', dialog.querySelectorAll('[data-action="pick-mount"]').length === Object.keys(BODIES.hare.mounts).length - 1);
+  check('refit module cards sit in the hangar', dialog.querySelectorAll('.rf-offer').length > 0);
   const plate = dialog.getBoundingClientRect();
-  for (const el of dialog.querySelectorAll('.hangar .mount, .hangar .mod, .hangar canvas.doll')) {
+  for (const el of dialog.querySelectorAll('.hangar .rf-slot, .hangar .rf-offer, .hangar canvas.doll')) {
     const r = el.getBoundingClientRect();
     if (r.width) check('refit ' + (el.dataset.mount || el.dataset.action || el.className) + ' inside the plate',
       r.left >= plate.left - 0.5 && r.right <= plate.right + 0.5);

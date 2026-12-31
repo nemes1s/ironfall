@@ -835,7 +835,7 @@ function surfField(t) {
   const suits = CONTRACT_JOBS[job?.template ?? guard?.template ?? surfSkirmish(t).template]?.shapes;
   if (shape && (!suits || suits.includes(shape))) field.shape = shape;
   if (surfCutOff(enemy, at)) { field.wear = SURF.wear; field.notes.push(['Cut off', 'Enemy supply is cut. Hulls start at 80%']); }
-  if (surfBackup(t)) { field.reserve = true; field.notes.push(['Second force', 'Another enemy force is close. ' + formatTime(RESERVE_AT.field)]); }
+  if (surfBackup(t)) { field.reserve = true; field.notes.push(['Second force', 'Another enemy force is close. Reserve at ' + formatTime(RESERVE_AT.field)]); }
   if (SURF_TERRAIN[m.cells[from].t].high) { field.intel = true; field.notes.push(['High ground', 'You looked down on the field. Map charted']); }
   return field;
 }

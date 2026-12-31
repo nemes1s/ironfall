@@ -70,7 +70,7 @@ function readSignal(observers, u, only = null) {
       if (s < DETECT.contact || s <= (sensor.contactOnly ? capped : own)) continue;
       if (!(sight ??= !!drone || lineOfSight([o.x, o.y], [u.x, u.y]))) break; // drones look down over rock
       if (LIGHT[sensor.channel] && smokeStop([o.x, o.y], [u.x, u.y]) < 1) continue;
-      if (sensor.contactOnly) { capped = s; by ??= [o.x, o.y]; }
+      if (sensor.contactOnly) { capped = s; if (!by) { by = [o.x, o.y]; aerial = drone ? o.id : false; } }
       else own = s;
     }
     if (own >= DETECT.identified) seers.push(o.id);

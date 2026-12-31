@@ -22,7 +22,7 @@ function drawDoll(canvas, u) {
 const dollCanvas = attributes => `<canvas class="doll" width="${DOLL.w * 4}" height="${DOLL.h * 4}" ${attributes}></canvas>`;
 
 function buildCards() {
-  cardBar.innerHTML = (typeof lanceIds === 'function' ? lanceIds() : ROSTER).map((id, i) => {
+  cardBar.innerHTML = (testRange ? [testRange.key] : typeof lanceIds === 'function' ? lanceIds() : ROSTER).map((id, i) => {
     const type = typeof mechType === 'function' ? mechType(id) : id;
     return `
     <button class="card fr" data-slot="${i}">
@@ -94,7 +94,7 @@ function updateHud() {
     ['Time', formatTime(missionTime)],
     ['Kills', String(kills).padStart(2, '0')],
     ...(mode === 'duel' ? [] : [['Bounty', Math.round(bounty)]]),
-    ['Lance', `${playerUnits().length}/${typeof lanceSize === 'function' ? lanceSize() : ROSTER.length}`],
+    ['Lance', `${playerUnits().length}/${testRange ? 1 : typeof lanceSize === 'function' ? lanceSize() : ROSTER.length}`],
   ].map(([label, value]) => `<span><small>${icon(label.toLowerCase())}${label}</small>${value}</span>`).join('');
 
   const done = objectives.filter(o => o.status === 'done').length;

@@ -129,6 +129,7 @@ test('repair buttons show what scrap covers', () => {
   assert.ok(buttons(g, 'repair')[0].label.includes(fmt(cost - 60)));
   g.run("showRefit('hare')");
   assert.match(buttons(g, 'repair')[0].label, /4 scrap/);
+  g.run("refit.view = 'storage'; showRefit('hare')");
   assert.match(buttons(g, 'fix-store')[0].label, /4 scrap.*240 cr/);
   g.run('campaign.credits = 120; showShipYard()');
   const hull = buttons(g, 'ship-repair')[0];
@@ -310,7 +311,7 @@ test('more kit chassis accept strike, relay and loiter bays', () => {
 test('stores stack identical items, fitting ones first, and act on the best', () => {
   const g = loadGame();
   const best = g.run(`addStore('reconBay', 1); addStore('lightLaser', 0.4); addScrap(9);
-    const best = addStore('lightLaser', 0.8).uid; addStore('lightLaser', 0.6); showRefit('hare'); best`);
+    const best = addStore('lightLaser', 0.8).uid; addStore('lightLaser', 0.6); refit.view = 'storage'; showRefit('hare'); best`);
   const sells = buttons(g, 'sell-store');
   assert.equal(sells.length, 2);
   assert.equal(+sells[0].uid, best);
@@ -324,8 +325,7 @@ test('stores stack identical items, fitting ones first, and act on the best', ()
   assert.ok(g.run('campaign.scrap') > 9);
   assert.match(html(g), /×\s?2/);
 
-  g.run("campaign.scrap = 500; campaign.credits = 5000; showRefit('hare')");
-  press(g, buttons(g, 'rack').find(b => b.item === 'build'));
+  g.run("campaign.scrap = 500; campaign.credits = 5000; refit.view = 'storage'; showRefit('hare')");
   const build = buttons(g, 'scrap-build').find(b => b.item === 'sinkDeep');
   press(g, build);
   assert.ok(g.run("campaign.stores.some(s => s.item === 'sinkDeep')"));
@@ -335,7 +335,7 @@ test('bulk surplus clears duplicates and misfits but never rare items', () => {
   const g = loadGame();
   const fill = `campaign.credits = 0; campaign.scrap = 0; campaign.stores = [];
     for (const [id, c] of [['lightLaser', 0.5], ['lightLaser', 1], ['lightLaser', 0.7], ['bunkerCannon', 1], ['flare', 1], ['sinkDeep', 1], ['sinkDeep', 1], ['strikeBay', 1]]) addStore(id, c);
-    showRefit(lanceIds()[0]);`;
+    refit.view = 'storage'; showRefit(lanceIds()[0]);`;
   g.run(`startRun(5); campaign.hangar = campaign.hangar.filter(m => m.type === 'hare'); campaign.deployed = [campaign.hangar[0].id]; applyHangarMaps(); ${fill}`);
   const left = () => json(g, `campaign.stores.map(s => s.item + s.condition).sort()`);
   const keep = ['flare1', 'lightLaser1', 'sinkDeep1', 'sinkDeep1', 'strikeBay1'];

@@ -1,4 +1,4 @@
-// The parts side of the refit hangar: tabs, what fits where, and specs against the fitted part.
+// The parts side of the refit hangar: Storage cards, what fits where, and specs against the fitted part.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadGame } = require('./harness');
@@ -8,36 +8,35 @@ const json = (g, code) => JSON.parse(g.run(`JSON.stringify(${code})`));
 const html = g => g.elements.dialog.innerHTML;
 const buttons = (g, action) => parseButtons(html(g)).filter(b => b.action === action);
 const press = (g, b) => g.dispatch('dialog', 'click', { target: { closest: () => ({ dataset: { ...b }, disabled: b.disabled }) } });
-const tab = (g, item) => press(g, buttons(g, 'rack').find(b => b.item === item));
+const storage = g => g.run(`refit.view = 'storage'; showRefit(refitType)`);
 const refit = (g, setup, key = 'hare') => g.run(`campaign = newCampaign(); ${setup}; showLab(); showRefit('${key}')`);
 // The spec table of a part as { label: [this, fitted, verdict] }.
 const spec = (g, code) => Object.fromEntries([...g.run(code).matchAll(/<tr class="(\w*)"><th>(.*?)<\/th>(.*?)<\/tr>/g)]
   .map(([, verdict, label, cells]) => [label, [...[...cells.matchAll(/<td>(.*?)<\/td>/g)].map(m => m[1].replace(/<i.*?<\/i>/, '')), verdict]]));
 
-test('refit parts sit on Inventory, Shop and Build tabs, one open at a time', () => {
+test('Storage holds spares, the shop and scrap builds together', () => {
   const g = loadGame();
   refit(g, `campaign.credits = 9000; addStore('lightLaser', 1)`);
-  assert.deepEqual(buttons(g, 'rack').map(b => b.item), ['inventory', 'shop', 'build']);
-  assert.match(buttons(g, 'rack')[0].label, /^Inventory\s*1$/);
-  assert.doesNotMatch(html(g), /Stores/);
-  assert.ok(buttons(g, 'fit').length && !buttons(g, 'shop').length && !buttons(g, 'scrap-build').length, 'spares lead when there are any');
-  tab(g, 'shop');
-  assert.ok(buttons(g, 'shop').length && !buttons(g, 'fit').length);
-  press(g, buttons(g, 'shop').find(b => b.item === 'hareMg' ));
-  assert.ok(buttons(g, 'shop').length, 'buying stays in the shop');
-  assert.match(buttons(g, 'rack')[0].label, /2$/);
+  storage(g);
+  assert.match(html(g), /Stores/);
+  assert.ok(buttons(g, 'fit').length && buttons(g, 'shop').length && buttons(g, 'scrap-build').length, 'spares, shop and builds share Storage');
+  press(g, buttons(g, 'shop').find(b => b.item === 'hareMg'));
+  assert.equal(g.run('refit.view'), 'storage');
+  assert.ok(buttons(g, 'shop').length, 'buying stays in Storage');
   assert.match(buttons(g, 'shop').find(b => b.item === 'hareMg').label, /1 owned/);
   press(g, buttons(g, 'pick-mount').find(b => b.mount === 'bay'));
-  assert.ok(buttons(g, 'shop').length, 'picking a mount keeps the tab');
-  tab(g, 'build');
+  assert.equal(g.run('refit.view'), 'storage');
+  assert.ok(buttons(g, 'shop').length, 'picking a mount keeps Storage');
   assert.equal(buttons(g, 'scrap-build').length, g.run('Object.keys(SCRAP_BUILDS).length'));
   refit(g, '');
-  assert.ok(buttons(g, 'shop').length, 'nothing spare: the shop opens');
+  storage(g);
+  assert.ok(buttons(g, 'shop').length, 'nothing spare: the shop is still there');
 });
 
 test('every spare says where it goes, and a click takes it there', () => {
   const g = loadGame();
   refit(g, `addStore('lightLaser', 1); addStore('reconBay', 1); addStore('bulwarkCannon', 1); addStore('strikeBay', 1); addStore('bunkerCannon', 1)`);
+  storage(g);
   assert.deepEqual(buttons(g, 'fit').map(b => b.mount), ['gunL']);
   const go = buttons(g, 'pick-mount').filter(b => /^Recon bay/.test(b.label));
   assert.equal(go.length, 1);
@@ -48,7 +47,7 @@ test('every spare says where it goes, and a click takes it there', () => {
   assert.deepEqual(buttons(g, 'fit').map(b => b.mount), ['bay']);
   assert.equal(buttons(g, 'sell-store').length, 5, 'every spare can be sold');
   g.run(`startRun(5); campaign.hangar = campaign.hangar.filter(m => m.type === 'hare'); campaign.deployed = [campaign.hangar[0].id]; applyHangarMaps();
-    addStore('strikeBay', 1); showLab(); showRefit(lanceIds()[0])`);
+    addStore('strikeBay', 1); showLab(); showRefit(lanceIds()[0]); refit.view = 'storage'; showRefit(lanceIds()[0])`);
   assert.match(html(g), /None of your mechs/);
 });
 
@@ -76,7 +75,7 @@ test('specs compare a part with the fitted one, better and worse', () => {
   // The stats under the diagram agree with the spec once the part is on.
   const speed = spec(g, `specHtml('hare', 'actuatorFast')`).Speed[0];
   g.run(`fitStore('hare', 'actL', addStore('actuatorFast', 1).uid); showRefit('hare')`);
-  assert.match(html(g), new RegExp(`Speed</dt><dd>${speed}</dd>`));
+  assert.match(html(g), new RegExp(`data-stat="speed"[\\s\\S]*?<b>${speed}</b>`));
 });
 
 test('every module in the catalog has specs that say something', () => {
@@ -87,18 +86,17 @@ test('every module in the catalog has specs that say something', () => {
     return !/<tr class/.test(html) || /undefined|NaN|null|Infinity/.test(html);
   }))`);
   assert.deepEqual(bad, []);
-  for (const t of ['inventory', 'shop', 'build']) {
-    g.run(`addStore('flare', 1)`);
-    tab(g, t);
-    const cards = html(g).match(/<div class="part/g).length, specs = html(g).match(/<div class="spec/g).length;
-    assert.equal(cards, specs, t);
-  }
+  g.run(`addStore('flare', 1)`);
+  storage(g);
+  const cards = html(g).match(/<div class="part/g).length, specs = html(g).match(/<div class="spec/g).length;
+  assert.equal(cards, specs, 'storage');
   assert.deepEqual(json(g, `[...new Set(Object.values(BODIES).flatMap(b => Object.keys(b.mounts || {})))].filter(id => !MOUNT_LABEL[id])`), []);
 });
 
 test('the stock part is a card of its own once something else is fitted', () => {
   const g = loadGame();
   refit(g, `addStore('lightLaser', 1)`);
+  storage(g);
   assert.equal(buttons(g, 'stock').length, 0);
   press(g, buttons(g, 'fit')[0]);
   const [stock] = buttons(g, 'stock');
@@ -111,7 +109,7 @@ test('a part the reactor cannot feed is refused with the reason, stock reactor i
   const g = loadGame();
   refit(g, `campaign.credits = 1e6; addStore('reactorHeavy', 1); fitStore('hare', 'reactor', campaign.stores[0].uid);
     for (let i = 0; i < 3; i++) for (const up of Object.keys(UPGRADES)) buyUpgrade('hare', up); refitMount = 'reactor'`);
-  g.run(`refitMount = 'reactor'; showRefit('hare')`);
+  g.run(`refitMount = 'reactor'; refit.view = 'storage'; showRefit('hare')`);
   const [stock] = buttons(g, 'stock');
   assert.equal(stock.disabled, true);
   assert.match(stock.label, /Needs 1 more power/);
