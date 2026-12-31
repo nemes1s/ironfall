@@ -141,11 +141,25 @@ func loadGame(root string) (map[string]file, string, string, error) {
 	stamp := `window.COOP_BUILD = "` + build + `";`
 	page.body = strings.Replace(page.body, "<head>", "<head><script>"+stamp+"</script>", 1)
 	hash := sha256.Sum256([]byte(stamp))
-	// Only our own scripts run. Styles may be inline (the game sets colours that way); fonts are Google's.
+	// Only our own scripts run. Styles may be inline (the game sets colours that way).
 	rules := "default-src 'none'; script-src 'self' 'sha256-" + base64.StdEncoding.EncodeToString(hash[:]) + "'; " +
-		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; " +
+		"style-src 'self' 'unsafe-inline'; font-src 'self'; " +
 		"img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	files["/index.html"], files["/"] = page, page
+	// Not part of the build: a font cannot put two pages out of step, and the hosted server has none.
+	for ext, kind := range map[string]string{".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"} {
+		fonts, err := filepath.Glob(filepath.Join(root, "assets", "fonts", "*"+ext))
+		if err != nil {
+			return nil, "", "", err
+		}
+		for _, p := range fonts {
+			body, err := os.ReadFile(p)
+			if err != nil {
+				return nil, "", "", err
+			}
+			files["/assets/fonts/"+filepath.Base(p)] = file{kind, string(body)}
+		}
+	}
 	return files, build, rules, nil
 }
 

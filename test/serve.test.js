@@ -14,6 +14,8 @@ async function served(t, onDown = () => {}) {
   fs.writeFileSync(path.join(dir, 'js/main.js'), '1');
   fs.mkdirSync(path.join(dir, 'assets/portraits'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'assets/portraits/hale.png'), 'png');
+  fs.mkdirSync(path.join(dir, 'assets/fonts'));
+  for (const f of ['Saira-200.woff2', 'OFL.txt']) fs.writeFileSync(path.join(dir, 'assets/fonts', f), 'font');
   fs.writeFileSync(path.join(dir, 'secret.txt'), 'no');
   const server = createServer(dir, onDown);
   await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -25,7 +27,7 @@ const status = (port, path) => new Promise((done, fail) => http.get({ host: '127
 
 test('only the game files are served', async t => {
   const { port, url } = await served(t);
-  for (const p of ['/', '/?debug', '/index.html', '/style.css', '/js/main.js', '/assets/portraits/hale.png']) assert.equal(await status(port, p), 200, p);
+  for (const p of ['/', '/?debug', '/index.html', '/style.css', '/js/main.js', '/assets/portraits/hale.png', '/assets/fonts/Saira-200.woff2', '/assets/fonts/OFL.txt']) assert.equal(await status(port, p), 200, p);
   for (const p of ['/secret.txt', '/.git/config', '/js/../secret.txt', '/js/%2e%2e/secret.txt', '/js/missing.js', '/assets/../secret.txt', '/%']) assert.equal(await status(port, p), 404, p);
   assert.equal((await fetch(url + '/js/main.js')).headers.get('cache-control'), 'no-store');
 });
