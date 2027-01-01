@@ -53,7 +53,7 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 - Limits: 3 codes an hour per address, 5 a minute per network, and 100 a day for everybody together, so nobody can use us to flood a mailbox. Known and unknown addresses get the same answer. While accounts are closed, an unknown address gets that answer but no mail, unless the creator password came with it.
   - The daily total can be used up on purpose: email sign-in then stops until the next day (UTC), passkeys go on.
 - Session: 32 random bytes in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`); the database keeps only its SHA-256. Every `POST` also checks `Origin`.
-- Changing the email, exporting and deleting ask for a sign-in from the last 10 minutes.
+- Changing the email, adding a passkey, exporting and deleting ask for a sign-in from the last 10 minutes. After it the page goes on with what was asked; deleting asks once more.
 - Where passkeys cannot work (`npm run phone` on a plain IP address, the claude.ai copy) the Online card is hidden. `wrangler dev` on `localhost` has passkeys and a local database.
 
 ## World and position

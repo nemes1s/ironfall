@@ -7,6 +7,7 @@ const RUN_BY = ''; // name and country of whoever runs the game: the law wants i
 let accountBusy = false, accountStay = false;
 let accountMe = null; // what the server said of who is signed in
 let accountMail = null; // signing in by email: { ticket, password, fresh: no account has this address yet }. Lost on a reload, on purpose
+let accountNext = null; // what waits for a fresh sign-in, as [work, back] for accountDo
 let accountAddress = ''; // as typed, so a mistake can be mended
 const passkeysHere = () => !!globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON;
 
@@ -51,15 +52,26 @@ const ACCOUNT_ERRORS = {
 const accountError = e => ACCOUNT_ERRORS[e.message] ?? ACCOUNT_ERRORS[e.name] ?? 'That did not work. Try again in a minute.';
 
 // One thing at a time; whatever goes wrong is said on the screen it came from.
-async function accountDo(work, back = showAccount) {
+// Work the server wants a fresh sign-in for goes on by itself after it, or with `after`. So it may not read the
+// screen: by then that is another one.
+async function accountDo(work, back = showAccount, after = work) {
   if (accountBusy) return;
   accountBusy = true;
   accountStay = dialog.querySelector('#account-stay')?.checked ?? accountStay;
   try { await work(); }
   catch (e) {
-    if (e.message === 'again') showAccountAgain();
-    else await back(accountError(e));
+    if (e.message !== 'again') await back(accountError(e));
+    else if (accountNext) await showMail('That is not the address of this account.'); // asked while proving who it is
+    else { accountNext = [after, back]; accountAddress = ''; showAccountAgain(); }
   } finally { accountBusy = false; }
+}
+async function signedIn(callsign) {
+  const next = accountNext;
+  accountNext = null;
+  if (!next) return showAccount();
+  if (callsign !== accountMe?.callsign) return showAccount('That was another account. You are signed in to it now; nothing else was done.');
+  accountBusy = false;
+  return accountDo(...next);
 }
 
 const stayField = () => `<label class="stay"><input type="checkbox" id="account-stay" ${accountStay ? 'checked' : ''}> Keep me signed in (a cookie that stays 30 days)</label>
@@ -80,7 +92,7 @@ async function showAccount(note = '') {
   try { me = await askAccount('me'); } catch {}
   if (me) rememberAccount(me.callsign);
   if (phase !== 'brief' || dialog.innerHTML !== before) return; // the player went on to something else meanwhile
-  accountMe = me; accountMail = null; accountAddress = '';
+  accountMe = me; accountMail = accountNext = null; accountAddress = '';
   if (!me) { showScreen(`<h1>Account</h1><p>The server does not answer right now. Try again in a minute.</p>${accountBack}`); return; }
   if (!me.callsign) {
     showScreen(`<h1>Account</h1><p>${note || 'For the shared world, which is not open yet. Until then an account does nothing, and the game needs none.'}</p>
@@ -122,7 +134,7 @@ function accountFields() {
 async function showMail(note = '') {
   const closed = !accountMe?.callsign && (await askAccount('names')).closed;
   accountMail = null;
-  showScreen(`<h1>Email</h1><p>${note || (accountMe?.callsign ? 'From now on, a code sent to this address opens your account.' : 'Type your address and get a code. New here? The same way makes your account.')}</p>
+  showScreen(`<h1>Email</h1><p>${note || (accountNext ? 'To be sure it is you: type the address of this account and get a code.' : accountMe?.callsign ? 'From now on, a code sent to this address opens your account.' : 'Type your address and get a code. New here? The same way makes your account.')}</p>
     <div class="invite"><input type="email" id="account-email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email address" aria-label="Email address" value="${escapeHtml(accountAddress)}" data-focus></div>
     ${closed ? '<div class="invite"><input type="password" id="account-password" autocomplete="off" placeholder="Creator password, for a new account" aria-label="Creator password, for a new account"></div><p>Until the shared world opens, a new account takes the creator password. Without it, only an address that has an account gets a code.</p>' : ''}
     <div class="actions"><button class="start-button" data-action="account-mail-send">Send me a code</button></div>
@@ -142,7 +154,7 @@ function showCode(note = '') {
 // A code that has run out is no use on the screen it came from.
 const orNewCode = screen => note => (note === ACCOUNT_ERRORS['code gone'] ? showMail : screen)(note);
 
-const showAccountAgain = () => showScreen(`<h1>Is it you?</h1><p>To be sure, sign in once more. Then you have ten minutes.</p>
+const showAccountAgain = (note = '') => showScreen(`<h1>Is it you?</h1><p>${note || 'To be sure, sign in once more. Then it goes on from here.'}</p>
     <div class="actions">${accountMe?.passkeys && passkeysHere() ? '<button class="start-button" data-action="account-in" data-focus>Use my passkey</button>' : ''}
     ${accountMe?.email ? '<button class="secondary" data-action="account-mail">Use an email code</button>' : ''}
     <button class="secondary" data-action="account">Back</button></div>`);
@@ -175,31 +187,37 @@ const ACCOUNT_ACTIONS = {
   privacy: showPrivacy,
   'account-new': () => accountDo(passkeysHere() || accountMail?.fresh ? showNewAccount : showMail),
   'account-mail': () => accountDo(showMail),
-  'account-mail-send': () => accountDo(async () => {
-    const password = dialog.querySelector('#account-password')?.value;
-    accountAddress = dialog.querySelector('#account-email').value;
-    const { ticket } = await askAccount('code', { email: accountAddress, password });
-    accountMail = { ticket, password };
-    showCode();
-  }, showMail),
-  'account-code': () => accountDo(async () => {
-    const said = await askAccount('code/done', { ticket: accountMail.ticket, code: dialog.querySelector('#account-code').value.replace(/\D/g, ''), stay: accountStay });
-    accountMail.fresh = said.fresh;
-    await (said.fresh ? showNewAccount : showAccount)();
-  }, orNewCode(showCode)),
+  'account-mail-send': () => {
+    const email = dialog.querySelector('#account-email').value, password = dialog.querySelector('#account-password')?.value;
+    return accountDo(async () => {
+      accountAddress = email;
+      const { ticket } = await askAccount('code', { email, password });
+      accountMail = { ticket, password };
+      showCode();
+    }, showMail);
+  },
+  'account-code': () => {
+    const { ticket } = accountMail, code = dialog.querySelector('#account-code').value.replace(/\D/g, '');
+    return accountDo(async () => {
+      const said = await askAccount('code/done', { ticket, code, stay: accountStay });
+      if (!said.fresh) return signedIn(said.callsign);
+      accountMail.fresh = true;
+      await showNewAccount();
+    }, orNewCode(showCode));
+  },
   'account-mail-off': () => accountDo(async () => { await askAccount('email/remove', {}); await showAccount('Your email is removed.'); }),
   'account-in': () => accountDo(async () => {
     const used = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(await askAccount('in', {})) });
-    await askAccount('in/done', { response: used.toJSON(), stay: dialog.querySelector('#account-stay')?.checked ?? accountStay });
-    await showAccount();
-  }),
+    await signedIn((await askAccount('in/done', { response: used.toJSON(), stay: accountStay })).callsign);
+  }, note => (accountNext ? showAccountAgain : showAccount)(note)),
   'account-make': button => accountDo(async () => {
     const ask = { callsign: button.dataset.name, password: accountMail?.password || dialog.querySelector('#account-password')?.value };
     if (accountMail?.fresh) await askAccount('code/new', { ...ask, ticket: accountMail.ticket, stay: accountStay });
     else await makePasskey(ask, { stay: accountStay });
     await showAccount('Welcome. This is your account.');
   }, orNewCode(showNewAccount)),
-  'account-add': () => accountDo(async () => { await makePasskey({}); await showAccount('The new passkey works from now on.'); }),
+  'account-add': () => accountDo(async () => { await makePasskey({}); await showAccount('The new passkey works from now on.'); },
+    showAccount, () => showAccount('That is you. Now tap Add a passkey once more.')), // Safari wants a tap of its own for each passkey
   'account-export': () => accountDo(async () => {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([JSON.stringify(await askAccount('export', {}), null, 2)], { type: 'application/json' }));
@@ -209,7 +227,8 @@ const ACCOUNT_ACTIONS = {
   }),
   'account-out': () => accountDo(async () => { await askAccount('out', {}); await showAccount('You are signed out.'); }),
   'account-delete': showAccountDelete,
-  'account-delete-now': () => accountDo(async () => { await askAccount('delete', {}); await showAccount('The account is deleted.'); }),
+  'account-delete-now': () => accountDo(async () => { await askAccount('delete', {}); await showAccount('The account is deleted.'); },
+    showAccount, showAccountDelete), // never by itself
 };
 
 const accountLink = () => accountsHere() && { '#account': ACCOUNT_ACTIONS.account, '#privacy': showPrivacy }[location.hash];
