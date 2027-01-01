@@ -1,6 +1,10 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-29 Fix: a duel showed red markers, at times whole mechs, in the fog→solo's radar and muzzle flashes read past sight and a hit marked its shooter; in a duel `updateSenses` reads only units on visible ground, `reveal` on a hit is solo's again. Rsn: user saw markers while closing in; enemies are to be seen only outside the fog. Gate: test/duel.test.js no sensor tells (red: told of an enemy 900 px off, told who hit it)
+
+2026-12-29 Feat: no player against player→**Duel** over a link: two stock lances from opposite corners of a mirrored map, barrels, no NPCs; the battle runs only in a Node referee beside the Go server (`js/duel.js`, `server/referee.js`, `server/duel.go`), each page gets just what its side sees and draws it (`js/duel-client.js`); container `lite`→1 CPU, 512 MB. Rsn: user asked for PvP immune to fog cheats, which lockstep cannot give. Gate: test/duel.test.js (10 planted leaks each noticed; red first: Overcharge beam told to nobody), coop.test.js duels, server/duel_test.go, DUEL_OK
+
 2026-12-29 Feat: star map menu wrapped to 346px and stayed pinned over a phone→five grouped tabs fixed along the bottom (`RUN_TABS`), sub-tabs for lab, heraldry and crew, map moved under Jump, shield opens Logo, seed and Modes in Options. Rsn: user chose the tab bar; bots now walk through the tabs, and the world-names test reads the Jump screen. Gate: test/tabs.test.js, test/browser/tabs.js TABS_OK (red: nav 402px tall at 320px)
 
 2026-12-29 Feat: a new player met every rule at once on Landfall→optional Training tour (`TOUR` missions.js, `LESSONS` tour.js): 11 lessons as `lesson` objectives, each target spawns when asked for; first visit leads with it, later a button on the title; stock lance, no save touched. Rsn: user asked for an intro that explains movement, targeting, powers, line of sight, range, heat and damage. Gate: test/tour.test.js (red first; also red: barrage out of reach shelled the Hare, Raiders killed it alone)

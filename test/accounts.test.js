@@ -16,7 +16,7 @@ beforeEach(() => {
   let DB;
   ({ sqlite: db, DB, rows } = database());
   post = []; logged = []; console.error = (...x) => logged.push(x.map(String).join(' '));
-  env = { SITE, CREATOR_PASSWORD: PASSWORD, DB, KNOCKS: { limit: async () => ({ success: true }) },
+  env = { SITE, CREATOR_PASSWORD: PASSWORD, BATTLES: { seat: async () => ({}) }, DB, KNOCKS: { limit: async () => ({ success: true }) },
     EMAIL_KEY: 'k'.repeat(32), EMAIL: { send: async m => { post.push(m); } }, MAILS: { limit: async () => ({ success: true }) } };
 });
 const everything = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes', 'seats'].map(rows));
@@ -175,7 +175,7 @@ t('the download holds all we keep of the player, and nothing of others', async (
 t('a deleted account is gone from every table at once; only its random number is noted', async () => {
   const { b, key, callsign } = await join(), other = await join(), id = rows('players').find(p => p.callsign === callsign).id;
   await b.ask('new', {}); // an open question names the player too
-  db.exec(`INSERT INTO seats VALUES ('${id}', 'the invite', 'the battle', 1)`);
+  db.exec(`INSERT INTO seats VALUES ('${id}', 'the invite', 'the battle', 1, 'a sign-in')`);
   assert.ok(everything().includes(id));
   assert.equal((await b.ask('delete', {})).status, 200);
   assert.match(b.set, /^__Host-session=; .*Max-Age=0/);
@@ -184,6 +184,22 @@ t('a deleted account is gone from every table at once; only its random number is
   assert.deepEqual(rows('deletions').map(d => [d.player, d.what]), [[id, 'account']]);
   assert.equal((await enter(browser(), key)).status, 400);
   assert.equal((await other.b.ask('me')).callsign, other.callsign);
+});
+
+t('signing in again keeps the battle this browser has; signing in as someone else takes its key along', async () => {
+  const told = [], me = await join(), other = await join(), id = rows('players').find(p => p.callsign === me.callsign).id, mine = () => rows('sessions').find(s => s.player === id).hash;
+  env.BATTLES = { seat: async ask => { told.push(ask); return {}; } };
+  db.exec(`INSERT INTO seats VALUES ('${id}', 'the invite', 'the battle', 5, '${mine()}')`);
+  await enter(me.b, me.key); // proving who it is
+  assert.deepEqual([told.length, rows('seats')[0].session], [0, mine()]);
+  await enter(me.b, other.key);
+  assert.deepEqual(told.map(({ at, ...ask }) => [at > 5, ask]), [[true, { t: 'out', token: 'the battle', name: me.callsign }]]);
+  assert.deepEqual([rows('seats')[0].session, rows('seats')[0].battle], [null, 'the battle']);
+  // a battle server that does not answer keeps nobody signed in
+  db.exec(`UPDATE seats SET player = '${rows('players').find(p => p.callsign === other.callsign).id}', session = '${rows('sessions').find(s => s.player !== id).hash}'`);
+  env.BATTLES.seat = async () => { throw new Error('no answer'); };
+  assert.equal((await me.b.ask('out', {})).status, 200);
+  assert.equal((await me.b.ask('me')).callsign, null);
 });
 
 t('the hourly job drops what has run out, and accounts unused for two years', async () => {

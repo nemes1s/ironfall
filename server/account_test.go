@@ -13,8 +13,14 @@ import (
 
 const heron, owl, wolf = "Grey Heron 42", "Silver Owl 90", "Scarlet Harrier 77" // the last is as long as they get
 
+var claims = time.Now().UnixMilli()
+
 func world(t *testing.T, url string, ask message) message {
 	t.Helper()
+	if ask.At == 0 && ask.T != "ask" { // as the database numbers them
+		claims++
+		ask.At = claims
+	}
 	res, err := http.Post(url+"/seat", "application/json", bytes.NewReader(encode(ask)))
 	if err != nil || res.StatusCode != 200 {
 		t.Fatal(err, res)
@@ -65,7 +71,7 @@ func accountRoom(t *testing.T, duel bool, names ...string) (s *server, url, toke
 func TestOnlyWorldGivesSeatsInAnAccountRoom(t *testing.T) {
 	s, url, token, pages := accountRoom(t, false, heron, owl)
 	forged := pages[1].key[:len(pages[1].key)-3] + "AAA"
-	other := s.seatKey(secret(), 1, owl, time.Now())
+	other := s.seatKey(secret(), 1, owl, claims+1)
 	for what, key := range map[string]string{"no key": "", "forged": forged, "another room's": other} {
 		if m := open(t, s, url, token, key).kind("error"); m.Code != "freed" {
 			t.Fatalf("%s: %+v", what, m)
@@ -244,10 +250,11 @@ func TestASeatKeyFitsOneRoomOnly(t *testing.T) {
 	s, _ := serve(t)
 	now := time.Now()
 	token := strings.Repeat("A", 22)
-	if seat, name := s.seatOf(token, s.seatKey(token, 2, heron, now), now); seat != 2 || name != heron {
-		t.Fatal(seat, name)
+	at := now.UnixMilli()
+	if seat, name, when := s.seatOf(token, s.seatKey(token, 2, heron, at), now); seat != 2 || name != heron || when != at {
+		t.Fatal(seat, name, when)
 	}
-	if seat, name := s.seatOf(token, s.seatKey(token, 1, "", now), now); seat != 1 || name != "" {
+	if seat, name, _ := s.seatOf(token, s.seatKey(token, 1, "", at), now); seat != 1 || name != "" {
 		t.Fatal(seat, name)
 	}
 	if a, b := s.signature(token, []byte("xy")), s.signature(token+"x", []byte("y")); string(a) == string(b) {
@@ -263,11 +270,89 @@ func TestTheServerFillsUpForWorldToo(t *testing.T) {
 	if said := world(t, url, message{T: "open", Token: secret(), Name: owl}); said.Code != "busy" || len(s.rooms) != maxRooms {
 		t.Fatalf("%+v, %d rooms", said, len(s.rooms))
 	}
-	for _, bad := range []string{"", "{", "[]", `{"t":"open"}`, `{"t":"open","token":"x"}`, `{"t":"open","name":"x"}`} {
+	for _, bad := range []string{"", "{", "[]", `{"t":"open"}`, `{"t":"open","token":"x"}`, `{"t":"open","name":"x"}`, `{"t":"open","token":"x","name":"x"}`} {
 		res, err := http.Post(url+"/seat", "", strings.NewReader(bad))
 		if err != nil || res.StatusCode != 400 {
 			t.Fatal(bad, err, res.StatusCode)
 		}
 		res.Body.Close()
+	}
+}
+
+func must(b []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func TestOnlyTheLatestClaimCounts(t *testing.T) {
+	s, url, token, pages := accountRoom(t, false, heron, owl)
+	now := claims
+	other := secret()
+	// A claim that was overtaken gets nothing, and takes nothing away.
+	for _, kind := range []string{"open", "seat", "out"} {
+		if said := world(t, url, message{T: kind, Token: other, Name: owl, At: now - 1}); said.Code != "elsewhere" || said.SeatKey != "" {
+			t.Fatalf("%s: %+v", kind, said)
+		}
+	}
+	if said := world(t, url, message{T: "ask", Token: token, Name: owl}); !said.Seated || len(s.rooms) != 1 {
+		t.Fatalf("%+v", said)
+	}
+	// A newer one gives up the seat in the other room, in the middle of a battle too.
+	pages[0].send(message{T: "start", Mission: 1, Difficulty: "easy"})
+	pages[1].kind("begin")
+	if said := world(t, url, message{T: "open", Token: other, Name: owl}); said.SeatKey == "" {
+		t.Fatalf("%+v", said)
+	}
+	if m := pages[1].kind("error"); m.Code != "moved" {
+		t.Fatal(m)
+	}
+	if said := world(t, url, message{T: "ask", Token: token, Name: owl}); said.Seated {
+		t.Fatal("two seats")
+	}
+	if m := open(t, s, url, token, pages[1].key).kind("error"); m.Code != "moved" {
+		t.Fatal(m)
+	}
+}
+
+func TestClaimsNotedOutsideAreTakenBack(t *testing.T) {
+	s, url, token, pages := accountRoom(t, false, heron, owl)
+	t.Setenv("COOP_GIVEN", string(must(json.Marshal(map[string]int64{s.mark(owl): claims + 1}))))
+	after, err := newServer(s.duels.root, "", s.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, url = restart(t, after)
+	if m := open(t, s, url, token, pages[1].key).kind("error"); m.Code != "moved" || len(s.rooms) != 0 {
+		t.Fatalf("%+v, %d rooms", m, len(s.rooms))
+	}
+	join(t, s, url, token, pages[0].key)
+	s.sweep(time.Now().Add(seatKeyLife + time.Minute))
+	if len(s.given) != 0 {
+		t.Fatal("kept for ever", s.given)
+	}
+}
+
+func TestWhoIsOutKeepsTheSeatAndWhoLeavesDoesNot(t *testing.T) {
+	s, url, token, pages := accountRoom(t, false, heron, owl)
+	for _, kind := range []string{"out", "leave"} {
+		if said := world(t, url, message{T: kind, Token: token, Name: owl}); said.Code != "" || said.SeatKey != "" {
+			t.Fatalf("%s: %+v", kind, said)
+		}
+		if kind == "out" {
+			if m := pages[1].kind("error"); m.Code != "freed" {
+				t.Fatal(m)
+			}
+		}
+		if said := world(t, url, message{T: "ask", Token: token, Name: owl}); said.Seated != (kind == "out") {
+			t.Fatalf("%s: %+v", kind, said)
+		}
+		if m := open(t, s, url, token, pages[1].key).kind("error"); m.Code != "moved" {
+			t.Fatal(kind, m)
+		}
+	}
+	if said := world(t, url, message{T: "out", Token: token, Name: wolf}); said.Seated {
+		t.Fatal("signing out took a seat")
 	}
 }

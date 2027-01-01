@@ -31,7 +31,7 @@ One world all signed-in players share: its borders, raids and duels. The lance w
 | `admin` | `admin.iron-hunger.online` | Status and admin page | Database, `battles` for its status |
 
 - The login cookie belongs to `iron-hunger.online` alone, so browsers never send it to `battle.` or `admin.`.
-- `world` and `admin` call `battles` over a service binding: private, no public address, no extra cost. Built (4a), one call `seat` with three questions: `open` a room, a new key to a `seat`, `ask` whether a player still has one and how long the next battle waits. To come: lances with `open`, the `result`, `status`. The binding leads to a class with no address (`Rooms` in `worker.mjs`). `battles` never learns an account, an email or a cookie, and calls nobody.
+- `world` and `admin` call `battles` over a service binding: private, no public address, no extra cost. Built (4a), one call `seat`: `open` a room, a new key to a `seat`, `ask` whether a player still has one and how long the next battle waits, `out` (signed out) and `leave` (account deleted). To come: lances with `open`, the `result`, `status`. The binding leads to a class with no address (`Rooms` in `worker.mjs`). `battles` never learns an account, an email or a cookie, and calls nobody.
 - `gate.mjs` accepts one named origin, `https://iron-hunger.online`. Only `world` opens rooms. The gate keeps a list of them for 7 days and refuses a `/ws` to any other before the container starts. An invite link names the room by another name than the gate knows, so a link alone gets no further either.
 - `npm run coop` has no gate and no accounts, as now: for your own network and the tests.
 - Every deploy does `battles` first, then `world`: their builds must match. A deploy restarts running battles, so a change to accounts or admin alone must leave them be (stage 5).
@@ -113,7 +113,7 @@ Open the game on another device or in another window while you have a battle, an
 ## Limits
 | What | Limit |
 |---|---|
-| Battles of any kind | Account only. One at a time for each player: the database has one row for each, and of two requests at once only the first can change it |
+| Battles of any kind | Account only. One at a time for each player: the database has one row for each and numbers the claims to a seat; the battle server honours only the latest and gives up any other seat |
 | Raids and duels | The next one may begin 5 minutes after the last began. Void ones do not count. Kept in the battle server's memory: it alone knows when a battle began, and it sleeps only after 10 idle minutes |
 | Contract battles | One new one a minute, 30 minutes and 256 KB of orders at most. Orders may not be ahead of the clock, so a battle cannot be sent faster than it can be fought |
 | Lobbies opened | 5 a minute for each player |
@@ -198,7 +198,7 @@ A duel between two accounts, from a list everyone sees or by link.
 | `runs` | `player`, `rev`, `world`, `hex`, `walk`, `data` (JSON, 14–18 KB) |
 | `worlds` | `id`, `rev`, `own`, `holder`, `drifted` (day) |
 | `rooms` | `id`, `kind` (contract, raid, duel), `setup` (seed, difficulty or tier, build), `orders`, `began`, `until` |
-| `seats` | Built: `player` (one row each), `room` (what the invite names), `battle` (the room in `battles`), `opened`. Dropped after a day. Later: `lance` (as it went in), `stake`, `page` (which one has it) |
+| `seats` | Built: `player` (one row each), `room` (what the invite names), `battle` (the room in `battles`), `opened` (when, and the number of the claim), `session` (which sign-in has it). Dropped after a day. Later: `lance` (as it went in), `stake`, `page` (which one has it) |
 | `played` | `day`, `seconds`: battle replayed today, for the daily total |
 | `deletions` | `player`, `what` (account or email), `at`: random id only |
 
@@ -214,7 +214,8 @@ Little, but not nothing: a hash we hold the key to is still personal data (GDPR 
 |---|---|---|
 | Email, as a keyed hash | `players` | Removed by the player or on request |
 | Passkey public key, callsign, run, day last seen | Database | Account deleted |
-| Which battle with others the player was in last, and when it was opened or joined | `seats` | A day |
+| Which battle with others the player was in last, when it was last opened, joined or taken over, and by which sign-in | `seats` | A day |
+| A keyed hash of a callsign and when it last claimed a seat, so that older seat keys stay worthless | The battle Worker's storage | 12 hours, also after the account is deleted |
 | Callsigns in a battle | The battle server, in memory | It sleeps, 10 minutes after the last visit |
 | Deleted rows in database backups | D1 Time Travel, cannot be turned off | 30 days |
 | Email a code was sent to, as a keyed hash | `codes`, also for people who never finish | 2 hours |

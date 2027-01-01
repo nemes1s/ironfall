@@ -131,7 +131,7 @@ test('nothing in the container setup opens a way in or out', () => {
   assert.doesNotMatch(worker + fs.readFileSync(path.join(root, 'server/cloudflare/gate.mjs'), 'utf8'), /CREATOR_PASSWORD|cookie/i);
   assert.match(worker, /enableInternet: false/);
   assert.match(worker, /instance: \{ vcpu: 1, memoryMib: 512, diskMb: 2000 \}/); // memory is paid for while awake, used or not
-  assert.match(worker, /env: { COOP_KEY: key }/); // or a crash would end running battles
+  assert.match(worker, /env: { COOP_KEY: await this\.key\(\), COOP_GIVEN: /); // or a crash would end running battles
   assert.doesNotMatch(worker, /interceptOutbound|enableInternet: true/);
   assert.doesNotMatch(worker, /inspect\(\)[^']*\.image/, 'a differently spelled image name once ended running battles');
   assert.match(fs.readFileSync(path.join(root, 'server/cloudflare/Dockerfile'), 'utf8'), /FROM gcr\.io\/distroless\/nodejs22-debian12:nonroot\n[^]*USER 65532/);
