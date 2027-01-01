@@ -145,9 +145,16 @@ function fitShipStore(uid, mount) {
   return true;
 }
 
+// Why everything aboard does not fit in another hull, or ''. It comes with stock berths.
+function shipTooSmall(next) {
+  const mechs = campaign.hangar?.length ?? 0, hands = campaign.crew?.length ?? 0;
+  if (mechs > next.hangar) return `Room for ${next.hangar} mechs, you have ${mechs}`;
+  return hands > next.berths ? `Room for ${next.berths} crew, you have ${hands}` : '';
+}
+
 function buyShip(id) {
   const next = SHIPS[id];
-  if (!next || id === campaign.ship.hull || campaign.credits < next.price) return false;
+  if (!next || id === campaign.ship.hull || campaign.credits < next.price || shipTooSmall(next)) return false;
   const old = SHIPS[campaign.ship.hull];
   campaign.credits -= next.price;
   campaign.credits += Math.floor((old.price || 0) / 2);
@@ -218,7 +225,8 @@ function showShipYard() {
       <h3>${s.name}</h3>
       <span>${s.brief}</span>
       <small>Hull ${s.hull} · ${formatCredits(s.price)}</small>
-      <button class="start-button" data-action="buy-ship" data-ship="${s.id}" ${campaign.credits < s.price || s.id === hull.id ? 'disabled' : ''}>Buy hull</button>
+      ${s.id !== hull.id && shipTooSmall(s) ? `<small>${shipTooSmall(s)}</small>` : ''}
+      <button class="start-button" data-action="buy-ship" data-ship="${s.id}" ${campaign.credits < s.price || s.id === hull.id || shipTooSmall(s) ? 'disabled' : ''}>Buy hull</button>
     </article>`).join('');
   const repair = shipRepairCost();
   const modShare = campaign.ship.condition[shipMount] ?? 1;

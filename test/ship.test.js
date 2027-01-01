@@ -166,3 +166,24 @@ test('each hull silhouette is a drawn ship, not a handful of boxes', () => {
     assert.ok(row.curves >= 2, `${id} has ${row.curves} curves`);
   }
 });
+
+test('a hull too small for the mechs or the crew aboard is not sold, and the yard says why', () => {
+  const g = loadGame();
+  const got = json(g, `(() => {
+    startRun(3);
+    campaign.ship = blankShip('hauler'); campaign.credits = 1e5;
+    const buy = (mechs, hands) => {
+      campaign.ship = blankShip('hauler'); campaign.hangar = []; campaign.crew = [];
+      for (let i = 0; i < mechs; i++) addHangarMech('raider');
+      campaign.crew = Array.from({ length: hands }, (_, i) => makeCrew({ seed: 3, i }));
+      const credits = campaign.credits; showShipYard();
+      const card = dialog.innerHTML.split('<article class="hull-card').find(c => c.includes('data-ship="cutter"'));
+      const sold = buyShip('cutter');
+      return { sold, paid: credits !== campaign.credits, off: /data-ship="cutter" disabled/.test(card), why: /Room for[^<]*/.exec(card)?.[0] ?? '' };
+    };
+    return { mechs: buy(6, 0), hands: buy(1, 4), fits: buy(5, 3) };
+  })()`);
+  assert.deepEqual(got.mechs, { sold: false, paid: false, off: true, why: 'Room for 5 mechs, you have 6' });
+  assert.deepEqual(got.hands, { sold: false, paid: false, off: true, why: 'Room for 3 crew, you have 4' });
+  assert.deepEqual(got.fits, { sold: true, paid: true, off: false, why: '' });
+});

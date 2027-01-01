@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Fix: the yard sold a hull with fewer bays or berths than mechs or crew aboard→`shipTooSmall` refuses it and the card says what has to go. Rsn: review. Gate: test/ship.test.js (red first)
+
 2027-01-01 Fix: `npm run autoloop` committed, reset and cleaned the folder it was started in, so edits made there meanwhile were lost or ended up in its commits→it runs itself in a git worktree on its branch and brings the reports back; the tree need not be clean. Rsn: review. Gate: autoloop:selftest, where someone edits during each round (red: old loop)
 
 2027-01-01 Fix: drawing a wreck's scorch mark took 16 numbers from the battle's `random()`, so a picture decided what came next→`markWreck` draws with `fxRandom`. Rsn: review. Gate: test/regressions.test.js scorch mark (red first), playtest:quick
@@ -76,5 +78,3 @@
 2026-12-30 Fix: Shift with 1–4 never added a mech, as Shift turns the 2 key into '@'→the number is read from `e.code`; a held number no longer selects again, so letting go of Shift first keeps the others; Add card in the help. Rsn: user asked for 1, Shift+3, Shift+4. Gate: test/hud.test.js a number picks a mech (red first: only mech 1)
 
 2026-12-30 Feat: the Silent button showed a muted speaker, which reads as sound off→a crossed radar dish (`#cmds` index.html). Rsn: user asked. Gate: none, a drawing: checked by eye at button size, STYLE_PIXELS_OK at 1280 and 390
-
-2026-12-30 Feat: controls help was one flat run of 23 cards→"Controls and info": `HELP` groups them under Selection, Orders, Systems, Screen, Mechs, Field, side by side where there is room; Torso card dropped. Rsn: user asked for categories, that name, and no torso. Gate: test/style.test.js controls help per category (red first), STYLE_PIXELS_OK at 1280 and 390
