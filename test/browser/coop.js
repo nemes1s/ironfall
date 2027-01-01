@@ -10,7 +10,7 @@ const { apart, signIn } = require('./apart');
 (async () => {
   const shots = process.argv[2], hosts = await apart(), { go } = hosts;
   let failed = null;
-  const crash = async () => { go.crash(); await sleep(2500); await go.up(); };
+  const crash = async () => { go.crash(); await sleep(2500); hosts.battles.container.running = false; }; // the next page to knock starts it again
   const [a, b, c] = await Promise.all([openBrowser({ width: 1280, height: 800 }), openBrowser({ width: 390, height: 664 }), openBrowser({ width: 1280, height: 800 })]);
   const until = async (what, page, code, tries = 200) => {
     for (let i = 0; !await page.evaluate(code).catch(() => false); i++) {
@@ -89,6 +89,7 @@ const { apart, signIn } = require('./apart');
     await until('taken back', b, `!!coop?.begun && phase === 'play' && coop.turns.length < 4`);
     await until('the other device is told', c, `coop === null && !!document.querySelector('[data-action="coop-here"]')`);
     // The server dies and comes back: the browsers bring the battle back.
+    if (hosts.battles.starts !== 1) throw new Error('expected one server start before the crash, got ' + hosts.battles.starts);
     const was = await a.evaluate('coop.turn');
     await crash();
     for (const p of [a, b]) await until('the battle after a crash', p, `coop.tries === 0 && coop.room.phase === 'battle' && overlay.hidden && phase === 'play' && coop.turn > ${was} + 20`);
@@ -116,7 +117,7 @@ const { apart, signIn } = require('./apart');
     // That was less than five minutes ago.
     await press(b, 'duel-create');
     await until('made to wait', b, `/The next battle can begin in [0-4]:\\d\\d/.test(document.querySelector('#dialog').textContent)`);
-    if (hosts.battles.starts !== 1) throw new Error('the server was started ' + hosts.battles.starts + ' times');
+    if (hosts.battles.starts !== 2) throw new Error('expected one restart after the crash, got ' + (hosts.battles.starts - 1));
     const errors = [a, b, c].flatMap(p => p.errors);
     if (errors.length) throw new Error(errors.join('; '));
   } catch (e) { failed = e; }

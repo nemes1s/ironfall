@@ -68,6 +68,8 @@ First version uses the three campaign missions with stock mechs. It never reads 
 | One place for each | Account | Browser |
 
 - **Another window or device** (`POST /api/battle`, asked when the game opens while signed in): the seat gets a new key, the old one stops working, its page is told `moved` and dropped. It says so and offers **Play here**; it never comes back by itself. That goes for an open lobby too. Without accounts the same happens between two windows of one browser.
+- Every claim to a seat has a number that only goes up for its player (`seats.opened`). The battle server honours the latest one, in whatever room, and gives up any seat from before it: so nobody has two seats, whichever request arrives first.
+- Signing out takes the key of this browser's seat along; the seat waits for the player's next sign-in. Deleting the account gives it up.
 - One battle at a time for each account, and the next may begin 5 minutes after the last began. A battle lost with the server, or whose referee failed, does not count. The five minutes are kept in the battle server's memory (`room.fought`), so a restart forgets them.
 - In the lobby a closed page's place is free again after 30–40 s; the first place waits 10 minutes, as its phone may be off sending the link.
 - Names: 20 characters at most, cleaned of markup and invisible characters again by each page.
@@ -95,7 +97,7 @@ First version uses the three campaign missions with stock mechs. It never reads 
 
 The page opens `/ws?room=<the room's name in the battle server>`: the door lets in only rooms `world` opened.
 
-Rooms are created with `POST /rooms` → `{token, seatKey}`, or by `world` with `POST /seat {t, token, name, duel}` → `{seatKey, duel, seated, rest, code}`: `open` a room, a new key to a `seat`, or `ask` whether someone still has one. The door lets neither through; `world` reaches `/seat` over its service binding (`Rooms` in `worker.mjs`).
+Rooms are created with `POST /rooms` → `{token, seatKey}`, or by `world` with `POST /seat {t, token, name, at, duel}` → `{seatKey, duel, seated, rest, code}`: `open` a room, a new key to a `seat`, `ask` whether someone still has one, send the page of someone who signed `out` away, or make them `leave`; `at` is the number of the claim. The door lets neither through; `world` reaches `/seat` over its service binding (`Rooms` in `worker.mjs`).
 
 ### Turns
 - 1 turn = 6 ticks of `update(1/60)`. A client runs turn `n` only once it has it.
@@ -112,6 +114,7 @@ Rooms are created with `POST /rooms` → `{token, seatKey}`, or by `world` with 
 
 ### The server restarts
 1. A seat key is signed (HMAC over room, seat, time and callsign; good for 12 h), so a server that forgot the room still knows whose seat it is. The link alone brings nothing back.
+   - A key that was replaced, or whose player signed out, stays worthless: the Worker notes each player's latest claim for 12 h and starts the server with them (`COOP_GIVEN`). Players are noted as a keyed hash of the callsign.
 2. Each returning browser is sent `recover` and answers `restore` with its copy, run up to its last turn. When all who were there have answered, or after 5 s, the furthest copy goes to everyone and turns go on from it.
 3. Later arrivals get their seat back as after any lost connection. An ended battle, or a lobby someone new has joined, takes no copies.
 4. The signing key: `server/.coop-key` for `npm run coop`; on Cloudflare the Worker makes it and keeps it in the Durable Object, and passes it as `COOP_KEY`. Lose it and running battles end at the next restart.
@@ -157,7 +160,7 @@ Two Workers. `world`, at `iron-hunger.online`, is the page: static files, and un
 
 | Direction | Allowed |
 |---|---|
-| In | `gate.mjs`: `/ws` for a room `world` opened in the last 7 days and `POST /awake`, both only from the page named in `SITE` (`wrangler.jsonc`), and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). And `world`, over its service binding: `open`, `seat`, `ask`. |
+| In | `gate.mjs`: `/ws` for a room `world` opened in the last 7 days and `POST /awake`, both only from the page named in `SITE` (`wrangler.jsonc`), and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). And `world`, over its service binding: `open`, `seat`, `ask`, `out`, `leave`. |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. It hears callsigns, never an account, an email or a cookie. |
 | Size | One container with 1 CPU and 512 MB, never more. Memory is paid for while awake: the plan covers about 50 hours a month, then half a cent an hour. CPU is paid for as used: about 6 hours of a full CPU are covered, then 7 cents an hour; a duel uses perhaps a fifth of one. 100 hours a month: about $1. A flood that keeps the CPU busy all month: about $55. |

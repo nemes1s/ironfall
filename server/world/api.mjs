@@ -44,11 +44,13 @@ async function signedIn(request, env) {
   if (who && who.seen !== day()) await env.DB.prepare('UPDATE players SET seen = ? WHERE id = ?').bind(day(), who.player).run();
   return who;
 }
-async function enter({ env, who, body }, player, callsign) {
-  const token = random(32), stay = body.stay === true, lasts = stay ? STAY : VISIT;
+async function enter(ask, player, callsign) {
+  const { env, who, body } = ask, token = random(32), fresh = await hash(token), stay = body.stay === true, lasts = stay ? STAY : VISIT;
+  if (who && who.player !== player) await endSession(ask);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(who?.hash ?? ''), // the one this browser had
-    env.DB.prepare('INSERT INTO sessions (hash, player, signed_in, expires) VALUES (?, ?, ?, ?)').bind(await hash(token), player, Date.now(), Date.now() + lasts),
+    env.DB.prepare('INSERT INTO sessions (hash, player, signed_in, expires) VALUES (?, ?, ?, ?)').bind(fresh, player, Date.now(), Date.now() + lasts),
+    env.DB.prepare('UPDATE seats SET session = ? WHERE player = ? AND session = ?').bind(fresh, player, who?.hash ?? ''),
     env.DB.prepare('UPDATE players SET seen = ? WHERE id = ?').bind(day(), player),
   ]);
   return say({ callsign }, 200, { 'set-cookie': `${COOKIE}=${token}; ${COOKIE_RULES}${stay ? `; Max-Age=${STAY / 1000}` : ''}` });
@@ -123,27 +125,36 @@ async function invited({ env, body }) {
 // `seats` has one row for each player: the last battle. Whether it is still on, and how long the next one has to
 // wait, only the battle server knows, so we ask it when it matters. It hears a callsign and nothing else.
 const needsAccount = who => { if (!who) throw new No(401, 'signed out'); };
-const lastSeat = ({ env, who }) => env.DB.prepare('SELECT room, battle FROM seats WHERE player = ?').bind(who.player).first();
+const lastSeat = ({ env, who }) => env.DB.prepare('SELECT room, battle, opened, session FROM seats WHERE player = ?').bind(who.player).first();
 async function battles({ env, who }, t, battle, more) {
   try { return await env.BATTLES.seat({ t, token: battle, name: who.callsign, ...more }); }
   catch (e) { console.error(e); throw new No(503, 'busy'); }
 }
-async function sit(ask, t, { room, battle }, more) {
-  const { code, seatKey, duel = false } = await battles(ask, t, battle, more);
-  if (code) throw new No(409, code);
-  return say({ room, token: battle, seatKey, duel });
+// Notes the claim to a seat, then makes it. Of two at once only the first still finds the row as we read it, and of
+// two that overtake each other on the way the battle server honours the one with the higher number, in the table too:
+// a player never has two seats. One that is refused needs no undoing: the next time the battle server says there is none.
+async function claim({ env, who }, { room, battle }, last, session = who.hash) {
+  const row = await env.DB.prepare('INSERT INTO seats (player, room, battle, opened, session) VALUES (?, ?, ?, ?, ?) ON CONFLICT (player) DO UPDATE SET room = excluded.room, battle = excluded.battle, opened = max(excluded.opened, seats.opened + 1), session = excluded.session WHERE seats.opened = ? RETURNING opened')
+    .bind(who.player, room, battle, Date.now(), session, last?.opened ?? 0).first();
+  if (!row) throw new No(409, 'elsewhere');
+  return row.opened;
 }
-// Into another room, if the last battle is over and began long enough ago. A seat that is then refused needs no
-// undoing: the next time the battle server says that this player has none.
-async function moveTo(ask, { room, battle }) {
-  const { env, who } = ask, last = await lastSeat(ask);
+async function sit(ask, t, there, last, more) {
+  const at = await claim(ask, there, last), { code, seatKey, duel = false } = await battles(ask, t, there.battle, { at, ...more });
+  if (code) throw new No(409, code);
+  return say({ room: there.room, token: there.battle, seatKey, duel });
+}
+// Another room only if the last battle is over and began long enough ago.
+async function isFree(ask, last) {
   const { seated, rest } = last ? await battles(ask, 'ask', last.battle) : {};
   if (seated) throw new No(409, 'elsewhere');
   if (rest) throw new No(409, 'rest', { rest });
-  // Of two requests at once only the first still finds the row as we read it.
-  const moved = await env.DB.prepare('INSERT INTO seats (player, room, battle, opened) VALUES (?, ?, ?, ?) ON CONFLICT (player) DO UPDATE SET room = excluded.room, battle = excluded.battle, opened = excluded.opened WHERE seats.battle = ? RETURNING room')
-    .bind(who.player, room, battle, Date.now(), last?.battle ?? '').first();
-  if (!moved) throw new No(409, 'elsewhere');
+}
+// This browser signs out: if it has the battle, its key goes too. The seat stays, for the player's next sign-in.
+// A battle server that does not answer stops nobody from signing out.
+async function endSession(ask) {
+  const last = await lastSeat(ask);
+  if (last?.session === ask.who.hash) try { await battles(ask, 'out', last.battle, { at: await claim(ask, last, last, null) }); } catch (e) { if (!(e instanceof No)) throw e; }
 }
 
 const ROUTES = {
@@ -151,8 +162,9 @@ const ROUTES = {
     const { env, who, body } = ask, fresh = { room: random(16), battle: random(16) };
     needsAccount(who);
     if (!(await env.OPENS.limit({ key: who.player })).success) throw new No(429, 'slow down');
-    await moveTo(ask, fresh);
-    return sit(ask, 'open', fresh, { duel: body.duel === true });
+    const last = await lastSeat(ask);
+    await isFree(ask, last);
+    return sit(ask, 'open', fresh, last, { duel: body.duel === true });
   },
 
   async 'POST room/join'(ask) { // from a friend's link
@@ -160,14 +172,15 @@ const ROUTES = {
     needsAccount(who);
     const there = typeof room === 'string' && await env.DB.prepare('SELECT room, battle FROM seats WHERE room = ?').bind(room).first();
     if (!there) throw new No(409, 'gone'); // nobody is in it
-    if ((await lastSeat(ask))?.room !== room) await moveTo(ask, there);
-    return sit(ask, 'seat', there);
+    const last = await lastSeat(ask);
+    if (last?.room !== room) await isFree(ask, last);
+    return sit(ask, 'seat', there, last);
   },
 
   async 'POST battle'(ask) { // the battle this player has, for this window from now on; the one before is out
     needsAccount(ask.who);
     const last = await lastSeat(ask);
-    return last && (await battles(ask, 'ask', last.battle)).seated ? sit(ask, 'seat', last) : say({});
+    return last && (await battles(ask, 'ask', last.battle)).seated ? sit(ask, 'seat', last, last) : say({});
   },
 
   async 'GET me'({ env, who }) {
@@ -284,7 +297,9 @@ const ROUTES = {
     return say({});
   },
 
-  async 'POST out'({ env, who }) {
+  async 'POST out'(ask) {
+    const { env, who } = ask;
+    if (who) await endSession(ask);
     if (who) await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(who.hash).run();
     return gone();
   },
@@ -295,14 +310,17 @@ const ROUTES = {
     return say({ player: (await of('players', 'id'))[0], passkeys: await of('passkeys', 'player'), sessions: await of('sessions', 'player'), codes: await of('codes', 'email_hash', who.email_hash ?? ''), seats: await of('seats', 'player') });
   },
 
-  async 'POST delete'({ env, who }) {
+  async 'POST delete'(ask) {
+    const { env, who } = ask;
     surely(who);
+    const last = await lastSeat(ask);
     await env.DB.batch([ // passkeys, sessions and the seat go with the player
       env.DB.prepare('INSERT INTO deletions (player, what, at) VALUES (?, ?, ?)').bind(who.player, 'account', day()),
       env.DB.prepare('DELETE FROM challenges WHERE player = ?').bind(who.player),
       env.DB.prepare('DELETE FROM codes WHERE email_hash = ?').bind(who.email_hash ?? ''),
       env.DB.prepare('DELETE FROM players WHERE id = ?').bind(who.player),
     ]);
+    if (last) try { await battles(ask, 'leave', last.battle, { at: Math.max(Date.now(), last.opened + 1) }); } catch (e) { if (!(e instanceof No)) throw e; } // deleted all the same
     return gone();
   },
 };

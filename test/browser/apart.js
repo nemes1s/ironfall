@@ -10,7 +10,7 @@ const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
 const listen = (server, host) => new Promise(done => server.listen(0, '127.0.0.1', () => done(`http://${host}:${server.address().port}`)));
 
 async function apart() {
-  const { api } = await import('../../server/world/api.mjs'), go = await goServer(), battles = await battleWorker(go.port, {}), mails = [];
+  const { api } = await import('../../server/world/api.mjs'), go = await goServer(), battles = await battleWorker(go, {}), mails = [];
   const env = { DB: database().DB, OPEN: 'yes', EMAIL_KEY: 'k'.repeat(32), EMAIL: { send: async m => { mails.push(m); } }, KNOCKS: limiter(1e9), MAILS: limiter(1e9), OPENS: limiter(1e9), BATTLES: battles.BATTLES };
   const asked = async q => { // what Cloudflare hands a Worker
     const body = []; for await (const d of q.method === 'POST' ? q : []) body.push(d);
@@ -20,7 +20,8 @@ async function apart() {
   const door = http.createServer(async (q, a) => give(a, await battles.fetch(await asked(q))));
   door.on('upgrade', async (q, socket, head) => {
     socket.on('error', () => {});
-    const r = await battles.door(await asked(q));
+    const r = await battles.door(await asked(q)).catch(() => null); // the server is down
+    if (!r) return socket.destroy();
     if (r instanceof Response) return socket.end(`HTTP/1.1 ${r.status} no\r\n\r\n`);
     http.request({ host: '127.0.0.1', port: go.port, path: new URL(r.url).pathname, headers: { ...Object.fromEntries(r.headers), host: new URL(r.url).host } }).on('upgrade', (i, far, first) => {
       socket.write(`HTTP/1.1 101 Switching Protocols\r\n${i.rawHeaders.map((h, n) => h + (n % 2 ? '\r\n' : ': ')).join('')}\r\n`);

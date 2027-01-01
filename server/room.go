@@ -70,6 +70,8 @@ type message struct {
 	Duel   bool `json:"duel,omitempty"`
 	Seated bool `json:"seated,omitempty"`
 	Rest   int  `json:"rest,omitempty"` // seconds until the next battle may begin
+
+	At int64 `json:"at,omitempty"` // which claim of this player to a seat: the time, in milliseconds
 }
 type command struct {
 	Player int             `json:"player"` // -1: the server itself
@@ -139,7 +141,7 @@ type room struct {
 	owners  []int // whose each mech is now, by seat
 	home    []int // whose each mech was when the battle began
 	emptyAt time.Time
-	newKey  func(seat int, name string) string
+	newKey  func(seat int, name string, at int64) string
 
 	accounts bool                 // opened by the page's own server: it alone gives seats (seatForAccount)
 	fought   map[string]time.Time // callsign -> when its last battle here began
@@ -280,14 +282,15 @@ func (r *room) begun(at time.Time) {
 	}
 }
 
-// account says how an account stands in this room. With `sit` it gets its seat, or a free one, with a new
-// key: a page that had it is sent away, and its key no longer works.
-func (r *room) account(name string, sit bool) message {
+// account says how an account stands in this room. Unless it only asks it gets its seat, or a free one, with a new
+// key: a page that had it is sent away, and its key no longer works. Who is `out` gets no new seat, and nobody
+// hears the key.
+func (r *room) account(ask message) message {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	seat := r.called(name)
+	name, seat := ask.Name, r.called(ask.Name)
 	said := message{T: "seat", Duel: r.duel, Seated: seat >= 0, Rest: int(math.Ceil(r.rest(name).Seconds()))}
-	if !sit {
+	if ask.T == "ask" || ask.T == "out" && seat < 0 {
 		return said
 	}
 	if seat < 0 {
@@ -298,17 +301,34 @@ func (r *room) account(name string, sit bool) message {
 		r.deal()
 	}
 	p := r.players[seat]
-	p.moved()
-	p.key = r.newKey(seat, name)
+	if ask.T == "out" {
+		p.sendAway("freed")
+	} else {
+		p.sendAway("moved")
+	}
+	p.key = r.newKey(seat, name, ask.At)
 	r.away(seat) // until the page that asked is here
-	said.SeatKey = p.key
+	if ask.T != "out" {
+		said.SeatKey = p.key
+	}
 	return said
 }
 
-// moved tells the page in this seat that another one has it now.
-func (p *player) moved() {
+// drop gives up the seat of an account that has gone to another room, or is gone altogether.
+func (r *room) drop(name, code string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if seat := r.called(name); seat >= 0 {
+		r.players[seat].sendAway(code)
+		r.quit(seat)
+	}
+}
+
+// sendAway tells the page in this seat that it has it no longer: another one does (`moved`), or it is to ask for
+// it again (`freed`).
+func (p *player) sendAway(code string) {
 	if p.client != nil {
-		p.client.send(encode(message{T: "error", Code: "moved"}))
+		p.client.send(encode(message{T: "error", Code: code}))
 		time.AfterFunc(time.Second, p.client.drop)
 	}
 }
@@ -346,11 +366,11 @@ func (r *room) join(c *client, key string, signed int, name string) string {
 		if seat, code = r.place(); code != "" {
 			return code
 		}
-		r.players[seat] = &player{key: r.newKey(seat, "")}
+		r.players[seat] = &player{key: r.newKey(seat, "", time.Now().UnixMilli())}
 		r.deal()
 	}
 	p := r.players[seat]
-	p.moved() // the same seat opened again: the newer page has it
+	p.sendAway("moved") // the same seat opened again: the newer page has it
 	p.client, c.seat, c.budget, c.filled = c, seat, ordersPerS, time.Now()
 	c.send(encode(message{T: "seat", SeatKey: p.key}))
 	if r.revived && !r.battle {
@@ -423,10 +443,10 @@ func (r *room) tidy(now time.Time) {
 }
 
 // quit gives the seat up for good. In a battle the next turn hands its mechs over; a duel is lost.
-func (r *room) quit(c *client) {
-	r.players[c.seat] = nil
+func (r *room) quit(seat int) {
+	r.players[seat] = nil
 	if r.referee != nil {
-		r.referee.tell(news{Seat: c.seat, Quit: true})
+		r.referee.tell(news{Seat: seat, Quit: true})
 	}
 	if r.leader() < 0 {
 		r.emptyAt = time.Now()
@@ -500,7 +520,7 @@ func (r *room) receive(c *client, m message) bool {
 			r.snap, r.backlog, r.snapTurn = m.State, r.backlog[m.Turn-r.snapTurn:], m.Turn
 		}
 	case "leave":
-		r.quit(c)
+		r.quit(c.seat)
 		return false
 	case "hash":
 		r.compare(m.Turn, c, m.Hash)
