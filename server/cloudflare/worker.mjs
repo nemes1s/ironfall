@@ -1,8 +1,9 @@
 // Runs the co-op server (server/*.go) in one Cloudflare container with no way out, behind gate.mjs.
-import { DurableObject } from 'cloudflare:workers';
-import { gate, readable } from './gate.mjs';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+import { gate, INSIDE } from './gate.mjs';
 
 const PORT = 8090, IDLE_MS = 10 * 60 * 1000; // as long as the server keeps an empty room
+const KNOWN_MS = 7 * 24 * 60 * 60 * 1000; // a page left open this long is still told that its battle is gone
 
 export class CoopServer extends DurableObject {
   async fetch(request) {
@@ -12,9 +13,23 @@ export class CoopServer extends DurableObject {
       if (pathname === '/awake') return new Response(null, { status: 204 });
       if (pathname === '/status') return new Response('Nobody is playing. The server is asleep.\n', { headers: { 'cache-control': 'no-store' } });
     }
+    return this.inside(request);
+  }
+
+  async inside(request) {
     if (!this.up) await (this.starting ??= this.start().then(() => { this.up = true; }).finally(() => { this.starting = null; }));
     return this.ctx.container.getTcpPort(PORT).fetch(request);
   }
+
+  // `open` a room, a key to a `seat`, or `ask` about one: { t, token, name, duel }, answered by seatForAccount in
+  // server/main.go. Only opening wakes the server: asleep, it has no rooms.
+  async seat(ask) {
+    if (ask.t === 'open') await this.ctx.storage.put('rooms', { ...await this.rooms(), [ask.token]: Date.now() });
+    else if (!this.ctx.container.running) return { code: 'gone' };
+    return (await this.inside(new Request(INSIDE + '/seat', { method: 'POST', body: JSON.stringify(ask) }))).json();
+  }
+  async rooms() { return Object.fromEntries(Object.entries(await this.ctx.storage.get('rooms') ?? {}).filter(([, at]) => at > Date.now() - KNOWN_MS)); }
+  async knows(room) { return Object.hasOwn(await this.rooms(), room); }
 
   async start() {
     const { container, storage } = this.ctx, image = container.images.game;
@@ -30,7 +45,7 @@ export class CoopServer extends DurableObject {
     for (let tries = 0; ; tries++) {
       if (!container.running) throw new Error('the server stopped'); // the next request starts another
       try {
-        const answer = await container.getTcpPort(PORT).fetch('http://ironfall.internal/style.css', { signal: AbortSignal.timeout(1000) });
+        const answer = await container.getTcpPort(PORT).fetch(INSIDE + '/style.css', { signal: AbortSignal.timeout(1000) });
         await answer.body?.cancel();
         if (answer.ok) return;
       } catch {}
@@ -40,15 +55,22 @@ export class CoopServer extends DurableObject {
   }
 }
 
+const only = env => env.COOP.getByName('only'); // one: rooms live in its memory
+
+// For the page's Worker alone, over its service binding (wrangler.world.jsonc): no address leads here.
+export class Rooms extends WorkerEntrypoint {
+  seat(ask) { return only(this.env).seat(ask); }
+}
+
 export default {
   async fetch(request, env) {
-    const inside = await gate(request, env);
-    if (inside instanceof Response) return readable(inside, env);
+    const inside = await gate(request, env, room => only(env).knows(room));
+    if (inside instanceof Response) return inside;
     try {
-      return readable(await env.COOP.getByName('only').fetch(inside), env); // one: rooms live in its memory
+      return await only(env).fetch(inside);
     } catch (e) {
       console.error(e); // the visitor learns nothing
-      return readable(new Response('starting, try again', { status: 503, headers: { 'retry-after': '5' } }), env);
+      return new Response('starting, try again', { status: 503, headers: { 'retry-after': '5' } });
     }
   },
 };

@@ -1,5 +1,5 @@
 // Accounts: sign in with a passkey or a code by email, see what is kept, take it along or delete it. The server's side is
-// server/world/api.mjs, the design docs/ONLINE.md. Until the shared world opens the way in is <site>/#account;
+// server/world/api.mjs, the design docs/ONLINE.md. The way in is a battle with others (coop.js), or <site>/#account;
 // the menu shows an account only to who is signed in.
 
 const accountsHere = () => !!globalThis.COOP_AT; // only the hosted page has them
@@ -8,6 +8,7 @@ let accountBusy = false, accountStay = false;
 let accountMe = null; // what the server said of who is signed in
 let accountMail = null; // signing in by email: { ticket, password, fresh: no account has this address yet }. Lost on a reload, on purpose
 let accountNext = null; // what waits for a fresh sign-in, as [work, back] for accountDo
+let accountThen = null; // where to go once someone has signed in, whoever it is: a battle
 let accountAddress = ''; // as typed, so a mistake can be mended
 const passkeysHere = () => !!globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON;
 
@@ -17,15 +18,17 @@ const ACCOUNT_KEY = 'ironfall-account';
 function rememberAccount(callsign) {
   try { if (callsign) localStorage.setItem(ACCOUNT_KEY, callsign); else localStorage.removeItem(ACCOUNT_KEY); } catch {}
 }
+function knownAccount() {
+  try { return accountsHere() && localStorage.getItem(ACCOUNT_KEY); } catch { return null; }
+}
 function accountButton() {
-  let callsign = null;
-  try { callsign = accountsHere() && localStorage.getItem(ACCOUNT_KEY); } catch {}
+  const callsign = knownAccount();
   return callsign ? `<button class="secondary" data-action="account">Account: ${escapeHtml(callsign)}</button>` : '';
 }
 
 async function askAccount(what, body) {
   const answer = await fetch('/api/' + what, body && { method: 'POST', body: JSON.stringify(body) }), said = await answer.json();
-  if (!answer.ok) throw new Error(said.error);
+  if (!answer.ok) throw Object.assign(new Error(said.error), said);
   return said;
 }
 
@@ -65,6 +68,8 @@ async function accountDo(work, back = showAccount, after = work) {
     else { accountNext = [after, back]; accountAddress = ''; showAccountAgain(); }
   } finally { accountBusy = false; }
 }
+// Everyone who gets to the account, old or new and by whatever way, comes past showAccount: there it goes on.
+function signInFirst(then) { accountThen = then; showAccount(); }
 async function signedIn(callsign) {
   const next = accountNext;
   accountNext = null;
@@ -93,9 +98,10 @@ async function showAccount(note = '') {
   if (me) rememberAccount(me.callsign);
   if (phase !== 'brief' || dialog.innerHTML !== before) return; // the player went on to something else meanwhile
   accountMe = me; accountMail = accountNext = null; accountAddress = '';
+  if (me?.callsign && accountThen) { const go = accountThen; accountThen = null; go(); return; }
   if (!me) { showScreen(`<h1>Account</h1><p>The server does not answer right now. Try again in a minute.</p>${accountBack}`); return; }
   if (!me.callsign) {
-    showScreen(`<h1>Account</h1><p>${note || 'For the shared world, which is not open yet. Until then an account does nothing, and the game needs none.'}</p>
+    showScreen(`<h1>Account</h1><p>${note || (accountThen ? 'Battles with others take an account. Sign in, and you go straight there.' : 'Battles with others take an account. Playing alone needs none.')}</p>
     <div class="actions">${passkeysHere() ? '<button class="start-button" data-action="account-in" data-focus>Sign in with a passkey</button>' : ''}
     <button class="secondary" data-action="account-mail">Sign in with an email code</button>
     <button class="secondary" data-action="account-new">New account</button></div>
@@ -166,10 +172,10 @@ const showAccountDelete = () => showScreen(`<h1>Delete account</h1><p>Your calls
 
 // Keep in step with what server/world stores: docs/ONLINE.md, Privacy.
 const showPrivacy = () => { phase = 'brief'; showScreen(`<h1>Privacy</h1>
-    <p>Playing needs no account, and then we store nothing about you: your progress stays in your own browser. This is about accounts.</p>
+    <p>Playing alone needs no account, and then we store nothing about you: your progress stays in your own browser. Battles with others take one. This is about accounts.</p>
     <h2>Who we are</h2><p>${RUN_BY || 'The name of who runs the game comes here before accounts open to everyone.'} Contact: privacy@iron-hunger.online.</p>
-    <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. If you use email codes: a scrambled fingerprint (keyed hash) of your address, never the address itself; if you only ask for a code, that fingerprint is gone within two hours. We do not ask for your name, and we do not store your network address or device.</p>
-    <h2>Why</h2><p>To sign you in and keep your place in the game (GDPR Art. 6(1)(b)). To stop floods, your network address is counted for one minute and then forgotten (Art. 6(1)(f)). No advertising, no tracking, nothing sold.</p>
+    <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. For a day after you open or join a battle with others: which one, and when. If you use email codes: a scrambled fingerprint (keyed hash) of your address, never the address itself; if you only ask for a code, that fingerprint is gone within two hours. We do not ask for your name, and we do not store your network address or device.</p>
+    <h2>Why</h2><p>To sign you in and keep your place in the game and in a battle (GDPR Art. 6(1)(b)). To stop floods, your network address is counted for one minute and then forgotten (Art. 6(1)(f)). No advertising, no tracking, nothing sold.</p>
     <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box. Until you sign out, your browser also remembers your callsign, to show it on the menu.</p>
     <h2>What others see</h2><p>Your callsign.</p>
     <h2>Who handles it for us</h2><p>Cloudflare hosts the game and sends the codes, so it sees the address a code goes to and keeps it in its mail log for about 30 days. An address that refuses our mail stays on Cloudflare's block list until you ask us to remove it. The database is in the EU; Cloudflare is a US company and works under the EU's standard contractual clauses.</p>
@@ -233,7 +239,7 @@ const ACCOUNT_ACTIONS = {
 
 const accountLink = () => accountsHere() && { '#account': ACCOUNT_ACTIONS.account, '#privacy': showPrivacy }[location.hash];
 // Back on the menu, the address no longer names the screen: or opening the link again would do nothing.
-function leaveAccountLink() { if (accountLink()) history.replaceState(null, '', location.pathname + location.search); }
+function leaveAccountLink() { accountThen = null; if (accountLink()) history.replaceState(null, '', location.pathname + location.search); }
 // True if the page was opened at one of these screens.
 function openAccountLink() {
   const open = accountLink();

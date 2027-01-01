@@ -40,7 +40,7 @@ jobs:
       - run: npm run test:server
       - run: node --test test/gate.test.js
       - run: npm ci --prefix server/world --ignore-scripts
-      - run: node --test test/accounts.test.js
+      - run: node --test test/accounts.test.js test/battles.test.js
       - run: node --test test/duel.test.js # no side is told what it can't see
       - run: node --test test/coop.test.js # alone: it uses the real clock
       - run: npx --yes wrangler@4.177.0 deploy --dry-run # the setup and the image still build
@@ -73,7 +73,7 @@ jobs:
         run: |
           umask 077
           for p in "$CREATOR_PASSWORD" "$STATUS_PASSWORD"; do [ ${#p} -ge 16 ] || { echo "Set CREATOR_PASSWORD and STATUS_PASSWORD, 16+ characters each: docs/MULTIPLAYER.md"; exit 1; }; done
-          jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD, STATUS_PASSWORD: env.STATUS_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
+          jq -n '{STATUS_PASSWORD: env.STATUS_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
           [ ${#EMAIL_KEY} -ge 32 ] || { echo "Set EMAIL_KEY, 32+ characters: docs/MULTIPLAYER.md"; exit 1; }
           jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD, EMAIL_KEY: env.EMAIL_KEY}' > "$RUNNER_TEMP/world.json"
           npm ci --prefix server/world --ignore-scripts
@@ -85,27 +85,19 @@ jobs:
           npx --yes wrangler@4.177.0 d1 migrations apply iron-hunger --remote -c wrangler.world.jsonc
           npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/secrets.json"
           npx --yes wrangler@4.177.0 deploy -c wrangler.world.jsonc --secrets-file "$RUNNER_TEMP/world.json" # second: a page must find battles of its own build
-      - name: The live site plays, opens a room for the owner and refuses others
-        env:
-          CREATOR_PASSWORD: ${{ secrets.CREATOR_PASSWORD }}
-        run: |
+      - name: The live site plays, and opens no battle for who is not signed in
+        run: | # nobody here has an account, so that the container starts has to be seen by hand
           status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
-          for try in $(seq 20); do # the first container can take minutes; 5 tries a minute are allowed
-            made=$(printf %s "$CREATOR_PASSWORD" | status -X POST -H "Origin: $SITE" --data-binary @- "$BATTLES/rooms" || true)
-            echo "room: $made"
-            [ "$made" = 200 ] && break
-            sleep 15
-          done
-          [ "$made" = 200 ]
           for try in $(seq 40); do # the first deploy: someone has to give the page's Worker its address by hand
             curl -sf "$SITE/" | grep -q "COOP_AT = \"$BATTLES\"" && break
             [ "$try" = 40 ] && { echo "$SITE is not the new page: docs/MULTIPLAYER.md, Deploys, step 4"; exit 1; }
             sleep 15
           done
-          [ "$(status -X POST -H 'Origin: https://evil.example' "$BATTLES/rooms")" = 403 ]
+          for what in rooms seat; do [ "$(status -X POST -H "Origin: $SITE" --data '{"t":"open","token":"x","name":"x"}' "$BATTLES/$what")" = 404 ]; done
+          [ "$(status -X POST -H 'Origin: https://evil.example' "$BATTLES/awake")" = 403 ]
           [ "$(curl -s -o /dev/null -w '%{redirect_url}' "$BATTLES/")" = "$SITE/" ]
-          curl -s -o /dev/null -D - -X POST -H "Origin: $SITE" --data-binary wrong "$BATTLES/rooms" | grep -qi "^access-control-allow-origin: $SITE" # or the page could not read the answer
           [ "$(curl -s "$SITE/api/me")" = '{"callsign":null}' ]
+          for what in room room/join battle; do [ "$(status -X POST -H "Origin: $SITE" --data '{}' "$SITE/api/$what")" = 401 ]; done
           [ "$(status -X POST -H "Origin: $SITE" --data '{"callsign":"Grey Heron 42"}' "$SITE/api/new")" = 401 ] # closed: needs the creator password
           [ "$(status -X POST -H 'Origin: https://evil.example' --data '{}' "$SITE/api/in")" = 403 ]
           [ "$(curl -s -X POST -H "Origin: $SITE" --data '{"email":"nobody"}' "$SITE/api/code")" = '{"error":"address"}' ] # sends nothing

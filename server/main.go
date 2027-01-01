@@ -51,33 +51,34 @@ func secret() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// A seat key is random bits, when it was made, which seat, and a signature over those and the
-// room, so a server that has forgotten the room still knows whose seat it was.
-const seatKeyBody = 16 + 8 + 1
+// A seat key is random bits, when it was made, which seat, the callsign if it is an account's, and a
+// signature over those and the room, so a server that has forgotten the room still knows whose seat it was.
+const seatKeyBody = 16 + 8 + 1 // and the callsign
 
 func (s *server) signature(token string, body []byte) []byte {
 	h := hmac.New(sha256.New, s.key)
-	h.Write([]byte(token))
+	fmt.Fprintf(h, "%d:%s", len(token), token)
 	h.Write(body)
 	return h.Sum(nil)
 }
-func (s *server) seatKey(token string, seat int, now time.Time) string {
-	b := make([]byte, 16, seatKeyBody)
+func (s *server) seatKey(token string, seat int, name string, now time.Time) string {
+	b := make([]byte, 16, seatKeyBody+len(name)+sha256.Size)
 	rand.Read(b)
-	b = append(binary.BigEndian.AppendUint64(b, uint64(now.Unix())), byte(seat))
+	b = append(append(binary.BigEndian.AppendUint64(b, uint64(now.Unix())), byte(seat)), name...)
 	return base64.RawURLEncoding.EncodeToString(append(b, s.signature(token, b)...))
 }
 
 // seatOf reads a seat key we signed for this room in the last hours; -1 for any other.
-func (s *server) seatOf(token, key string, now time.Time) int {
+func (s *server) seatOf(token, key string, now time.Time) (seat int, name string) {
 	b, err := base64.RawURLEncoding.DecodeString(key)
-	if err != nil || len(b) != seatKeyBody+sha256.Size || !hmac.Equal(b[seatKeyBody:], s.signature(token, b[:seatKeyBody])) {
-		return -1
+	end := len(b) - sha256.Size
+	if err != nil || end < seatKeyBody || !hmac.Equal(b[end:], s.signature(token, b[:end])) {
+		return -1, ""
 	}
 	if age := now.Sub(time.Unix(int64(binary.BigEndian.Uint64(b[16:])), 0)); age > seatKeyLife || int(b[24]) >= seats {
-		return -1
+		return -1, ""
 	}
-	return int(b[24])
+	return int(b[24]), string(b[seatKeyBody:end])
 }
 
 // signingKey comes from the environment, else from a file made on the first run; with neither,
@@ -228,6 +229,7 @@ func newServer(root, battles string, key []byte) (*server, error) {
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /rooms", s.createRoom)
+	mux.HandleFunc("POST /seat", s.seatForAccount)
 	mux.HandleFunc("GET /ws", s.socket)
 	// Open co-op pages call this so the hosted server is not put to sleep under them.
 	mux.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
@@ -311,7 +313,7 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	token := secret()
 	room := s.newRoom(token)
-	room.players[0] = &player{key: room.newKey(0), left: time.Now()}
+	room.players[0] = &player{key: room.newKey(0, ""), left: time.Now()}
 	room.deal()
 	s.rooms[token] = room
 	key := room.players[0].key
@@ -321,7 +323,34 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) newRoom(token string) *room {
-	return &room{emptyAt: time.Now(), duels: &s.duels, newKey: func(seat int) string { return s.seatKey(token, seat, time.Now()) }}
+	return &room{emptyAt: time.Now(), duels: &s.duels, fought: map[string]time.Time{}, newKey: func(seat int, name string) string { return s.seatKey(token, seat, name, time.Now()) }}
+}
+
+// seatForAccount answers the hosted page's own server, which knows its players by account and tells us only
+// their callsigns: `open` a room, a new key to a `seat`, or `ask` whether someone still has one. The door
+// (gate.mjs) lets nobody else here. Under `npm run coop` nobody asks, and rooms come from createRoom.
+func (s *server) seatForAccount(w http.ResponseWriter, r *http.Request) {
+	var ask message
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1000)).Decode(&ask) != nil || ask.Token == "" || ask.Name == "" {
+		http.Error(w, "not understood", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	room := s.rooms[ask.Token]
+	if room == nil && ask.T == "open" && len(s.rooms) < maxRooms {
+		room = s.newRoom(ask.Token)
+		room.accounts, room.duel = true, ask.Duel
+		s.rooms[ask.Token] = room
+	}
+	s.mu.Unlock()
+	said := message{T: "seat", Code: "gone"}
+	if room != nil {
+		said = room.account(ask.Name, ask.T != "ask")
+	} else if ask.T == "open" {
+		said.Code = "busy"
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(encode(said))
 }
 
 // sweep forgets rooms nobody is in, and lobby places nobody came back to.
@@ -367,9 +396,11 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := s.address(r)
 	s.mu.Lock()
-	room, blocked, seat := s.rooms[hello.Token], s.tally("fail "+ip, 0) >= failsPerMin, s.seatOf(hello.Token, hello.SeatKey, time.Now())
+	room, blocked := s.rooms[hello.Token], s.tally("fail "+ip, 0) >= failsPerMin
+	seat, name := s.seatOf(hello.Token, hello.SeatKey, time.Now())
 	if room == nil && seat >= 0 && len(s.rooms) < maxRooms { // ours, from before a restart
 		room = s.newRoom(hello.Token)
+		room.accounts = name != ""
 		room.revive()
 		s.rooms[hello.Token] = room
 	}
@@ -383,7 +414,7 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := &client{out: make(chan []byte, 512), drop: cancel}
-	if code := room.join(c, hello.SeatKey, seat, cleanName(hello.Name)); code != "" {
+	if code := room.join(c, hello.SeatKey, seat, name); code != "" {
 		if code == "later" { // hang up without a word: the page tries again
 			return
 		}

@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-29 Feat: star map menu wrapped to 346px and stayed pinned over a phone→five grouped tabs fixed along the bottom (`RUN_TABS`), sub-tabs for lab, heraldry and crew, map moved under Jump, shield opens Logo, seed and Modes in Options. Rsn: user chose the tab bar; bots now walk through the tabs, and the world-names test reads the Jump screen. Gate: test/tabs.test.js, test/browser/tabs.js TABS_OK (red: nav 402px tall at 320px)
+
 2026-12-29 Feat: a new player met every rule at once on Landfall→optional Training tour (`TOUR` missions.js, `LESSONS` tour.js): 11 lessons as `lesson` objectives, each target spawns when asked for; first visit leads with it, later a button on the title; stock lance, no save touched. Rsn: user asked for an intro that explains movement, targeting, powers, line of sight, range, heat and damage. Gate: test/tour.test.js (red first; also red: barrage out of reach shelled the Hare, Raiders killed it alone)
 
 2026-12-29 Feat: boards repeated jobs at one difficulty→three distinct jobs at low/mid/high risk, follow-up contracts, 8 priced `CONTRACT_MODS`, threat-budgeted forces with doctrines and faction kit rosters, 6 biomes and 8 carved layouts, intel cards. Rsn: user asked for a deeper generator; pinned tests moved with it (kade roster allowed, hop-2 repro rebuilt as relays, prose golden refreshed, bot shopping test funded, worn-tour regression now ends in a forced cache). Routine pay stays at the old base so one win still buys crew. Gate: test/director.test.js board/modifiers/forces/ground (red: boards repeat a job, biomes: 1)

@@ -1,6 +1,6 @@
 # Online world: design
 
-Status, 2027-01-01: the domain, the two Workers and accounts (passkeys, email codes) are built, the accounts closed to players. The shared world (stage 4) and the admin page are a proposal. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
+Status, 2027-01-01: the domain, the two Workers and accounts (passkeys, email codes) are built, the accounts closed to players, and battles with others need one (4a). The rest of the shared world (stage 4) and the admin page are a proposal. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
 
 One world all signed-in players share: its borders, raids and duels. The lance walks it in real time.
 
@@ -31,8 +31,8 @@ One world all signed-in players share: its borders, raids and duels. The lance w
 | `admin` | `admin.iron-hunger.online` | Status and admin page | Database, `battles` for its status |
 
 - The login cookie belongs to `iron-hunger.online` alone, so browsers never send it to `battle.` or `admin.`.
-- `world` and `admin` call `battles` over a service binding: private, no public address, no extra cost. Four calls: `open` a room (mission, lances, callsigns), a new key to a `seat`, the `result`, `status`. `battles` never learns an account, an email or a cookie, and calls nobody.
-- `gate.mjs` accepts one named origin, `https://iron-hunger.online`. Only `world` opens rooms: `POST /rooms`, its password and typed names go. The gate knows the rooms `world` opened and refuses a `/ws` to any other before the container starts.
+- `world` and `admin` call `battles` over a service binding: private, no public address, no extra cost. Built (4a), one call `seat` with three questions: `open` a room, a new key to a `seat`, `ask` whether a player still has one and how long the next battle waits. To come: lances with `open`, the `result`, `status`. The binding leads to a class with no address (`Rooms` in `worker.mjs`). `battles` never learns an account, an email or a cookie, and calls nobody.
+- `gate.mjs` accepts one named origin, `https://iron-hunger.online`. Only `world` opens rooms. The gate keeps a list of them for 7 days and refuses a `/ws` to any other before the container starts. An invite link names the room by another name than the gate knows, so a link alone gets no further either.
 - `npm run coop` has no gate and no accounts, as now: for your own network and the tests.
 - Every deploy does `battles` first, then `world`: their builds must match. A deploy restarts running battles, so a change to accounts or admin alone must leave them be (stage 5).
 
@@ -107,17 +107,17 @@ A contract battle runs in the player's browser at fixed 1/60 s ticks with the po
 
 ### One device at a time
 Open the game on another device or in another window while you have a battle, and it goes on there. The one before stops and says so, with a button **Play here** to take it back.
-- Raid or duel: `world` asks `battles` for a new key to your seat. The old key stops working and its page is dropped. The server does this today for a second window of the same browser.
+- Raid or duel: `world` asks `battles` for a new key to your seat. The old key stops working and its page is dropped. Built (4a): asked each time the game opens signed in. An open lobby moves too.
 - Contract battle: the new page gets the list, plays it up to where it ends and goes on, at most 10 s back. The old page learns it with the next orders it sends, which are refused.
 
 ## Limits
 | What | Limit |
 |---|---|
-| Battles of any kind | Account only. One at a time for each player: the database allows one open seat |
-| Raids and duels | The next one may begin 5 minutes after the last began. Void ones do not count |
+| Battles of any kind | Account only. One at a time for each player: the database has one row for each, and of two requests at once only the first can change it |
+| Raids and duels | The next one may begin 5 minutes after the last began. Void ones do not count. Kept in the battle server's memory: it alone knows when a battle began, and it sleeps only after 10 idle minutes |
 | Contract battles | One new one a minute, 30 minutes and 256 KB of orders at most. Orders may not be ahead of the clock, so a battle cannot be sent faster than it can be fought |
 | Lobbies opened | 5 a minute for each player |
-| The container | 2 duels and 200 rooms at a time. Full: try later, nothing is paid. Only `world` can wake it |
+| The container | 2 duels and 200 rooms at a time. Full: try later, nothing is paid. Only `world` can wake it, and after a crash a page that has a seat |
 | All replays together | 500 hours of battle a day (a raid counts three times). Then no new battle until the next day (UTC); open ones are still settled |
 | Everything under `/api/` | 60 requests a minute for each network address, as now, and 60 for each player |
 
@@ -176,8 +176,8 @@ A duel between two accounts, from a list everyone sees or by link.
 | `GET world` | Borders, strongholds, open challenges, players: callsign, world, hex, path |
 | `GET run` | The run, brought up to now, and its `rev` |
 | `POST act {rev, do, args}` | The run after the action, new `rev`, borders |
-| `POST room {kind, …}`, `room/join {id}` | Opens or joins a raid or a duel |
-| `POST battle` | Your open battle, for this page from now on: a new key to the seat in `battles`, or the orders so far |
+| `POST room {duel}`, `room/join {room}` | Built: opens or joins a battle → `{room, token, seatKey, duel}`: the invite, the room in `battles`, the key to the seat. Refused: `401 signed out`, `409` with `elsewhere` (another is open), `rest` (and how many seconds), `gone`, `full`, `started`. Raids and tiers add to it |
+| `POST battle` | Built: your open battle, for this page from now on: a new key to the seat in `battles`; `{}` if there is none. Later also the orders so far |
 | `POST orders {page, from, list}` | Adds to them. `409` if another page has the battle now |
 | `GET me`, `GET names`, `POST new`, `new/done`, `in`, `in/done`, `out`, `export`, `delete`, `code`, `code/done`, `code/new`, `email/remove` | Built: sign-in and the player's own data (`server/world/api.mjs`) |
 
@@ -197,12 +197,12 @@ A duel between two accounts, from a list everyone sees or by link.
 | `mails` | `day`, `n`: how many we sent today, for the daily total |
 | `runs` | `player`, `rev`, `world`, `hex`, `walk`, `data` (JSON, 14–18 KB) |
 | `worlds` | `id`, `rev`, `own`, `holder`, `drifted` (day) |
-| `rooms` | `id`, `kind` (contract, raid, duel), `setup` (seed, difficulty or tier, build), `battle` (the room in `battles`), `orders`, `began`, `until` |
-| `seats` | `room`, `player`, `lance` (as it went in), `stake`, `page` (which one has it), `open` (unique for each player) |
+| `rooms` | `id`, `kind` (contract, raid, duel), `setup` (seed, difficulty or tier, build), `orders`, `began`, `until` |
+| `seats` | Built: `player` (one row each), `room` (what the invite names), `battle` (the room in `battles`), `opened`. Dropped after a day. Later: `lance` (as it went in), `stake`, `page` (which one has it) |
 | `played` | `day`, `seconds`: battle replayed today, for the daily total |
 | `deletions` | `player`, `what` (account or email), `at`: random id only |
 
-`passkeys`, `sessions`, `runs` and `seats` go with their player (`ON DELETE CASCADE`). `runs`, `worlds`, `rooms`, `seats`, `played`, `won` and `lost` come with stage 4. A job drops codes older than an hour, expired sessions and questions, rooms two days after they end, and accounts unused for 24 months. No warning can be sent; the privacy page says so.
+`passkeys`, `sessions`, `runs` and `seats` go with their player (`ON DELETE CASCADE`). `runs`, `worlds`, `rooms`, `played`, `won` and `lost` come with the pieces that need them. A job drops codes older than an hour, expired sessions and questions, seats after a day, rooms two days after they end, and accounts unused for 24 months. No warning can be sent; the privacy page says so.
 
 ## Privacy
 Not legal advice; have the text read once by someone who knows the law where you live, and ask about a minimum age.
@@ -214,6 +214,8 @@ Little, but not nothing: a hash we hold the key to is still personal data (GDPR 
 |---|---|---|
 | Email, as a keyed hash | `players` | Removed by the player or on request |
 | Passkey public key, callsign, run, day last seen | Database | Account deleted |
+| Which battle with others the player was in last, and when it was opened or joined | `seats` | A day |
+| Callsigns in a battle | The battle server, in memory | It sleeps, 10 minutes after the last visit |
 | Deleted rows in database backups | D1 Time Travel, cannot be turned off | 30 days |
 | Email a code was sent to, as a keyed hash | `codes`, also for people who never finish | 2 hours |
 | The address itself | Cloudflare's email log | About 30 days |
@@ -296,7 +298,7 @@ Each row is one pull request into `main` that can be tried. 4b, 4c, 4e and 4f ca
 
 | Piece | You can try | Done when |
 |---|---|---|
-| 4a. Battles need an account | Sign in, open a duel or a co-op battle, open the game on your phone: it goes on there | Signed out, no room opens and the container is not woken. No password, no typed name. A second battle is refused while one is open and for 5 minutes after it began. In two real Chromes the second window takes the seat, the first says so and stays out |
+| 4a. Battles need an account. **Built** | Sign in, open a duel or a co-op battle, open the game on your phone: it goes on there | Signed out, no room opens and the container is not woken. No password, no typed name. A second battle is refused while one is open and for 5 minutes after it began. In two real Chromes the second window takes the seat, the first says so and stays out |
 | 4b. Real time on the map | The solo run: tap, watch the lance walk, close the page, come back | A walk read once after 10 minutes ends the same as one read every second. No day is left in the texts or rules. Playtest runs clean |
 | 4c. Raid, alone | A stronghold in the solo run, easy and hard | Playtest's good player wins Easy in 60–95% with four stock mechs, Hard in 30–85% with 16,000 cr. Every stage and the boss can be reached on 200 seeds. You finish one on your phone |
 | 4d. Raid together | Two to four accounts by link, stock mechs | Two real Chromes win one, one of them reloading halfway |
@@ -308,7 +310,7 @@ Each row is one pull request into `main` that can be tried. 4b, 4c, 4e and 4f ca
 | 4j. Repair drone (any time after 4c) | Buy it, take it on a raid | It patches the nearest damaged friend in a test, and the bands of 4c still hold |
 | 5. `admin`, then open | The status page | It answers `403` without Access. An account-only deploy leaves a battle running. Then `OPEN` is `yes` |
 
-Until then the way in is `iron-hunger.online/#account`, and a new account takes the creator password (`OPEN` in `wrangler.world.jsonc`). From 4a on, who taps **Raid** or **Duel** signed out is asked to sign in, and that password does nothing else. It goes when `OPEN` is `yes`.
+Until then the way in is `iron-hunger.online/#account`, and a new account takes the creator password (`OPEN` in `wrangler.world.jsonc`). The other way in is a battle: who opens or joins one signed out is asked to sign in. That password does nothing else. It goes when `OPEN` is `yes`.
 
 Before `OPEN` is `yes`: a name and country in `RUN_BY` (`js/account.js`), the minimum age answered, and `privacy@iron-hunger.online` forwarded to a mailbox someone reads.
 
@@ -325,7 +327,7 @@ Before `OPEN` is `yes`: a name and country in `RUN_BY` (`js/account.js`), the mi
 | Lance worth in the first three battles of a run | 3,500–7,500 cr. Four stock mechs: 7,500; every upgrade on one mech: 8,450 |
 | Pay on a first landing, 60 runs | Half pay at least: low risk 1,570 cr, middle 1,900, high 2,600 |
 | All rules on two copies, one from saved text each time | 2,400 of 2,400 travel and surface actions the same, 1.4 ms each |
-| The same seat opened in a second window, `server/room.go` | The newer page has it, the older is told `moved` and dropped. It needs the seat's key, which only that browser has today |
+| The same seat opened in a second window, `server/room.go` | The newer page has it, the older is told `moved` and dropped (the two-browser test of 4a) |
 | Cloudflare's prices and limits | Read in its documentation: 30 s of CPU a request, 5 minutes if asked for (a long raid's replay needs that); 128 MB of memory |
 
 Assumed, not checked:

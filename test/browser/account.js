@@ -12,7 +12,7 @@ const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this 
   const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); }), site = `http://localhost:${port}`;
   const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', CI: '1' }, where = ['-c', 'wrangler.world.jsonc', '--persist-to', dir];
   const d1 = (...args) => { const r = spawnSync('npx', [...WRANGLER, 'd1', ...args, '--local', ...where], { cwd: root, env, encoding: 'utf8' }); if (r.status) throw new Error(r.stdout + r.stderr); return r.stdout; };
-  const tables = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes', 'deletions'].map(t => JSON.parse(d1('execute', 'iron-hunger', '--json', '--command', `SELECT * FROM ${t}`))[0].results));
+  const tables = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes', 'deletions', 'seats'].map(t => JSON.parse(d1('execute', 'iron-hunger', '--json', '--command', `SELECT * FROM ${t}`))[0].results));
   let log = '', failed = null, b;
   d1('migrations', 'apply', 'iron-hunger');
   const worker = spawn('npx', [...WRANGLER, 'dev', ...where, '--port', port, '--var', `SITE:${site}`, '--var', `CREATOR_PASSWORD:${PASSWORD}`, '--var', `EMAIL_KEY:${'k'.repeat(40)}`], { cwd: root, env, detached: true });
