@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-29 Feat: every contract was one destroy or reach→staged, either/or and deadline objectives, secure/survey/cull kinds, `director.js` waves, patrols and elites, five new jobs and a two-stage extract. Rsn: jobs differed in name more than in play. Gate: test/director.test.js, CONTRACT_PIXELS_OK (red: second stage finished before the first; only 7 jobs)
+
 2026-12-29 Feat: contract jobs were four mirrored campaign clones→`CONTRACT_JOBS` adds raid/hunt/extract, employer `HIRE_JOBS`, layout families, rolled sides, and a depth-6 sensor fit. Rsn: user asked to dramatically improve mission generator depth and variety. Gate: test/contracts.test.js board jobs / layouts / sides / raid hunt extract / late fit (red: four templates, assault roads 4, relays sides 1, raid fell back to bunker)
 
 2026-12-28 Fix: `/status` opened with the creator password, which friends get→its own `STATUS_PASSWORD`, own guess limit; a deploy without both passwords stops before it changes anything. Rsn: user shares the creator password. Gate: test/gate.test.js status page (red first)

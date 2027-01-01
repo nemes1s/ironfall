@@ -1,10 +1,14 @@
-// Accounts: sign in with a passkey, see what is kept, take it along or delete it. The server's side is
+// Accounts: sign in with a passkey or a code by email, see what is kept, take it along or delete it. The server's side is
 // server/world/api.mjs, the design docs/ONLINE.md. Until the shared world opens the way in is <site>/#account;
 // the menu shows an account only to who is signed in.
 
 const accountsHere = () => !!globalThis.COOP_AT; // only the hosted page has them
 const RUN_BY = ''; // name and country of whoever runs the game: the law wants it here before accounts open to all
 let accountBusy = false, accountStay = false;
+let accountMe = null; // what the server said of who is signed in
+let accountMail = null; // signing in by email: { ticket, password, fresh: no account has this address yet }. Lost on a reload, on purpose
+let accountAddress = ''; // as typed, so a mistake can be mended
+const passkeysHere = () => !!globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON;
 
 // The callsign of who is signed in here, so the menu can show it without asking the server on every visit.
 // Only a label: the cookie, which no script can read, does the signing in.
@@ -33,6 +37,14 @@ const ACCOUNT_ERRORS = {
   'too late': 'That took too long. Try again.',
   'signed out': 'You are signed out. Sign in again.',
   'slow down': 'Too many tries. Wait a minute.',
+  address: 'That does not look like an email address.',
+  code: 'That is not the code. Look again.',
+  'code gone': 'That code no longer works. Ask for a new one.',
+  mail: 'The code could not be sent. Check the address, or try again later.',
+  'mail often': 'This address was sent three codes in an hour. Try again later.',
+  'mail full': 'No more codes can be sent today. A passkey still works.',
+  'mail taken': 'Another account uses that address.',
+  last: 'The email is the only way into this account. Add a passkey first.',
   NotAllowedError: 'No passkey was used. Try again when you are ready.',
   InvalidStateError: 'This device already has a passkey for this account. Use another device.',
 };
@@ -55,23 +67,34 @@ const stayField = () => `<label class="stay"><input type="checkbox" id="account-
     <button class="link" data-action="privacy">Privacy</button>`;
 const accountBack = '<button class="link" data-action="modes">Back to menu</button>';
 
+function waysIn({ passkeys, email }) {
+  const keys = passkeys === 1 ? 'One passkey' : `${passkeys} passkeys`;
+  if (!passkeys) return 'A code by email opens this account.';
+  if (email) return `${keys} or a code by email ${passkeys === 1 ? 'opens' : 'open'} this account.`;
+  return passkeys === 1 ? 'One passkey opens this account. Lose it, and the account is lost: add an email, or a second passkey from another device or a security key.' : `${keys} open this account.`;
+}
+
 async function showAccount(note = '') {
   const before = dialog.innerHTML;
-  let me;
-  try { me = globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON ? await askAccount('me') : null; } catch { me = undefined; }
+  let me = null;
+  try { me = await askAccount('me'); } catch {}
   if (me) rememberAccount(me.callsign);
   if (phase !== 'brief' || dialog.innerHTML !== before) return; // the player went on to something else meanwhile
-  if (!me) { showScreen(`<h1>Account</h1><p>${me === null ? 'Accounts need passkeys, and this browser is too old for them, or the page is not on https.' : 'The server does not answer right now. Try again in a minute.'}</p>${accountBack}`); return; }
+  accountMe = me; accountMail = null; accountAddress = '';
+  if (!me) { showScreen(`<h1>Account</h1><p>The server does not answer right now. Try again in a minute.</p>${accountBack}`); return; }
   if (!me.callsign) {
     showScreen(`<h1>Account</h1><p>${note || 'For the shared world, which is not open yet. Until then an account does nothing, and the game needs none.'}</p>
-    <div class="actions"><button class="start-button" data-action="account-in" data-focus>Sign in with a passkey</button>
+    <div class="actions">${passkeysHere() ? '<button class="start-button" data-action="account-in" data-focus>Sign in with a passkey</button>' : ''}
+    <button class="secondary" data-action="account-mail">Sign in with an email code</button>
     <button class="secondary" data-action="account-new">New account</button></div>
     ${stayField()}${accountBack}`);
     return;
   }
   showScreen(`<h1>${me.callsign}</h1><p>${note || `Since ${me.created}.`}</p>
-    <p>${me.passkeys === 1 ? 'One passkey opens this account. Lose it, and the account is lost: add a second one, from another device or a security key.' : `${me.passkeys} passkeys open this account.`}</p>
-    <div class="actions"><button class="start-button" data-action="account-add">Add a passkey</button>
+    <p>${waysIn(me)}</p>
+    <div class="actions">${passkeysHere() ? '<button class="start-button" data-action="account-add">Add a passkey</button>' : ''}
+    <button class="secondary" data-action="account-mail">${me.email ? 'Change the email' : 'Add an email'}</button>
+    ${me.email ? '<button class="secondary" data-action="account-mail-off">Remove the email</button>' : ''}
     <button class="secondary" data-action="account-export">Download my data</button>
     <button class="secondary" data-action="account-out">Sign out</button>
     <button class="secondary" data-action="account-delete">Delete account</button></div>
@@ -80,19 +103,51 @@ async function showAccount(note = '') {
 
 async function showNewAccount(note = '') {
   const { names, closed } = await askAccount('names');
-  showScreen(`<h1>New account</h1><p>${note || 'Pick a callsign. Other players will see it. Your device then makes a passkey, which opens the account from now on.'}</p>
-    ${closed ? '<div class="invite"><input type="password" id="account-password" autocomplete="off" placeholder="Creator password" aria-label="Creator password"></div><p>Until the shared world opens, this takes the creator password.</p>' : ''}
+  const mail = accountMail?.fresh;
+  showScreen(`<h1>New account</h1><p>${note || (mail ? 'No account has this email yet. Pick a callsign to make one. Other players will see it.' : 'Pick a callsign. Other players will see it. Your device then makes a passkey, which opens the account from now on.')}</p>
+    ${closed && !accountMail?.password ? '<div class="invite"><input type="password" id="account-password" autocomplete="off" placeholder="Creator password" aria-label="Creator password"></div><p>Until the shared world opens, this takes the creator password.</p>' : ''}
     <div class="actions">${names.map(n => `<button class="secondary" data-action="account-make" data-name="${n}">${n}</button>`).join('')}</div>
     <button class="link" data-action="account-new">Other callsigns</button>
+    ${mail ? '' : '<button class="link" data-action="account-mail">Use an email instead of a passkey</button>'}
     ${stayField()}<button class="link" data-action="account">Back</button>`);
-  for (const field of dialog.querySelectorAll('.invite input')) field.addEventListener('keydown', e => e.stopPropagation()); // typing is not playing
+  accountFields();
+}
+function accountFields() {
+  for (const field of dialog.querySelectorAll('.invite input')) field.addEventListener('keydown', e => {
+    e.stopPropagation(); // typing is not playing
+    if (e.key === 'Enter') dialog.querySelector('.start-button')?.click();
+  });
 }
 
-const showAccountAgain = () => showScreen(`<h1>Is it you?</h1><p>To be sure, use your passkey once more. Then you have ten minutes.</p>
-    <div class="actions"><button class="start-button" data-action="account-in" data-focus>Use my passkey</button>
+async function showMail(note = '') {
+  const closed = !accountMe?.callsign && (await askAccount('names')).closed;
+  accountMail = null;
+  showScreen(`<h1>Email</h1><p>${note || (accountMe?.callsign ? 'From now on, a code sent to this address opens your account.' : 'Type your address and get a code. New here? The same way makes your account.')}</p>
+    <div class="invite"><input type="email" id="account-email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Email address" aria-label="Email address" value="${escapeHtml(accountAddress)}" data-focus></div>
+    ${closed ? '<div class="invite"><input type="password" id="account-password" autocomplete="off" placeholder="Creator password, for a new account" aria-label="Creator password, for a new account"></div><p>Until the shared world opens, a new account takes the creator password. Without it, only an address that has an account gets a code.</p>' : ''}
+    <div class="actions"><button class="start-button" data-action="account-mail-send">Send me a code</button></div>
+    <p>We use your address to send the code and keep only a scrambled fingerprint of it, to know you next time.</p>
+    <button class="link" data-action="privacy">Privacy</button><button class="link" data-action="account">Back</button>`);
+  accountFields();
+}
+
+function showCode(note = '') {
+  showScreen(`<h1>Your code</h1><p>${note || 'Look for a mail from login@iron-hunger.online. Nothing after a minute? Look in spam.'}</p>
+    <div class="invite"><input type="text" id="account-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6 digits" aria-label="6-digit code" data-focus></div>
+    <p>The code works for ten minutes, and only on this page: leave it open.</p>
+    <div class="actions"><button class="start-button" data-action="account-code">Go on</button></div>
+    <button class="link" data-action="account-mail">Send another code</button><button class="link" data-action="account">Back</button>`);
+  accountFields();
+}
+// A code that has run out is no use on the screen it came from.
+const orNewCode = screen => note => (note === ACCOUNT_ERRORS['code gone'] ? showMail : screen)(note);
+
+const showAccountAgain = () => showScreen(`<h1>Is it you?</h1><p>To be sure, sign in once more. Then you have ten minutes.</p>
+    <div class="actions">${accountMe?.passkeys && passkeysHere() ? '<button class="start-button" data-action="account-in" data-focus>Use my passkey</button>' : ''}
+    ${accountMe?.email ? '<button class="secondary" data-action="account-mail">Use an email code</button>' : ''}
     <button class="secondary" data-action="account">Back</button></div>`);
 
-const showAccountDelete = () => showScreen(`<h1>Delete account</h1><p>Your callsign, passkeys and progress are gone at once. Nobody can bring them back.</p>
+const showAccountDelete = () => showScreen(`<h1>Delete account</h1><p>Your callsign, passkeys, email and progress are gone at once. Nobody can bring them back.</p>
     <p>Your device keeps its half of the passkey. Remove that in your password manager.</p>
     <div class="actions"><button class="secondary" data-action="account" data-focus>Keep it</button>
     <button class="secondary" data-action="account-delete-now">Delete for good</button></div>`);
@@ -101,13 +156,13 @@ const showAccountDelete = () => showScreen(`<h1>Delete account</h1><p>Your calls
 const showPrivacy = () => { phase = 'brief'; showScreen(`<h1>Privacy</h1>
     <p>Playing needs no account, and then we store nothing about you: your progress stays in your own browser. This is about accounts.</p>
     <h2>Who we are</h2><p>${RUN_BY || 'The name of who runs the game comes here before accounts open to everyone.'} Contact: privacy@iron-hunger.online.</p>
-    <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. We do not ask for your name or email address, and we do not store your network address or device.</p>
+    <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. If you use email codes: a scrambled fingerprint (keyed hash) of your address, never the address itself; if you only ask for a code, that fingerprint is gone within two hours. We do not ask for your name, and we do not store your network address or device.</p>
     <h2>Why</h2><p>To sign you in and keep your place in the game (GDPR Art. 6(1)(b)). To stop floods, your network address is counted for one minute and then forgotten (Art. 6(1)(f)). No advertising, no tracking, nothing sold.</p>
     <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box. Until you sign out, your browser also remembers your callsign, to show it on the menu.</p>
     <h2>What others see</h2><p>Your callsign.</p>
-    <h2>Who handles it for us</h2><p>Cloudflare hosts the game. The database is in the EU; Cloudflare is a US company and works under the EU's standard contractual clauses.</p>
-    <h2>How long</h2><p>Until you delete it, or 24 months after you last came. We cannot warn you before that, as we have no address of yours. Copies in backups are gone 30 days later. For 31 days we keep the random number of a deleted account, so that a restored backup cannot bring it back.</p>
-    <h2>Your rights</h2><p>Under Account you can download everything or delete the account, at once. You can also write to us, and complain to your data protection authority.</p>
+    <h2>Who handles it for us</h2><p>Cloudflare hosts the game and sends the codes, so it sees the address a code goes to and keeps it in its mail log for about 30 days. An address that refuses our mail stays on Cloudflare's block list until you ask us to remove it. The database is in the EU; Cloudflare is a US company and works under the EU's standard contractual clauses.</p>
+    <h2>How long</h2><p>Until you delete it, or 24 months after you last came. We cannot warn you before that, as we do not have your address. Copies in backups are gone 30 days later. For 31 days we keep the random number of an account that was deleted, or whose email was removed, so that a restored backup cannot bring it back.</p>
+    <h2>Your rights</h2><p>Under Account you can download everything, remove your email or delete the account, at once. You can also write to us, and complain to your data protection authority.</p>
     <div class="actions"><button class="start-button" data-action="account" data-focus>Account</button></div>${accountBack}`, true); };
 
 async function makePasskey(ask, more) {
@@ -118,16 +173,32 @@ async function makePasskey(ask, more) {
 const ACCOUNT_ACTIONS = {
   account: () => accountDo(showAccount),
   privacy: showPrivacy,
-  'account-new': () => accountDo(showNewAccount),
+  'account-new': () => accountDo(passkeysHere() || accountMail?.fresh ? showNewAccount : showMail),
+  'account-mail': () => accountDo(showMail),
+  'account-mail-send': () => accountDo(async () => {
+    const password = dialog.querySelector('#account-password')?.value;
+    accountAddress = dialog.querySelector('#account-email').value;
+    const { ticket } = await askAccount('code', { email: accountAddress, password });
+    accountMail = { ticket, password };
+    showCode();
+  }, showMail),
+  'account-code': () => accountDo(async () => {
+    const said = await askAccount('code/done', { ticket: accountMail.ticket, code: dialog.querySelector('#account-code').value.replace(/\D/g, ''), stay: accountStay });
+    accountMail.fresh = said.fresh;
+    await (said.fresh ? showNewAccount : showAccount)();
+  }, orNewCode(showCode)),
+  'account-mail-off': () => accountDo(async () => { await askAccount('email/remove', {}); await showAccount('Your email is removed.'); }),
   'account-in': () => accountDo(async () => {
     const used = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(await askAccount('in', {})) });
     await askAccount('in/done', { response: used.toJSON(), stay: dialog.querySelector('#account-stay')?.checked ?? accountStay });
     await showAccount();
   }),
   'account-make': button => accountDo(async () => {
-    await makePasskey({ callsign: button.dataset.name, password: dialog.querySelector('#account-password')?.value }, { stay: accountStay });
+    const ask = { callsign: button.dataset.name, password: accountMail?.password || dialog.querySelector('#account-password')?.value };
+    if (accountMail?.fresh) await askAccount('code/new', { ...ask, ticket: accountMail.ticket, stay: accountStay });
+    else await makePasskey(ask, { stay: accountStay });
     await showAccount('Welcome. This is your account.');
-  }, showNewAccount),
+  }, orNewCode(showNewAccount)),
   'account-add': () => accountDo(async () => { await makePasskey({}); await showAccount('The new passkey works from now on.'); }),
   'account-export': () => accountDo(async () => {
     const link = document.createElement('a');

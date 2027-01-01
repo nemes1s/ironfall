@@ -150,7 +150,8 @@ test('the page is served apart from the battles, and told where they are', () =>
   assert.deepEqual(config.assets.run_worker_first, ['/api/*']); // the game itself stays static files
   for (const k of ['containers', 'durable_objects']) assert.equal(config[k], undefined, k);
   assert.deepEqual(config.vars, { SITE: 'https://iron-hunger.online', OPEN: 'no' });
-  assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD']);
+  assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD', 'EMAIL_KEY']);
+  assert.deepEqual(config.send_email, [{ name: 'EMAIL', allowed_sender_addresses: ['login@iron-hunger.online'] }]);
   assert.deepEqual(config.observability, setup('wrangler.jsonc').observability);
   const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8');
   for (const how of [/deploy --dry-run\b/, /deploy --dry-run -c wrangler\.world\.jsonc/, /deploy --secrets-file [^]*deploy -c wrangler\.world\.jsonc/, /d1 create iron-hunger --jurisdiction eu/]) assert.match(ci, how); // battles first: a page must find its build

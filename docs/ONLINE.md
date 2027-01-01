@@ -1,6 +1,6 @@
 # Online world: design
 
-Status, 2027-01-01: the domain, stages 1 and 2 and passkey accounts (3a) are built, the accounts closed to players; the rest is a proposal. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
+Status, 2027-01-01: the domain, stages 1 and 2 and accounts with passkeys and email codes (3a, 3b) are built, the accounts closed to players; the rest is a proposal. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
 
 One world all signed-in players share: its borders, and where everyone is. Sign-in by passkey or email code. Solo play stays as it is: no account, saved in the browser.
 
@@ -50,7 +50,8 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 - **Email hash**: HMAC-SHA-256 of the address, trimmed and lower-cased, with a key that is a Worker secret, never in the database. A plain hash would not do: anyone can hash a list of known addresses and compare. The address itself is in memory while the code is sent, and in no table or log of ours.
   - We cannot write to players first: no warning before an unused account goes, and news of a data breach goes on the site.
   - `world` and `admin` hold the key, `battles` does not. Key lost or changed: every email sign-in stops working, passkeys go on. Keep a copy in a password manager.
-- Limits: 3 codes an hour per address, 5 a minute per network, and a daily total, so nobody can use us to flood a mailbox. Known and unknown addresses get the same answer.
+- Limits: 3 codes an hour per address, 5 a minute per network, and 100 a day for everybody together, so nobody can use us to flood a mailbox. Known and unknown addresses get the same answer. While accounts are closed, an unknown address gets that answer but no mail, unless the creator password came with it.
+  - The daily total can be used up on purpose: email sign-in then stops until the next day (UTC), passkeys go on.
 - Session: 32 random bytes in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`); the database keeps only its SHA-256. Every `POST` also checks `Origin`.
 - Changing the email, exporting and deleting ask for a sign-in from the last 10 minutes.
 - Where passkeys cannot work (`npm run phone` on a plain IP address, the claude.ai copy) the Online card is hidden. `wrangler dev` on `localhost` has passkeys and a local database.
@@ -75,7 +76,7 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 | `GET world` | Borders, players: callsign, world, hex |
 | `GET run` | The run and its `rev` |
 | `POST act {rev, do, args}` | The run after the action, new `rev`, borders |
-| `GET me`, `GET names`, `POST new`, `new/done`, `in`, `in/done`, `out`, `export`, `delete` | Built: sign-in and the player's own data (`server/world/api.mjs`) |
+| `GET me`, `GET names`, `POST new`, `new/done`, `in`, `in/done`, `out`, `export`, `delete`, `code`, `code/done`, `code/new`, `email/remove` | Built: sign-in and the player's own data (`server/world/api.mjs`) |
 
 - `do` is a name from one table of allowed rules (`travelTo`, `surfMarch`, `takeContract`, …). The page runs the same rule at once, then takes the server's copy.
 - An old `rev` (two tabs, two devices) gets `409` and the current run.
@@ -93,12 +94,13 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 | `passkeys` | `id`, `player`, `public_key`, `counter` |
 | `sessions` | `hash`, `player`, `signed_in`, `expires` |
 | `challenges` | `challenge`, `what`, `player`, `callsign`, `expires`: a question to a passkey, 5 minutes, one answer |
-| `codes` | `browser`, `email_hash`, `code_hmac`, `tries`, `expires` |
+| `codes` | `browser`, `email_hash`, `code_hmac`, `tries`, `proved`, `expires` |
+| `mails` | `day`, `n`: how many we sent today, for the daily total |
 | `runs` | `player`, `rev`, `world`, `hex`, `data` (JSON, about 14 KB) |
 | `worlds` | `id`, `rev`, `own`, `holder` |
 | `deletions` | `player`, `what` (account or email), `at`: random id only |
 
-`passkeys`, `sessions` and `runs` go with their player (`ON DELETE CASCADE`). `email_hash` and `codes` come with 3b, `runs` and `worlds` with stage 4. An hourly job drops codes older than an hour, expired sessions and questions, and accounts unused for 24 months. No warning can be sent; the privacy page says so.
+`passkeys`, `sessions` and `runs` go with their player (`ON DELETE CASCADE`). `runs` and `worlds` come with stage 4. An hourly job drops codes older than an hour, expired sessions and questions, and accounts unused for 24 months. No warning can be sent; the privacy page says so.
 
 ## Privacy
 Not legal advice; have the text read once by someone who knows the law where you live, and ask about a minimum age.
@@ -113,6 +115,7 @@ Little, but not nothing: a hash we hold the key to is still personal data (GDPR 
 | Deleted rows in database backups | D1 Time Travel, cannot be turned off | 30 days |
 | Email a code was sent to, as a keyed hash | `codes`, also for people who never finish | 2 hours |
 | The address itself | Cloudflare's email log | About 30 days |
+| Each mail, whole | Cloudflare's **Email preview**, on for every new domain: must be switched off | 7 days |
 | Address that bounced or reported spam | Cloudflare's suppression list | Until removed by hand |
 | Deletion requests sent by mail | Your own mailbox | Delete them a month after the answer |
 | Network address (IP) | Rate limits only, in memory | 1 minute |
@@ -128,7 +131,7 @@ Never in our database: email address, real name, password, IP address, device, p
 - That exemption covers a cookie that ends with the browser session. EU guidance (WP29 Opinion 04/2012) wants a choice for one that stays. So: a checkbox, off at first.
 
 ### Texts
-The page's own text (`showPrivacy`, `js/account.js`) says what is stored today. This is the one for when email codes and the world are there.
+The page's own text (`showPrivacy`, `js/account.js`) says what is stored today. This is the one for when the world is there.
 
 Under the sign-in buttons:
 > ☐ Keep me signed in (a cookie that stays 30 days)
@@ -192,7 +195,7 @@ New accounts start with a low daily email limit that Cloudflare does not publish
 | 1. Close the two leaks (done) | A test finds no outside host in the page or its Content-Security-Policy; `invocation_logs` is off |
 | 2. `world` and `battles` apart (done) | Two-browser co-op and duel pass across the two addresses |
 | 3a. Passkey accounts, privacy page, download, deletion (done) | Sign-in passes in a real Chrome (virtual authenticator); after a delete no table holds the id, `deletions` aside |
-| 3b. Email codes | Code sign-in passes in a real Chrome. A search of every table never finds the address, and after a delete not its hash |
+| 3b. Email codes (done) | Code sign-in passes in a real Chrome. A search of every table never finds the address, and after a delete not its hash |
 | 3c. `admin` | It answers `403` without Access. An account-only deploy leaves a battle running |
 | 4. Online world | Two browsers share a border flip; a made-up move is refused; an edited save in the browser changes nothing online; page and server agree after every rule in the table |
 | 5. Replayed battles; meeting on a hex opens a co-op or duel | A false win is refused |

@@ -69,11 +69,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CREATOR_PASSWORD: ${{ secrets.CREATOR_PASSWORD }}
           STATUS_PASSWORD: ${{ secrets.STATUS_PASSWORD }}
+          EMAIL_KEY: ${{ secrets.EMAIL_KEY }}
         run: |
           umask 077
           for p in "$CREATOR_PASSWORD" "$STATUS_PASSWORD"; do [ ${#p} -ge 16 ] || { echo "Set CREATOR_PASSWORD and STATUS_PASSWORD, 16+ characters each: docs/MULTIPLAYER.md"; exit 1; }; done
           jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD, STATUS_PASSWORD: env.STATUS_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
-          jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD}' > "$RUNNER_TEMP/world.json"
+          [ ${#EMAIL_KEY} -ge 32 ] || { echo "Set EMAIL_KEY, 32+ characters: docs/MULTIPLAYER.md"; exit 1; }
+          jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD, EMAIL_KEY: env.EMAIL_KEY}' > "$RUNNER_TEMP/world.json"
           npm ci --prefix server/world --ignore-scripts
           # The accounts' database, made once, in the EU: that cannot be changed later. First, so a token without D1 Edit stops here.
           database() { npx --yes wrangler@4.177.0 d1 list --json | jq -r '.[] | select(.name == "iron-hunger") | .uuid'; }
@@ -106,4 +108,5 @@ jobs:
           [ "$(curl -s "$SITE/api/me")" = '{"callsign":null}' ]
           [ "$(status -X POST -H "Origin: $SITE" --data '{"callsign":"Grey Heron 42"}' "$SITE/api/new")" = 401 ] # closed: needs the creator password
           [ "$(status -X POST -H 'Origin: https://evil.example' --data '{}' "$SITE/api/in")" = 403 ]
+          [ "$(curl -s -X POST -H "Origin: $SITE" --data '{"email":"nobody"}' "$SITE/api/code")" = '{"error":"address"}' ] # sends nothing
           [ "$(status "$SITE/server/main.go")" = 404 ]

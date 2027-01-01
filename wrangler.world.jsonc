@@ -9,10 +9,14 @@
   "build": { "command": "go -C server run . -export ../dist -battles https://battle.iron-hunger.online" },
   "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] }, // playing alone runs no code of ours
   "vars": { "SITE": "https://iron-hunger.online", "OPEN": "no" }, // OPEN "yes": anyone may make an account
-  "secrets": { "required": ["CREATOR_PASSWORD"] },
+  "secrets": { "required": ["CREATOR_PASSWORD", "EMAIL_KEY"] }, // EMAIL_KEY lost or changed: every email sign-in stops working
   // The deploy makes the database, in the EU, and fills in its id (.github/workflows/test.yml).
   "d1_databases": [{ "binding": "DB", "database_name": "iron-hunger", "database_id": "filled-in-by-the-deploy", "migrations_dir": "server/world/migrations" }],
-  "ratelimits": [{ "name": "KNOCKS", "namespace_id": "4104", "simple": { "limit": 60, "period": 60 } }], // per address and minute
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@iron-hunger.online"] }],
+  "ratelimits": [ // per network address and minute
+    { "name": "KNOCKS", "namespace_id": "4104", "simple": { "limit": 60, "period": 60 } },
+    { "name": "MAILS", "namespace_id": "4105", "simple": { "limit": 5, "period": 60 } }
+  ],
   "triggers": { "crons": ["17 * * * *"] }, // hourly: drop what has run out
   "observability": { "logs": { "enabled": true, "invocation_logs": false } }
 }

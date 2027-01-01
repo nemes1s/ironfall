@@ -6,6 +6,8 @@ import { home } from '../cloudflare/gate.mjs';
 const MINUTE = 60e3, DAY = 864e5, RECENT = 10 * MINUTE, ANSWER_IN = 5 * MINUTE;
 const STAY = 30 * DAY, VISIT = DAY; // how long a session lasts, with and without "Keep me signed in"
 const MAX_BODY = 20000, MAX_PASSKEYS = 10, MIN_PASSWORD = 16;
+const HOUR = 60 * MINUTE, CODE_LASTS = 10 * MINUTE, CODE_TRIES = 5, CODES_AN_HOUR = 3, MAILS_A_DAY = 100, MIN_KEY = 32;
+const SENDER = { email: 'login@iron-hunger.online', name: 'Iron Hunger' };
 const KINDS = [-7, -257]; // ES256 and RS256: every passkey maker has one of them
 const COOKIE = '__Host-session', COOKIE_RULES = 'Path=/; Secure; HttpOnly; SameSite=Strict';
 
@@ -17,6 +19,12 @@ const newCallsign = () => `${pick(FIRST)} ${pick(SECOND)} ${10 + crypto.getRando
 function isCallsign(text) {
   const [first, second, number, ...more] = typeof text === 'string' ? text.split(' ') : [];
   return FIRST.includes(first) && SECOND.includes(second) && /^[1-9]\d$/.test(number) && !more.length;
+}
+
+function threeCallsigns() {
+  const names = new Set();
+  while (names.size < 3) names.add(newCallsign()); // one that is taken is refused later; there are 81,000
+  return [...names];
 }
 
 class No extends Error { constructor(status, why) { super(why); this.status = status; } } // the answer is no, and why
@@ -32,7 +40,7 @@ const site = env => new URL(env.SITE).hostname;
 async function signedIn(request, env) {
   const token = /(?:^|;\s*)__Host-session=([\w-]{43})(?:;|$)/.exec(request.headers.get('cookie') ?? '')?.[1];
   if (!token) return null;
-  const who = await env.DB.prepare('SELECT s.hash, s.player, s.signed_in, p.callsign, p.created, p.seen FROM sessions s JOIN players p ON p.id = s.player WHERE s.hash = ? AND s.expires > ?').bind(await hash(token), Date.now()).first();
+  const who = await env.DB.prepare('SELECT s.hash, s.player, s.signed_in, p.callsign, p.created, p.seen, p.email_hash FROM sessions s JOIN players p ON p.id = s.player WHERE s.hash = ? AND s.expires > ?').bind(await hash(token), Date.now()).first();
   if (who && who.seen !== day()) await env.DB.prepare('UPDATE players SET seen = ? WHERE id = ?').bind(day(), who.player).run();
   return who;
 }
@@ -70,6 +78,41 @@ async function check(verify, env, challenge, more) {
   throw new No(400, 'passkey');
 }
 
+async function freeCallsign(env, callsign) {
+  if (!isCallsign(callsign)) throw new No(400, 'callsign');
+  if (await env.DB.prepare('SELECT 1 FROM players WHERE callsign = ?').bind(callsign).first()) throw new No(409, 'taken');
+}
+
+// ---- Email codes: the address is used to send one, and never kept or logged ----------------------------
+// Keyed, or anyone with the database could hash a list of known addresses and compare.
+async function keyed(env, text) {
+  if ((env.EMAIL_KEY ?? '').length < MIN_KEY) throw new No(503, 'mail');
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.EMAIL_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return text64(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))));
+}
+const codeHash = (env, ticket, code) => keyed(env, `code:${ticket}:${code}`);
+function address(text) {
+  const email = typeof text === 'string' ? text.trim().toLowerCase() : '';
+  if (email.length > 254 || !/^[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email)) throw new No(400, 'address');
+  return email;
+}
+async function sendCode(env, email, code) {
+  const left = await env.DB.prepare('INSERT INTO mails (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n').bind(day(), MAILS_A_DAY).first();
+  if (!left) throw new No(503, 'mail full');
+  try {
+    await env.EMAIL.send({ to: email, from: SENDER, subject: `${code} is your Iron Hunger code`,
+      text: `Your code: ${code}\n\nType it in on the page that asked for it. It works once, for ten minutes.\n\nYou did not ask for it? Then do nothing: without the code nobody gets in. Never give it to anyone, us included.\n` });
+  } catch (e) {
+    console.error('code not sent:', e.code ?? e.name); // not the message: it can name the address
+    throw new No(502, 'mail');
+  }
+}
+// What goes with an email that is removed or replaced, so that a restored backup cannot bring it back either.
+const forgetEmail = (env, who) => !who.email_hash ? [] : [
+  env.DB.prepare('INSERT INTO deletions (player, what, at) VALUES (?, ?, ?)').bind(who.player, 'email', day()),
+  env.DB.prepare('DELETE FROM codes WHERE email_hash = ?').bind(who.email_hash),
+];
+
 async function invited({ env, body }) {
   if (env.OPEN === 'yes') return;
   const password = env.CREATOR_PASSWORD ?? '';
@@ -80,13 +123,11 @@ const ROUTES = {
   async 'GET me'({ env, who }) {
     if (!who) return say({ callsign: null });
     const { n } = await env.DB.prepare('SELECT count(*) AS n FROM passkeys WHERE player = ?').bind(who.player).first();
-    return say({ callsign: who.callsign, created: who.created, passkeys: n, recent: isRecent(who) });
+    return say({ callsign: who.callsign, created: who.created, passkeys: n, email: !!who.email_hash, recent: isRecent(who) });
   },
 
   async 'GET names'({ env }) {
-    const names = new Set();
-    while (names.size < 3) names.add(newCallsign()); // one that is taken is refused later; there are 81,000
-    return say({ names: [...names], closed: env.OPEN !== 'yes' });
+    return say({ names: threeCallsigns(), closed: env.OPEN !== 'yes' });
   },
 
   // A new account, or one more passkey for the account that is signed in.
@@ -100,8 +141,7 @@ const ROUTES = {
     } else {
       await invited({ env, body });
       ({ callsign } = body);
-      if (!isCallsign(callsign)) throw new No(400, 'callsign');
-      if (await env.DB.prepare('SELECT 1 FROM players WHERE callsign = ?').bind(callsign).first()) throw new No(409, 'taken');
+      await freeCallsign(env, callsign);
       player = random(16);
     }
     const options = await generateRegistrationOptions({
@@ -142,6 +182,58 @@ const ROUTES = {
     return enter(ask, key.player, key.callsign);
   },
 
+  // A code by email: signs in, joins, or adds the address to the account that is signed in.
+  async 'POST code'({ env, who, body, from }) {
+    if (!(await env.MAILS.limit({ key: from })).success) throw new No(429, 'slow down');
+    const email = address(body.email), email_hash = await keyed(env, `email:${email}`);
+    if (body.password) await invited({ env, body });
+    if (who && who.email_hash !== email_hash) surely(who);
+    const ticket = random(32), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'), now = Date.now();
+    const made = await env.DB.prepare('INSERT INTO codes (browser, email_hash, code_hmac, tries, proved, expires) SELECT ?, ?, ?, 0, 0, ? WHERE (SELECT count(*) FROM codes WHERE email_hash = ? AND expires > ?) < ? RETURNING browser')
+      .bind(await hash(ticket), email_hash, await codeHash(env, ticket, code), now + CODE_LASTS, email_hash, now + CODE_LASTS - HOUR, CODES_AN_HOUR).first();
+    if (!made) throw new No(429, 'mail often');
+    // While accounts are closed a stranger's address gets no mail, only the same answer (a little sooner).
+    const welcome = env.OPEN === 'yes' || body.password || who || await env.DB.prepare('SELECT 1 FROM players WHERE email_hash = ?').bind(email_hash).first();
+    if (welcome) await sendCode(env, email, code);
+    return say({ ticket });
+  },
+
+  async 'POST code/done'(ask) {
+    const { env, who, body: { ticket, code } } = ask;
+    if (typeof ticket !== 'string' || typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new No(400, 'code');
+    const browser = await hash(ticket); // the try is counted before the code is looked at, so many at once gain nothing
+    const asked = await env.DB.prepare('UPDATE codes SET tries = tries + 1 WHERE browser = ? AND expires > ? AND tries < ? AND proved = 0 RETURNING email_hash, code_hmac').bind(browser, Date.now(), CODE_TRIES).first();
+    if (!asked) throw new No(400, 'code gone');
+    if (asked.code_hmac !== await codeHash(env, ticket, code)) throw new No(400, 'code');
+    const player = await env.DB.prepare('SELECT id, callsign FROM players WHERE email_hash = ?').bind(asked.email_hash).first();
+    const adding = who && who.email_hash !== asked.email_hash, fresh = !who && !player;
+    if (adding) surely(who);
+    if (adding && player) throw new No(409, 'mail taken');
+    if (!await env.DB.prepare('UPDATE codes SET proved = ? WHERE browser = ? AND proved = 0 RETURNING browser').bind(fresh ? 1 : 2, browser).first()) throw new No(400, 'code gone');
+    if (fresh) return say({ fresh, names: threeCallsigns(), closed: env.OPEN !== 'yes' });
+    if (!adding) return enter(ask, player.id, player.callsign);
+    await env.DB.batch([...forgetEmail(env, who), env.DB.prepare('UPDATE players SET email_hash = ? WHERE id = ?').bind(asked.email_hash, who.player)]);
+    return say({ callsign: who.callsign });
+  },
+
+  async 'POST code/new'(ask) { // a right code, but no account yet: now with a callsign
+    const { env, body: { ticket, callsign } } = ask, player = random(16);
+    await invited(ask);
+    await freeCallsign(env, callsign);
+    const proved = typeof ticket === 'string' && await env.DB.prepare('UPDATE codes SET proved = 2 WHERE browser = ? AND proved = 1 AND expires > ? RETURNING email_hash').bind(await hash(ticket), Date.now()).first();
+    if (!proved) throw new No(400, 'code gone');
+    try { await env.DB.prepare('INSERT INTO players (id, callsign, created, seen, email_hash) VALUES (?, ?, ?, ?, ?)').bind(player, callsign, day(), day(), proved.email_hash).run(); }
+    catch (e) { if (/UNIQUE/.test(e.message)) throw new No(409, 'taken'); throw e; }
+    return enter(ask, player, callsign);
+  },
+
+  async 'POST email/remove'({ env, who }) {
+    surely(who);
+    if (!await env.DB.prepare('SELECT 1 FROM passkeys WHERE player = ?').bind(who.player).first()) throw new No(409, 'last'); // nobody could sign in any more
+    await env.DB.batch([...forgetEmail(env, who), env.DB.prepare('UPDATE players SET email_hash = NULL WHERE id = ?').bind(who.player)]);
+    return say({});
+  },
+
   async 'POST out'({ env, who }) {
     if (who) await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(who.hash).run();
     return gone();
@@ -149,8 +241,8 @@ const ROUTES = {
 
   async 'POST export'({ env, who }) {
     surely(who);
-    const of = async (table, column) => (await env.DB.prepare(`SELECT * FROM ${table} WHERE ${column} = ?`).bind(who.player).all()).results;
-    return say({ player: (await of('players', 'id'))[0], passkeys: await of('passkeys', 'player'), sessions: await of('sessions', 'player') });
+    const of = async (table, column, value = who.player) => (await env.DB.prepare(`SELECT * FROM ${table} WHERE ${column} = ?`).bind(value).all()).results;
+    return say({ player: (await of('players', 'id'))[0], passkeys: await of('passkeys', 'player'), sessions: await of('sessions', 'player'), codes: await of('codes', 'email_hash', who.email_hash ?? '') });
   },
 
   async 'POST delete'({ env, who }) {
@@ -158,6 +250,7 @@ const ROUTES = {
     await env.DB.batch([ // passkeys and sessions go with the player
       env.DB.prepare('INSERT INTO deletions (player, what, at) VALUES (?, ?, ?)').bind(who.player, 'account', day()),
       env.DB.prepare('DELETE FROM challenges WHERE player = ?').bind(who.player),
+      env.DB.prepare('DELETE FROM codes WHERE email_hash = ?').bind(who.email_hash ?? ''),
       env.DB.prepare('DELETE FROM players WHERE id = ?').bind(who.player),
     ]);
     return gone();
@@ -168,7 +261,8 @@ export async function api(request, env) {
   const { pathname } = new URL(request.url), { method, headers } = request, route = pathname.startsWith('/api/') && ROUTES[`${method} ${pathname.slice(5)}`];
   if (!route) return say({ error: 'not found' }, 404);
   if (method === 'POST' && headers.get('origin') !== env.SITE) return say({ error: 'forbidden' }, 403);
-  if (!(await env.KNOCKS.limit({ key: home(headers.get('cf-connecting-ip') ?? 'unknown') })).success) return say({ error: 'slow down' }, 429);
+  const from = home(headers.get('cf-connecting-ip') ?? 'unknown');
+  if (!(await env.KNOCKS.limit({ key: from })).success) return say({ error: 'slow down' }, 429);
   let body = {};
   if (method === 'POST') {
     const text = +(headers.get('content-length') ?? 0) > MAX_BODY ? null : await request.text();
@@ -176,7 +270,7 @@ export async function api(request, env) {
     try { body = JSON.parse(text); } catch { body = null; }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return say({ error: 'not understood' }, 400);
   }
-  try { return await route({ env, body, who: await signedIn(request, env) }); }
+  try { return await route({ env, body, from, who: await signedIn(request, env) }); }
   catch (e) { if (e instanceof No) return say({ error: e.message }, e.status); throw e; }
 }
 
@@ -184,6 +278,8 @@ export async function api(request, env) {
 export const sweep = env => env.DB.batch([
   env.DB.prepare('DELETE FROM challenges WHERE expires < ?').bind(Date.now()),
   env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(Date.now()),
+  env.DB.prepare('DELETE FROM codes WHERE expires < ?').bind(Date.now() + CODE_LASTS - HOUR), // kept an hour for CODES_AN_HOUR
+  env.DB.prepare('DELETE FROM mails WHERE day < ?').bind(day()),
   env.DB.prepare(`INSERT INTO deletions (player, what, at) SELECT id, 'account', ? FROM players WHERE seen < ?`).bind(day(), day(731)),
   env.DB.prepare('DELETE FROM players WHERE seen < ?').bind(day(731)),
   env.DB.prepare('DELETE FROM deletions WHERE at < ?').bind(day(31)), // backups are kept 30 days
