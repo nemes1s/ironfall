@@ -174,8 +174,10 @@ Setup, once:
    gh secret set CLOUDFLARE_API_TOKEN -R $R --env production
    gh secret set CREATOR_PASSWORD -R $R --env production   # 16+ characters; what you type to open a battle
    gh secret set STATUS_PASSWORD -R $R --env production    # 16+ characters, another one; opens /status
+   openssl rand -hex 32 | tee /dev/tty | gh secret set EMAIL_KEY -R $R --env production   # prints it: keep it in a password manager. Lost or changed, every email sign-in stops working
    ```
 4. Merge to `main`. The first deploy makes the Workers; then give each its address by hand (Worker → Settings → Domains & Routes), so the token needs no rights over the domain: `iron-hunger.online` for `world`, `battle.iron-hunger.online` for `ironfall`. To change the password: set the secret again, then re-run the latest deploy.
+5. Email codes: Cloudflare → Compute → Email Service → Email Sending → Onboard Domain → `iron-hunger.online`. Then select the domain → Settings → **Enable email preview** off: it keeps a copy of every mail, address and code, for a week. The deploy neither needs nor checks this, but until it is done no code is sent.
 
 By hand, from the project root (Podman only: first the `export` line in `server/cloudflare/podman.sh`, and `export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`): `npx wrangler deploy`. Leave `world` to GitHub: its deploy fills in the database's id.
 

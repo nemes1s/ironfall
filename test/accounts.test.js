@@ -7,7 +7,8 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const world = path.join(__dirname, '../server/world'), SITE = 'https://play.example', PASSWORD = 'correct horse battery';
 const skip = !fs.existsSync(path.join(world, 'node_modules')) && 'needs: npm ci --prefix server/world';
-let api, sweep, db, env;
+let api, sweep, db, env, post, logged; // post: the emails sent
+const ADDRESS = 'pilot@mail.example';
 before(async () => { if (!skip) ({ api, sweep } = await import('../server/world/api.mjs')); });
 
 // The few calls of Cloudflare's D1 we use, over Node's SQLite.
@@ -20,10 +21,12 @@ beforeEach(() => {
   if (skip) return;
   db = new (require('node:sqlite').DatabaseSync)(':memory:');
   for (const f of fs.readdirSync(path.join(world, 'migrations')).sort()) db.exec(fs.readFileSync(path.join(world, 'migrations', f), 'utf8'));
-  env = { SITE, CREATOR_PASSWORD: PASSWORD, DB: d1(db), KNOCKS: { limit: async () => ({ success: true }) } };
+  post = []; logged = []; console.error = (...x) => logged.push(x.map(String).join(' '));
+  env = { SITE, CREATOR_PASSWORD: PASSWORD, DB: d1(db), KNOCKS: { limit: async () => ({ success: true }) },
+    EMAIL_KEY: 'k'.repeat(32), EMAIL: { send: async m => { post.push(m); } }, MAILS: { limit: async () => ({ success: true }) } };
 });
 const rows = table => db.prepare(`SELECT * FROM ${table}`).all().map(r => ({ ...r }));
-const everything = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges'].map(rows));
+const everything = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes'].map(rows));
 
 // A browser: keeps its cookie, and says where it is.
 function browser(origin = SITE) {
@@ -172,8 +175,8 @@ t('the download holds all we keep of the player, and nothing of others', async (
   assert.equal(data.passkeys[0].id, key.id);
   assert.ok(!JSON.stringify(data).includes(other.key.id) && !JSON.stringify(data).includes(other.callsign));
   // a table added later must be thought of here, and in the delete
-  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%player%' ORDER BY 1`).all().map(r => r.name);
-  assert.deepEqual(tables, ['challenges', 'deletions', 'passkeys', 'players', 'sessions']);
+  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1`).all().map(r => r.name);
+  assert.deepEqual(tables, ['challenges', 'codes', 'deletions', 'mails', 'passkeys', 'players', 'sessions']);
 });
 
 t('a deleted account is gone from every table at once; only its random number is noted', async () => {
@@ -208,8 +211,8 @@ t('the hourly job drops what has run out, and accounts unused for two years', as
 
 t('only our own page may ask, only known questions, not too many, not too long', async () => {
   const { b } = await join();
-  for (const origin of ['https://evil.example', 'https://battle.play.example', 'null', '']) for (const what of ['in', 'new', 'out', 'delete', 'export']) assert.equal((await b.ask(what, {}, { origin })).status, 403, origin + what);
-  for (const what of ['', 'constructor', '__proto__', 'me/', 'names/x', 'players']) { assert.equal((await b.ask(what)).status, 404, what); assert.equal((await b.ask(what, {})).status, 404, what); }
+  for (const origin of ['https://evil.example', 'https://battle.play.example', 'null', '']) for (const what of ['in', 'new', 'out', 'delete', 'export', 'code', 'code/done', 'code/new', 'email/remove']) assert.equal((await b.ask(what, {}, { origin })).status, 403, origin + what);
+  for (const what of ['', 'constructor', '__proto__', 'me/', 'names/x', 'players', 'codes', 'code/']) { assert.equal((await b.ask(what)).status, 404, what); assert.equal((await b.ask(what, {})).status, 404, what); }
   const raw = (url, o) => api(new Request(SITE + url, o), env);
   assert.equal((await raw('/abcdme')).status, 404);
   assert.equal((await raw('/server/main.go')).status, 404);
@@ -221,4 +224,180 @@ t('only our own page may ask, only known questions, not too many, not too long',
   assert.equal((await b.ask('in', {}, { 'cf-connecting-ip': '2001:db8:1:2:aaaa::1' })).status, 429);
   assert.deepEqual(keys, ['2001:db8:1:2::']);
   assert.ok(!JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'deletions'].map(rows)).includes('203.0.113'), 'an address was stored');
+});
+
+// ---- Email codes ---------------------------------------------------------------------------------------
+const codeIn = mail => /\b(\d{6})\b/.exec(mail.text)[1], wrong = code => String((+code + 1) % 1e6).padStart(6, '0');
+// Asks for a code and types it in. Gives what the server said to the code.
+async function byMail(b, email = ADDRESS, more = {}) {
+  const asked = await b.ask('code', { email, ...more });
+  assert.equal(asked.status, 200, asked.error);
+  return { ticket: asked.ticket, code: codeIn(post.at(-1)), ...(await b.ask('code/done', { ticket: asked.ticket, code: codeIn(post.at(-1)), stay: more.stay })) };
+}
+async function joinByMail(b = browser(), email = ADDRESS) {
+  const { ticket, names } = await byMail(b, email, { password: PASSWORD });
+  const made = await b.ask('code/new', { ticket, callsign: names[0], password: PASSWORD });
+  assert.equal(made.status, 200, made.error);
+  return { b, callsign: names[0] };
+}
+
+t('a new player joins with an email code and comes back with another', async () => {
+  const b = browser(), first = await byMail(b, '  Pilot@Mail.Example ', { password: PASSWORD });
+  assert.deepEqual([first.status, first.fresh, first.names.length, first.closed], [200, true, 3, true]);
+  assert.equal(rows('players').length, 0, 'an account before a callsign');
+  assert.equal((await b.ask('code/new', { ticket: first.ticket, callsign: first.names[1], password: PASSWORD })).status, 200);
+  assert.deepEqual(await b.ask('me').then(m => [m.callsign, m.passkeys, m.email]), [first.names[1], 0, true]);
+  const again = browser(), back = await byMail(again);
+  assert.deepEqual([back.callsign, back.fresh], [first.names[1], undefined]);
+  assert.match(again.set, /^__Host-session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  assert.match(await byMail(browser(), ADDRESS, { stay: true }).then(() => 'ok'), /ok/);
+  assert.equal(rows('players').length, 1);
+  assert.deepEqual(post.map(m => m.to), [ADDRESS, ADDRESS, ADDRESS]);
+  assert.equal(post[0].from.email, 'login@iron-hunger.online');
+  assert.doesNotMatch(post[0].text, /https?:/, 'a link in the mail');
+});
+
+t('the address is in no table, answer or log: only a hash nobody can make without our key', async () => {
+  const { b } = await joinByMail();
+  await b.ask('code', { email: 'other@mail.example', password: PASSWORD });
+  env.EMAIL = { send: async m => { throw Object.assign(new Error(`could not deliver to ${m.to}`), { code: 'E_DELIVERY_FAILED' }); } };
+  const failed = await browser().ask('code', { email: ADDRESS });
+  assert.deepEqual([failed.status, failed.error], [502, 'mail']);
+  const all = JSON.stringify(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map(r => rows(r.name))) + JSON.stringify(logged) + JSON.stringify(await b.ask('export', {})) + JSON.stringify(await b.ask('me'));
+  for (const trace of ['pilot', 'mail.example', 'other@', ...post.map(codeIn)]) assert.ok(!all.toLowerCase().includes(trace), trace);
+  assert.match(logged.join(), /E_DELIVERY_FAILED/);
+  const kept = rows('players')[0].email_hash;
+  for (const plain of [sha(ADDRESS), crypto.createHmac('sha256', '').update(ADDRESS).digest()]) assert.notEqual(kept, b64(plain));
+  env.EMAIL_KEY = 'x'.repeat(32); env.EMAIL = { send: async m => { post.push(m); } };
+  assert.equal((await byMail(browser(), ADDRESS, { password: PASSWORD })).fresh, true, 'the hash does not depend on the key');
+});
+
+t('a code works once, for ten minutes, five tries, only where it was asked for', async () => {
+  await joinByMail();
+  db.exec('DELETE FROM codes');
+  const ask = async () => { const { ticket } = await browser().ask('code', { email: ADDRESS }); return { ticket, code: codeIn(post.at(-1)) }; };
+  const done = (ticket, code) => browser().ask('code/done', { ticket, code }).then(r => [r.status, r.error]);
+  const one = await ask();
+  for (const code of [wrong(one.code), '', null, 7, '12345', one.code + '0', {}, [one.code]]) assert.equal((await done(one.ticket, code))[0], 400, JSON.stringify(code));
+  const two = await ask();
+  assert.equal((await done(one.ticket, two.code))[0], 400, 'the code of another browser');
+  for (let i = 0; i < 4; i++) assert.deepEqual(await done(two.ticket, wrong(two.code)), [400, 'code']);
+  assert.equal((await done(two.ticket, two.code))[0], 200, 'the fifth try');
+  assert.deepEqual(await done(two.ticket, two.code), [400, 'code gone'], 'twice');
+  const three = await ask();
+  for (let i = 0; i < 5; i++) await done(three.ticket, wrong(three.code));
+  assert.deepEqual(await done(three.ticket, three.code), [400, 'code gone'], 'a sixth try');
+  db.exec('DELETE FROM codes');
+  const late = await ask();
+  assert.ok(rows('codes')[0].expires <= Date.now() + 10 * 60e3);
+  db.exec(`UPDATE codes SET expires = ${Date.now() - 1}`);
+  assert.deepEqual(await done(late.ticket, late.code), [400, 'code gone'], 'too late');
+  for (const ticket of [undefined, null, '', 7, {}, rows('codes')[0].browser]) assert.equal((await done(ticket, late.code))[0], 400);
+  // the same code twice looks different in the database, or a reader could match it with a code of their own
+  const real = crypto.webcrypto.getRandomValues;
+  globalThis.crypto.getRandomValues = x => (x instanceof Uint32Array ? x.fill(482913) : real.call(crypto.webcrypto, x));
+  try { db.exec('DELETE FROM codes'); assert.equal((await ask()).code, (await ask()).code); } finally { delete globalThis.crypto.getRandomValues; }
+  assert.equal(new Set(rows('codes').map(c => c.code_hmac)).size, 2);
+});
+
+t('nobody can use us to flood a mailbox, and asking does not tell who has an account', async () => {
+  await joinByMail();
+  db.exec('DELETE FROM codes; DELETE FROM mails');
+  const sent = post.length, answers = {};
+  for (const email of [ADDRESS, 'stranger@mail.example']) for (let i = 0; i < 4; i++) { const r = await browser().ask('code', { email }); (answers[email] ??= []).push([r.status, r.error, typeof r.ticket, Object.keys(r).join()]); }
+  assert.deepEqual(answers[ADDRESS], answers['stranger@mail.example']);
+  assert.deepEqual(answers[ADDRESS].map(a => a[0]), [200, 200, 200, 429]);
+  assert.equal(post.length - sent, 3, 'while accounts are closed, a stranger is sent mail');
+  const guess = await browser().ask('code', { email: 'third@mail.example' });
+  assert.deepEqual(await browser().ask('code/done', { ticket: guess.ticket, code: '123456' }).then(r => r.error), 'code');
+  db.exec(`UPDATE codes SET expires = expires - 3600000`);
+  assert.equal((await browser().ask('code', { email: ADDRESS })).status, 200, 'an hour later');
+  // a day's total, for everybody together
+  db.exec(`DELETE FROM codes; UPDATE mails SET n = 100`);
+  const full = post.length, r = await browser().ask('code', { email: ADDRESS });
+  assert.deepEqual([r.status, r.error, post.length], [503, 'mail full', full]);
+  // and per network
+  const keys = []; env.MAILS = { limit: async ({ key }) => { keys.push(key); return { success: false }; } };
+  assert.equal((await browser().ask('code', { email: ADDRESS })).status, 429);
+  assert.deepEqual(keys, ['203.0.113.9']);
+});
+
+t('only an address is an address', async () => {
+  for (const email of ['', 'x', '@x.example', 'a@b', 'a b@x.example', 'a@x.example,b@x.example', 'a@x.example\nBcc: b@x.example', '<a@x.example>', `${'a'.repeat(250)}@x.example`, null, 7, {}, ['a@x.example']])
+    assert.deepEqual(await browser().ask('code', { email, password: PASSWORD }).then(r => [r.status, r.error]), [400, 'address'], JSON.stringify(email));
+  assert.equal(post.length, 0); assert.equal(rows('codes').length, 0);
+});
+
+t('until the world opens, joining by email needs the creator password too', async () => {
+  assert.equal((await browser().ask('code', { email: ADDRESS, password: 'nope' })).status, 401);
+  const b = browser(), { ticket, names: [callsign] } = await byMail(b, ADDRESS, { password: PASSWORD });
+  for (const password of [undefined, '', 'nope']) assert.equal((await b.ask('code/new', { ticket, callsign, password })).status, 401);
+  for (const callsign of ['Jan Jansen', '', null]) assert.equal((await b.ask('code/new', { ticket, callsign, password: PASSWORD })).status, 400);
+  const taken = (await join()).callsign;
+  assert.equal((await b.ask('code/new', { ticket, callsign: taken, password: PASSWORD })).status, 409);
+  assert.equal((await b.ask('code/new', { ticket, callsign, password: PASSWORD })).status, 200, 'a mistake cost the code');
+  assert.equal((await browser().ask('code/new', { ticket, callsign: 'Grey Heron 42', password: PASSWORD })).status, 400, 'two accounts from one code');
+  // a code nobody has typed in yet makes no account
+  const c = browser(), { ticket: unproved } = await c.ask('code', { email: 'new@mail.example', password: PASSWORD });
+  assert.equal((await c.ask('code/new', { ticket: unproved, callsign: 'Grey Heron 42', password: PASSWORD })).status, 400);
+  env.OPEN = 'yes';
+  const open = browser(), { ticket: t2, names } = await byMail(open, 'free@mail.example');
+  assert.equal((await open.ask('code/new', { ticket: t2, callsign: names[0] })).status, 200);
+});
+
+t('an email can be added to a passkey account, changed and removed, but never the last way in', async () => {
+  const { b, key, callsign } = await join(), id = rows('players')[0].id;
+  assert.equal((await b.ask('me')).email, false);
+  assert.equal((await byMail(b)).callsign, callsign);
+  assert.equal((await byMail(browser())).callsign, callsign);
+  const old = rows('players')[0].email_hash;
+  await byMail(b, 'second@mail.example');
+  assert.notEqual(rows('players')[0].email_hash, old);
+  assert.deepEqual(rows('deletions').map(d => [d.player, d.what]), [[id, 'email']], 'a restored backup brings the old one back');
+  assert.ok(!everything().includes(old), 'the old hash is still somewhere');
+  // another player's address cannot be taken, nor by someone who left the page open
+  const other = await join();
+  assert.deepEqual(await byMail(other.b, 'second@mail.example').then(r => [r.status, r.error]), [409, 'mail taken']);
+  db.exec('UPDATE sessions SET signed_in = 1; DELETE FROM codes');
+  assert.deepEqual(await b.ask('code', { email: 'thief@mail.example' }).then(r => [r.status, r.error]), [401, 'again']);
+  assert.deepEqual(await b.ask('email/remove', {}).then(r => [r.status, r.error]), [401, 'again']);
+  await enter(b, key);
+  const { ticket } = await b.ask('code', { email: 'thief@mail.example' }); // asked in time, typed in too late
+  db.exec('UPDATE sessions SET signed_in = 1');
+  assert.deepEqual(await b.ask('code/done', { ticket, code: codeIn(post.at(-1)) }).then(r => [r.status, r.error]), [401, 'again']);
+  await enter(b, key);
+  assert.equal((await b.ask('email/remove', {})).status, 200);
+  assert.equal(rows('players').find(p => p.id === id).email_hash, null);
+  assert.equal(rows('deletions').length, 2);
+  assert.equal((await b.ask('me')).email, false);
+  const only = (await joinByMail(browser(), 'only@mail.example')).b;
+  assert.deepEqual(await only.ask('email/remove', {}).then(r => [r.status, r.error]), [409, 'last']);
+  assert.equal((await browser().ask('email/remove', {})).status, 401);
+});
+
+t('with an email alone, a fresh code proves it is you; then the account can go, hash and all', async () => {
+  const { b, callsign } = await joinByMail(), hash = rows('players')[0].email_hash;
+  db.exec('UPDATE sessions SET signed_in = 1; DELETE FROM codes');
+  assert.equal((await b.ask('delete', {})).error, 'again');
+  assert.equal((await byMail(b)).callsign, callsign);
+  assert.equal(rows('sessions').length, 1);
+  await browser().ask('code', { email: ADDRESS }); // an open code knows the address too
+  const file = await b.ask('export', {});
+  assert.equal(file.player.email_hash, hash);
+  assert.ok(file.codes.length && file.codes.every(c => c.email_hash === hash));
+  assert.ok(everything().includes(hash));
+  assert.equal((await b.ask('delete', {})).status, 200);
+  for (const trace of [hash, callsign]) assert.ok(!everything().includes(trace), trace);
+  assert.ok(!JSON.stringify(rows('deletions')).includes(hash));
+  assert.equal((await byMail(browser(), ADDRESS, { password: PASSWORD })).fresh, true);
+});
+
+t('codes are forgotten within two hours, and no key means no email sign-in', async () => {
+  const { b } = await joinByMail();
+  await sweep(env); assert.equal(rows('codes').length, 1, 'forgotten too soon: the hourly limit needs it');
+  db.exec(`UPDATE codes SET expires = ${Date.now() - 51 * 60e3}; INSERT INTO mails VALUES ('2026-01-01', 9)`);
+  await sweep(env);
+  assert.equal(rows('codes').length, 0); assert.equal(rows('mails').filter(m => m.day === '2026-01-01').length, 0);
+  for (const EMAIL_KEY of [undefined, '', 'short']) { env.EMAIL_KEY = EMAIL_KEY; assert.deepEqual(await browser().ask('code', { email: ADDRESS }).then(r => [r.status, r.error]), [503, 'mail']); }
+  assert.equal((await b.ask('me')).email, true);
 });

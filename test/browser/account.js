@@ -12,10 +12,10 @@ const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this 
   const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); }), site = `http://localhost:${port}`;
   const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', CI: '1' }, where = ['-c', 'wrangler.world.jsonc', '--persist-to', dir];
   const d1 = (...args) => { const r = spawnSync('npx', [...WRANGLER, 'd1', ...args, '--local', ...where], { cwd: root, env, encoding: 'utf8' }); if (r.status) throw new Error(r.stdout + r.stderr); return r.stdout; };
-  const tables = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'deletions'].map(t => JSON.parse(d1('execute', 'iron-hunger', '--json', '--command', `SELECT * FROM ${t}`))[0].results));
+  const tables = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes', 'deletions'].map(t => JSON.parse(d1('execute', 'iron-hunger', '--json', '--command', `SELECT * FROM ${t}`))[0].results));
   let log = '', failed = null, b;
   d1('migrations', 'apply', 'iron-hunger');
-  const worker = spawn('npx', [...WRANGLER, 'dev', ...where, '--port', port, '--var', `SITE:${site}`, '--var', `CREATOR_PASSWORD:${PASSWORD}`], { cwd: root, env, detached: true });
+  const worker = spawn('npx', [...WRANGLER, 'dev', ...where, '--port', port, '--var', `SITE:${site}`, '--var', `CREATOR_PASSWORD:${PASSWORD}`, '--var', `EMAIL_KEY:${'k'.repeat(40)}`], { cwd: root, env, detached: true });
   for (const s of [worker.stdout, worker.stderr]) s.on('data', d => { log += d; });
   const until = async (what, code, seconds = 20) => {
     for (const end = Date.now() + seconds * 1000; !await b.evaluate(code).catch(() => false);) {
@@ -111,6 +111,50 @@ const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this 
     if ((await b.send('Network.getCookies', { urls: [site] })).cookies.length) throw new Error('the cookie stayed');
     await press('account-in');
     await until('a passkey without an account', says('The account of that passkey no longer exists'));
+    // The same by email. Nothing is sent: the local runtime writes each mail to a file and names it in its log.
+    const address = 'pilot@mail.example', type = (id, text) => b.evaluate(`document.querySelector('#${id}').value = ${JSON.stringify(text)}; 1`);
+    const askCode = async password => {
+      const from = log.length;
+      await until('the email screen', `!!document.querySelector('#account-email')`);
+      await type('account-email', address);
+      if (password) await type('account-password', password);
+      await press('account-mail-send');
+      await until('the code screen', title('Your code'));
+      for (let i = 0; i < 100; i++, await sleep(50)) { const file = /Text: (\S+\.txt)/.exec(log.slice(from))?.[1]; if (file) return /\b\d{6}\b/.exec(fs.readFileSync(file, 'utf8'))[0]; }
+      throw new Error('no mail: ' + log.slice(from));
+    };
+    await press('account-mail');
+    await until('the email screen', `!!document.querySelector('#account-email')`);
+    await type('account-email', 'nobody'); await press('account-mail-send');
+    await until('a bad address', `${says('That does not look like an email address.')} && document.querySelector('#account-email').value === 'nobody'`);
+    await fits('account-email');
+    const code = await askCode(PASSWORD);
+    await type('account-code', code === '000000' ? '000001' : '000000'); await press('account-code');
+    await until('a wrong code', says('That is not the code.'));
+    await fits('account-code');
+    await type('account-code', `${code.slice(0, 3)} ${code.slice(3)}`); await press('account-code');
+    await until('a callsign to pick', `${says('No account has this email yet')} && !document.querySelector('#account-password')`);
+    await fits('account-email-new');
+    const second = await b.evaluate(`document.querySelector('[data-action="account-make"]').dataset.name`);
+    await press('account-make');
+    await until('the account by email', `${title(second)} && ${says('A code by email opens this account.')}`);
+    await press('account-mail-off');
+    await until('the last way in stays', says('Add a passkey first.'));
+    await press('account-add');
+    await until('passkey and email', says('One passkey or a code by email opens this account.'));
+    await fits('account-both');
+    await press('account-out');
+    await until('signed out again', says('You are signed out.'));
+    await press('account-mail');
+    { const again = await askCode(); await type('account-code', again); }
+    await press('account-code');
+    await until('back by email', title(second));
+    if (tables().includes('pilot')) throw new Error('the address is in the database');
+    await press('account-mail-off');
+    await until('no email any more', `${says('Your email is removed.')} && ${says('One passkey opens this account')}`);
+    await press('account-delete'); await press('account-delete-now');
+    await until('the second account deleted', says('The account is deleted.'));
+    if (/"email_hash"|"callsign":"\w/.test(tables())) throw new Error('something is left: ' + tables());
     if (held.length !== 1 || held[0].rpId !== 'localhost') throw new Error('the passkey is for another site');
     if (await b.evaluate('blocked.length')) throw new Error('blocked by our own rules: ' + await b.evaluate('blocked.join()'));
     const errors = b.errors.filter(e => !/status of 4\d\d/.test(e));
