@@ -11,7 +11,7 @@
 
 2027-01-01 Fix: `npm run autoloop` committed, reset and cleaned the folder it was started in, so edits made there meanwhile were lost or ended up in its commits→it runs itself in a git worktree on its branch and brings the reports back; the tree need not be clean. Rsn: review. Gate: autoloop:selftest, where someone edits during each round (red: old loop)
 
-2027-01-01 Fix: drawing a wreck's scorch mark took 16 numbers from the battle's `random()`, so a picture decided what came next→`markWreck` draws with `fxRandom`. Rsn: review. Gate: test/regressions.test.js scorch mark (red first), playtest:quick
+2027-01-01 Fix: drawing a wreck's scorch mark took 16 numbers from the battle's `random()`, so a picture decided what came next→`markWreck` draws with `fxRandom`. Rsn: review. Gate: test/regressions.test.js scorch mark (red first), playtest:quick, mutants (two defects pinned to other battles, as every battle now runs differently)
 
 2027-01-01 Fix: a page that reloaded with new code during the test range went on as the real mission, with one mech and its loss→the snapshot holds `testRange`, `start` opens the range again. Rsn: review. Gate: test/refit.test.js hot reload (red first)
 
