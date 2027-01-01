@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Fix: `npm run autoloop` committed, reset and cleaned the folder it was started in, so edits made there meanwhile were lost or ended up in its commits→it runs itself in a git worktree on its branch and brings the reports back; the tree need not be clean. Rsn: review. Gate: autoloop:selftest, where someone edits during each round (red: old loop)
+
 2027-01-01 Fix: drawing a wreck's scorch mark took 16 numbers from the battle's `random()`, so a picture decided what came next→`markWreck` draws with `fxRandom`. Rsn: review. Gate: test/regressions.test.js scorch mark (red first), playtest:quick
 
 2027-01-01 Fix: a page that reloaded with new code during the test range went on as the real mission, with one mech and its loss→the snapshot holds `testRange`, `start` opens the range again. Rsn: review. Gate: test/refit.test.js hot reload (red first)
@@ -76,5 +78,3 @@
 2026-12-30 Feat: the Silent button showed a muted speaker, which reads as sound off→a crossed radar dish (`#cmds` index.html). Rsn: user asked. Gate: none, a drawing: checked by eye at button size, STYLE_PIXELS_OK at 1280 and 390
 
 2026-12-30 Feat: controls help was one flat run of 23 cards→"Controls and info": `HELP` groups them under Selection, Orders, Systems, Screen, Mechs, Field, side by side where there is room; Torso card dropped. Rsn: user asked for categories, that name, and no torso. Gate: test/style.test.js controls help per category (red first), STYLE_PIXELS_OK at 1280 and 390
-
-2026-12-30 Feat: in full screen Esc leaves it instead of pausing→Space pauses and resumes, Esc still does in a window, Centre moved from Space to V; holding Space does not press the Resume it focused. Rsn: user asked for pause on Space. Gate: test/hud.test.js Space pauses (red first)

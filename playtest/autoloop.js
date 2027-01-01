@@ -4,7 +4,8 @@
 //   3. a test file changed               4. those tests FAIL on the code before the fix
 //   5. playtest (quick, or full with --full) and mutants green
 // Accepted fixes are committed one per finding on branch autoloop/<date>; rejected ones
-// are reset away. Needs a clean git tree.
+// are reset away. All of it in a git worktree of its own, from the last commit: whoever works
+// in this folder meanwhile is left alone, and what they did not commit is not in it.
 //   node playtest/autoloop.js --agent claude [--max 5] [--full] [--balance] [--branch name]
 //   node playtest/autoloop.js --agent "<shell cmd>"   prompt on stdin, AUTOLOOP_TASK=path
 //   node playtest/autoloop.js                         no agent: write the task, stop
@@ -92,14 +93,25 @@ function verify(f) {
   return null;
 }
 
+// Runs this same loop in a new worktree, then brings the reports back. The commits stay on the branch.
+function inOwnWorktree() {
+  const branch = value('branch', `autoloop/${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-autoloop-tree-')), modules = 'server/world/node_modules';
+  if (!git(`worktree add -b ${branch} "${dir}" HEAD`).ok) { console.log('AUTOLOOP_BLOCKED: cannot create branch ' + branch); process.exit(2); }
+  log(`on branch ${branch} in ${dir}`);
+  if (fs.existsSync(path.join(root, modules))) fs.symlinkSync(path.join(root, modules), path.join(dir, modules)); // or the accounts go untested
+  process.on('SIGINT', () => {}); // Ctrl-C ends the loop; this one still tidies up
+  const r = spawnSync(node, [path.join(dir, 'playtest/autoloop.js'), ...args, '--here'], { cwd: dir, stdio: 'inherit' });
+  const there = path.join(dir, 'playtest/out'), told = path.join(there, 'autoloop.log');
+  if (fs.existsSync(told)) fs.appendFileSync(path.join(OUT, 'autoloop.log'), fs.readFileSync(told));
+  fs.cpSync(there, OUT, { recursive: true, filter: f => f !== told });
+  git(`worktree remove --force "${dir}"`);
+  process.exit(r.status ?? 1);
+}
+
 function main() {
   fs.mkdirSync(OUT, { recursive: true });
-  if (git('status --porcelain').out.trim()) { console.log('AUTOLOOP_BLOCKED: git tree not clean; commit or stash first'); process.exit(2); }
-  if (agentCmd) {
-    const branch = value('branch', `autoloop/${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`);
-    if (!git(`checkout -b ${branch}`).ok) { console.log('AUTOLOOP_BLOCKED: cannot create branch ' + branch); process.exit(2); }
-    log(`on branch ${branch}`);
-  }
+  if (agentCmd && !flag('here')) return inOwnWorktree();
   let fixed = 0, rejected = 0;
   const tried = new Set();
   for (let round = 1; round <= MAX; round++) {
