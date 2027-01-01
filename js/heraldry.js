@@ -145,7 +145,7 @@ function showHeraldry() {
     <p class="kicker"><span>Heraldry</span><em>Marks ${heraldry.marks}</em></p>
     <h1>Heraldry</h1>
     ${screenNav(`<button class="start-button" data-action="${back}" data-focus>Back</button>`)}
-    ${cardGrid(statCard('Marks', heraldry.marks) + statCard('Purse', 'Persists across runs'))}
+    ${cardGrid(statCard('Marks', heraldry.marks) + callsignCard() + statCard('Purse', 'Persists across runs'))}
     <h2>Wear</h2>
     <div class="card-grid">${wearRows}</div>
     <h2>Store</h2>

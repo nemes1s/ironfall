@@ -567,6 +567,7 @@ function showHangar() {
     <h1>Hangar</h1>
     ${onRunHub() ? runNav('hangar') : screenNav(`<button class="start-button" data-action="starmap" data-focus>Star map</button>
       <button class="secondary" data-action="lab">Mech lab</button>`)}
+    ${cardGrid(statCard('Credits', formatCredits(campaign.credits)) + callsignCard())}
     <p>Deploy up to ${LANCE_CAP}. Spare hulls stay aboard.</p>
     <div class="card-grid">${rows}</div>
     <h2>Mechs for sale</h2>
