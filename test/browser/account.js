@@ -80,19 +80,17 @@ const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this 
     await until('one passkey a device', says('This device already has a passkey'));
     const held = (await b.send('WebAuthn.getCredentials', { authenticatorId: phone })).credentials;
     await b.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: phone });
-    await device();
+    const { authenticatorId: tablet } = await device();
     await press('account-add');
     await until('two passkeys', says('2 passkeys open this account'));
-    // An old sign-in is not enough to delete.
+    // An old sign-in is not enough to take the data out. After a fresh one the download comes by itself.
+    await b.evaluate(`window.file = null; { const make = URL.createObjectURL; URL.createObjectURL = x => { x.text().then(t => { file = JSON.parse(t); }); return make(x); }; } 1`);
     d1('execute', 'iron-hunger', '--command', 'UPDATE sessions SET signed_in = 1');
     await press('account-export');
     await until('asked again', title('Is it you?'));
     await fits('account-again');
     await press('account-in');
-    await until('back after being asked', title(callsign));
-    await b.evaluate(`window.file = null; { const make = URL.createObjectURL; URL.createObjectURL = x => { x.text().then(t => { file = JSON.parse(t); }); return make(x); }; } 1`);
-    await press('account-export');
-    await until('the download', `!!window.file && ${says('Downloaded')}`);
+    await until('the download, without asking again', `!!window.file && ${says('Downloaded')}`);
     const file = JSON.parse(await b.evaluate('JSON.stringify(file)'));
     if (file.player.callsign !== callsign || file.passkeys.length !== 2 || file.sessions.length !== 1) throw new Error('the download is not whole: ' + JSON.stringify(file));
     await press('privacy');
@@ -111,6 +109,10 @@ const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this 
     if ((await b.send('Network.getCookies', { urls: [site] })).cookies.length) throw new Error('the cookie stayed');
     await press('account-in');
     await until('a passkey without an account', says('The account of that passkey no longer exists'));
+    await b.send('WebAuthn.clearCredentials', { authenticatorId: tablet }); // or it may offer the deleted account's passkey
+    // From another network: this test is faster than the 60 requests a minute one address gets.
+    await b.send('Network.enable');
+    await b.send('Network.setExtraHTTPHeaders', { headers: { 'CF-Connecting-IP': '203.0.113.77' } });
     // The same by email. Nothing is sent: the local runtime writes each mail to a file and names it in its log.
     const address = 'pilot@mail.example', type = (id, text) => b.evaluate(`document.querySelector('#${id}').value = ${JSON.stringify(text)}; 1`);
     const askCode = async password => {
@@ -150,6 +152,19 @@ const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this 
     await press('account-code');
     await until('back by email', title(second));
     if (tables().includes('pilot')) throw new Error('the address is in the database');
+    // Add an email with an old sign-in: after the passkey the code is on its way, and nothing is typed twice.
+    d1('execute', 'iron-hunger', '--command', 'UPDATE sessions SET signed_in = 1; DELETE FROM codes');
+    await press('account-mail');
+    await until('the email screen', `!!document.querySelector('#account-email')`);
+    await type('account-email', 'second@mail.example'); await press('account-mail-send');
+    await until('asked who it is', title('Is it you?'));
+    { const from = log.length;
+      await press('account-in');
+      await until('the code screen by itself', title('Your code'));
+      for (let i = 0; i < 100 && !/Text: \S+\.txt/.test(log.slice(from)); i++) await sleep(50);
+      const mail = fs.readFileSync(/Text: (\S+\.txt)/.exec(log.slice(from))[1], 'utf8');
+      await type('account-code', /\b\d{6}\b/.exec(mail)[0]); await press('account-code'); }
+    await until('the email changed', `${title(second)} && ${says('a code by email')}`);
     await press('account-mail-off');
     await until('no email any more', `${says('Your email is removed.')} && ${says('One passkey opens this account')}`);
     await press('account-delete'); await press('account-delete-now');
