@@ -6,15 +6,16 @@ const fs = require('fs'), os = require('os'), path = require('path'), net = requ
 const { spawn, spawnSync } = require('child_process');
 const { loadGame } = require('./harness');
 
-const SITE = 'https://play.example', PASSWORD = 'correct horse battery', STATUS = 'only the owner knows';
+const SITE = 'https://play.example', BATTLES = 'https://battle.play.example', PASSWORD = 'correct horse battery', STATUS = 'only the owner knows';
 const root = path.join(__dirname, '..');
-let gate;
-before(async () => { ({ gate } = await import('../server/cloudflare/gate.mjs')); });
+let gate, readable;
+before(async () => { ({ gate, readable } = await import('../server/cloudflare/gate.mjs')); });
+const setup = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8').replace(/(^|\s)\/\/.*$/gm, ''));
 
 const limiter = max => { const seen = {}; return { seen, limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
-const env = (more = {}) => ({ CREATOR_PASSWORD: PASSWORD, STATUS_PASSWORD: STATUS, JOINS: limiter(1e9), CREATES: limiter(1e9), ...more });
+const env = (more = {}) => ({ SITE, CREATOR_PASSWORD: PASSWORD, STATUS_PASSWORD: STATUS, JOINS: limiter(1e9), CREATES: limiter(1e9), ...more });
 const ask = (url, { method = 'GET', body, ip = '203.0.113.9', ...headers } = {}, e = env()) =>
-  gate(new Request(SITE + url, { method, body, headers: { 'cf-connecting-ip': ip, ...headers } }), e);
+  gate(new Request(BATTLES + url, { method, body, headers: { 'cf-connecting-ip': ip, ...headers } }), e);
 const passed = r => r instanceof Request;
 const awake = (more, e) => ask('/awake', { method: 'POST', origin: SITE, ...more }, e);
 const create = (more, e) => ask('/rooms', { method: 'POST', origin: SITE, body: PASSWORD, ...more }, e);
@@ -23,8 +24,18 @@ const join = (more, e) => ask('/ws', { origin: SITE, upgrade: 'websocket', conne
 test('only new rooms, the socket and the keep-awake call get through', async () => {
   for (const go of [create, join, awake]) assert.ok(passed(await go()));
   // the game itself is static files: a visitor must never wake the server
-  for (const p of ['/', '/index.html', '/style.css', '/js/main.js', '/awake', '/health', '/server/main.go', '/.git/config', '/.env', '/js/', '/js/../server/main.go', '/js/%2e%2e%2fmain.go', '/js/a.js.map', '//evil.example/', '/rooms', '/rooms/1', '/ws/', '/cdn', '/index.html/']) assert.equal((await ask(p)).status, 404, p);
+  for (const p of ['/style.css', '/js/main.js', '/awake', '/health', '/server/main.go', '/.git/config', '/.env', '/js/', '/js/../server/main.go', '/js/%2e%2e%2fmain.go', '/js/a.js.map', '//evil.example/', '/rooms', '/rooms/1', '/ws/', '/cdn', '/index.html/']) assert.equal((await ask(p)).status, 404, p);
   for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) assert.equal((await ask('/', { method })).status, 404, method);
+});
+
+test('whoever opens the front page here, or at the old address, is sent to the game', async () => {
+  for (const p of ['/', '/index.html', '/?debug']) {
+    const r = await ask(p);
+    assert.equal(r.status, 302, p); // not a permanent one: browsers would keep it for good
+    assert.equal(r.headers.get('location'), SITE + '/'); // the browser carries an invite's #coop=… over
+  }
+  assert.equal((await ask('/', {}, env({ SITE: BATTLES }))).status, 404, 'sent in circles');
+  assert.equal((await ask('/', {}, env({ SITE: undefined }))).status, 404);
 });
 
 test('a room needs the creator password', async () => {
@@ -61,11 +72,16 @@ test('no password set, or a short one, means no rooms at all', async () => {
 });
 
 test('other sites cannot open rooms or sockets', async () => {
-  for (const origin of ['https://evil.example', 'null', '', 'http://play.example', SITE + '.evil.example']) {
+  for (const origin of ['https://evil.example', 'null', '', 'http://play.example', SITE + '.evil.example', BATTLES, 'undefined']) {
     assert.equal((await create({ origin })).status, 403, origin);
     assert.equal((await join({ origin })).status, 403, origin);
     assert.equal((await awake({ origin })).status, 403, origin);
+    assert.equal((await create({ origin }, env({ SITE: undefined }))).status, 403, 'no site set: nobody gets in');
   }
+  // only the game's page may read an answer, a refusal too, or it could not say the password was wrong
+  assert.equal(readable(await create({ body: 'nope' }), env()).headers.get('access-control-allow-origin'), SITE);
+  assert.equal(readable(new Response(null, { status: 204 }), env()).status, 204);
+  assert.equal(readable(new Response('x'), env({ SITE: undefined })).headers.get('access-control-allow-origin'), null);
   assert.equal((await ask('/ws', { origin: SITE })).status, 404, 'not a socket');
 });
 
@@ -92,10 +108,11 @@ test('only the headers the server needs go on, and nobody can pose as another ad
 
 test('the menu asks for the password, and an open battle keeps the server awake', async () => {
   let given, beat, asked = 0;
-  const g = loadGame({ globals: { COOP_BUILD: 'x', location: { hash: '', search: '', origin: SITE, pathname: '/', host: 'play.example', protocol: 'https:' }, history: { replaceState() {} },
-    WebSocket: class { send() {} close() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout,
+  let socket;
+  const g = loadGame({ globals: { COOP_BUILD: 'x', COOP_AT: BATTLES, location: { hash: '', search: '', origin: SITE, pathname: '/', host: 'play.example', protocol: 'https:' }, history: { replaceState() {} },
+    WebSocket: class { constructor(url) { socket = url; } send() {} close() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout,
     setInterval: (f, ms) => { beat = f; assert.ok(ms <= 5 * 60000); }, clearInterval: () => { beat = null; },
-    fetch: async (p, o) => { if (p !== '/rooms') { assert.ok(passed(await ask(p, { method: o.method, origin: SITE }))); asked++; return; } given = o.body; return o.body === PASSWORD ? { ok: true, json: async () => ({ token: 'A'.repeat(22), seatKey: 'B'.repeat(22) }) } : { ok: false, status: 401 }; } } });
+    fetch: async (p, o) => { if (p !== BATTLES + '/rooms') { assert.ok(passed(await ask(p.slice(BATTLES.length), { method: o.method, origin: SITE }))); asked++; return; } given = o.body; return o.body === PASSWORD ? { ok: true, json: async () => ({ token: 'A'.repeat(22), seatKey: 'B'.repeat(22) }) } : { ok: false, status: 401 }; } } });
   g.run('showModeSelect()');
   await g.run('createCoop()');
   assert.match(g.run('dialog.innerHTML'), /type="password"/);
@@ -105,6 +122,8 @@ test('the menu asks for the password, and an open battle keeps the server awake'
   assert.match(g.run('dialog.innerHTML'), /not the password/);
   await g.run(`createCoop(${JSON.stringify(PASSWORD)})`);
   assert.ok(g.run('!!coop'));
+  assert.equal(socket, 'wss://battle.play.example/ws');
+  assert.match(g.run('coop.room = {}, coopLink()'), /^https:\/\/play\.example\/#coop=/, 'friends are sent to the game, not to the door');
   // the container is stopped 10 min after the last request, and an open socket may not count as one
   beat(); await new Promise(setImmediate);
   assert.equal(asked, 1);
@@ -121,13 +140,27 @@ test('only a tested main is deployed, and only that job sees the secrets', () =>
   assert.match(deploy, /environment: production/);
 });
 
+test('the page is served apart from the battles, and told where they are', () => {
+  const config = setup('wrangler.world.jsonc');
+  assert.equal(config.name, 'world');
+  assert.equal(config.assets.directory, './dist'); // the project itself is never published
+  assert.match(config.build.command, / -export \.\.\/dist -battles https:\/\/battle\.iron-hunger\.online$/);
+  assert.equal(config.workers_dev, false); // one address, or saves and passkeys would be split over two
+  assert.equal(config.preview_urls, false);
+  for (const k of ['containers', 'durable_objects', 'secrets', 'vars']) assert.equal(config[k], undefined, k);
+  assert.deepEqual(config.observability, setup('wrangler.jsonc').observability);
+  const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8');
+  for (const how of [/deploy --dry-run\b/, /deploy --dry-run -c wrangler\.world\.jsonc/, /deploy --secrets-file [^]*deploy -c wrangler\.world\.jsonc/]) assert.match(ci, how); // battles first: a page must find its build
+});
+
 test('nothing in the container setup opens a way in or out', () => {
-  const config = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8').replace(/(^|\s)\/\/.*$/gm, ''));
+  const config = setup('wrangler.jsonc');
   const [box] = config.containers, worker = fs.readFileSync(path.join(root, 'server/cloudflare/worker.mjs'), 'utf8');
   assert.equal(box.ssh.enabled, false);
   assert.match(worker, /getByName\('only'\)/); // rooms live in one server's memory
-  assert.equal(config.name, 'ironfall'); // the game's own address: page, rooms and socket share one origin
-  assert.equal(config.assets.directory, './dist'); // the project itself is never published
+  assert.equal(config.name, 'ironfall'); // another name is another Worker: a new container and signing key
+  assert.deepEqual(config.vars, { SITE: 'https://iron-hunger.online' });
+  assert.equal(config.assets, undefined); // the page has an address of its own: a battle never shares one with an account
   assert.equal(config.preview_urls, false);
   assert.deepEqual(config.observability, { logs: { enabled: true, invocation_logs: false } }); // those keep each visitor's IP address for a week
   assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD', 'STATUS_PASSWORD']);
@@ -193,5 +226,13 @@ test('the real server takes what the door lets in', { skip }, async () => {
   assert.doesNotMatch(rules.match(/script-src [^;]*/)[0], /unsafe|https?:|\*/);
   const inline = [...page.body.matchAll(/<script>([^]*?)<\/script>/g)].map(m => `'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`);
   assert.equal(inline.length, 1);
+  const inline0 = page.body.match(/<script>([^]*?)<\/script>/)[1];
   assert.ok(rules.includes(inline[0]), 'the build stamp is blocked by our own rules');
+  // for an address of its own, the page differs only in being told, and allowed, where the battles are
+  assert.equal(spawnSync(path.join(dir, 'server'), ['-root', root, '-export', site, '-battles', BATTLES]).status, 0);
+  const told = read('index.html').match(/<script>([^]*?)<\/script>/)[1];
+  assert.equal(told, inline0 + ` window.COOP_AT = "${BATTLES}";`);
+  assert.equal(read('index.html').replace(told, inline0), page.body);
+  const hash = s => require('crypto').createHash('sha256').update(s).digest('base64');
+  assert.ok(read('_headers').includes(rules.replace(hash(inline0), hash(told)).replace("connect-src 'self'", `connect-src 'self' ${BATTLES} wss://battle.play.example`)));
 });

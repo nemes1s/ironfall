@@ -1,7 +1,6 @@
 // Runs the co-op server (server/*.go) in one Cloudflare container with no way out, behind gate.mjs.
-// The game's files are static assets (wrangler.jsonc); only what is not one of them comes here.
 import { DurableObject } from 'cloudflare:workers';
-import { gate } from './gate.mjs';
+import { gate, readable } from './gate.mjs';
 
 const PORT = 8090, IDLE_MS = 10 * 60 * 1000; // as long as the server keeps an empty room
 
@@ -44,12 +43,12 @@ export class CoopServer extends DurableObject {
 export default {
   async fetch(request, env) {
     const inside = await gate(request, env);
-    if (inside instanceof Response) return inside;
+    if (inside instanceof Response) return readable(inside, env);
     try {
-      return await env.COOP.getByName('only').fetch(inside); // one: rooms live in its memory
+      return readable(await env.COOP.getByName('only').fetch(inside), env); // one: rooms live in its memory
     } catch (e) {
       console.error(e); // the visitor learns nothing
-      return new Response('starting, try again', { status: 503, headers: { 'retry-after': '5' } });
+      return readable(new Response('starting, try again', { status: 503, headers: { 'retry-after': '5' } }), env);
     }
   },
 };

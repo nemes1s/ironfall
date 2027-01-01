@@ -98,6 +98,7 @@
 
 ## Invariants (gate in brackets)
 - a visit reaches no other company: fonts are ours (`assets/fonts/`, OFL.txt), no outside host in the page or its rules; no log of requests [gate.test.js]
+- hosted, page and battles have an address each (`COOP_AT`); the door lets in only the page's (`SITE`) [gate.test.js; browser/coop.js, duel.js]
 - a preview never changes the fit; a blocked module is never bought; the test range never changes campaign or save [refit.test.js; refit-pixels.js]
 - the tour can be finished by doing what it says, at desktop and phone size, without losing a mech; it never changes a save; every lesson can be skipped [tour.test.js]
 - a round never deals more than its damage, however many things it goes through [playtest:damage-conservation, armor.test.js]; armor never negative; a bounce without EM costs no hp [playtest:armor, armor.test.js]

@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Ref: page, co-op and duels shared one Worker and address, where accounts would sit next to battles→`world` (page, `wrangler.world.jsonc`) at iron-hunger.online, `ironfall` (battles) at battle.iron-hunger.online; the page is told where (`-battles`, `COOP_AT`), the door lets in only `SITE`, lets it read answers, and sends its own front page there, the old workers.dev address too. Rsn: user asked for separate Workers. Gate: test/gate.test.js (11 red first), COOP_OK and DUEL_OK across two addresses through the real door (`test/browser/apart.js`)
+
 2026-12-31 Fix: every visit was reported to Google (fonts) and its IP address kept a week in Cloudflare's log→own fonts in `assets/fonts/` with their licence, no outside host in page or Content-Security-Policy, `invocation_logs` false. Semi Condensed is the complete font (its licence reserves the name for uncut files): 117 KB of fonts, was 51; same widths. Rsn: user wants no personal data kept but email. Gate: test/gate.test.js, test/serve.test.js (3 red first)
 
 2026-12-31 Feat: game renamed Ironfall→Iron Hunger: title, share text, status sign-in, docs, the `Iron fall` motto; one `GAME_NAME` config.js, which `showLogo` compares instead of a typed name (Back would have left the title). Save keys, Worker, repo and Go module keep `ironfall`. Rsn: user chose the name with iron-hunger.online. Gate: test/logo.test.js Iron Hunger wherever a player reads it, back to the title (3 red first)
@@ -76,5 +78,3 @@
 2026-12-29 Feat: contract jobs were four mirrored campaign clones→`CONTRACT_JOBS` adds raid/hunt/extract, employer `HIRE_JOBS`, layout families, rolled sides, and a depth-6 sensor fit. Rsn: user asked to dramatically improve mission generator depth and variety. Gate: test/contracts.test.js board jobs / layouts / sides / raid hunt extract / late fit (red: four templates, assault roads 4, relays sides 1, raid fell back to bunker)
 
 2026-12-28 Fix: `/status` opened with the creator password, which friends get→its own `STATUS_PASSWORD`, own guess limit; a deploy without both passwords stops before it changes anything. Rsn: user shares the creator password. Gate: test/gate.test.js status page (red first)
-
-2026-12-28 Feat: no way to see whether a deploy would end a battle→`/status`: players, battles, names, behind HTTP sign-in with the creator password; no links shown, never wakes the server. Rsn: user asked for a console. Gate: test/gate.test.js status page, server/room_test.go TestStatus (red first)

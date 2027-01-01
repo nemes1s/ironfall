@@ -28,6 +28,7 @@ let opening = 'coop'; // what the menu's button is for: coop or duel
 let coop = null; // { token, socket, room, turns, turn, tick, time, begun, mission, difficulty, note, over, tries, heard, lostAt, lost, away }
 
 const coopOffered = () => !!globalThis.COOP_BUILD; // only pages from the co-op server have one
+const coopAt = () => globalThis.COOP_AT ?? location.origin; // hosted, the battles have an address of their own
 // Goes into the page as HTML, so nothing that could be markup; the server cleans it too.
 const cleanName = name => [...String(name ?? '').replace(/[<>&"'`\\]/g, '').trim()].slice(0, NAME_LENGTH).join('');
 const playerName = seat => `${coop?.names[seat] || `Player ${seat + 1}`}${seat === localPlayer ? ' (you)' : ''}`;
@@ -63,7 +64,7 @@ const roomKind = () => (coop?.room?.duel || duelLink() ? 'Duel' : 'Co-op');
 
 async function createCoop(password = '') {
   try {
-    const answer = await fetch('/rooms', { method: 'POST', body: password });
+    const answer = await fetch(coopAt() + '/rooms', { method: 'POST', body: password });
     if (answer.status === 401) { askCoopPassword(password && 'That is not the password.'); return; }
     if (!answer.ok) throw new Error(answer.status);
     const seat = await answer.json();
@@ -112,7 +113,7 @@ function enterCoop(token) {
   showScreen(`<h1>${roomKind()}</h1><p>Connecting…</p>`);
   const mine = coop, awake = setInterval(() => {
     if (coop !== mine) clearInterval(awake);
-    else fetch('/awake', { method: 'POST' }).catch(() => {});
+    else fetch(coopAt() + '/awake', { method: 'POST' }).catch(() => {});
   }, AWAKE_MS);
   connectCoop();
 }
@@ -132,7 +133,7 @@ function connectCoop() {
   coop.socket = null; old?.close();
   if (coop.watch) coop.watch.stale = true; // until the referee starts over
   coop.heard = performance.now();
-  const socket = coop.socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  const socket = coop.socket = new WebSocket(coopAt().replace(/^http/, 'ws') + '/ws');
   socket.onopen = () => socket.send(JSON.stringify({ t: 'hello', token: mine.token, build: COOP_BUILD, seatKey: seatKeyFor(mine.token), name: coopName() }));
   socket.onmessage = e => { if (coop?.socket !== socket) return; coop.heard = performance.now(); COOP_MESSAGES[JSON.parse(e.data).t]?.(JSON.parse(e.data)); };
   socket.onclose = () => { if (coop?.socket === socket) lostCoop(); };

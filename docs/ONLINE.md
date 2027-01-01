@@ -1,6 +1,6 @@
 # Online world: design
 
-Status: proposal, 2026-12-31. The domain and stage 1 are done; nothing else here is built. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
+Status: proposal, 2026-12-31. The domain and stages 1 and 2 are done; nothing else here is built. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
 
 One world all signed-in players share: its borders, and where everyone is. Sign-in by passkey or email code. Solo play stays as it is: no account, saved in the browser.
 
@@ -27,18 +27,16 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 
 - The login cookie belongs to `iron-hunger.online` alone, so browsers never send it to `battle.` or `admin.`.
 - `admin` calls `battles` over a service binding: private, no public address, no extra cost.
-- `battles` keeps its Worker name, so its container and signing key do not move. `gate.mjs` then accepts one named origin, `https://iron-hunger.online`, instead of its own, and the page's Content-Security-Policy allows `battle.iron-hunger.online`. The creator password stays.
-- A change in `js/` deploys `battles` first, then `world`: their builds must match. A change to accounts or admin alone leaves running battles be.
+- `battles` keeps its Worker name, so its container and signing key do not move. `gate.mjs` accepts one named origin, `https://iron-hunger.online`, and the page's Content-Security-Policy allows `battle.iron-hunger.online`. The creator password stays.
+- Every deploy does `battles` first, then `world`: their builds must match. From stage 3, a change to accounts or admin alone leaves running battles be.
 - Co-op and duels stay anonymous: link, typed name, nothing stored.
 
 ## The domain
-`iron-hunger.online`, registered at Cloudflare 2026-12-31 and attached by hand to today's Worker. By hand, so the deploy key in GitHub needs no rights over the domain.
-- `gate.mjs` accepts the address it is called on, so co-op works on the new address and the old one with no change. A link opens on the address it was made on.
+`iron-hunger.online`, registered at Cloudflare 2026-12-31. Each Worker gets its address by hand, once, so the deploy key in GitHub needs no rights over the domain.
 - **Always Use HTTPS** is on (SSL/TLS → Edge Certificates) and must stay on: saves made over `http://` are separate from the `https://` ones, and passkeys and the login cookie need `https://`.
 - A passkey works only on the address it was made for: none before the page is on `iron-hunger.online` for good.
 - Sign-in codes come from `login@iron-hunger.online` (Email Sending). `privacy@iron-hunger.online` is forwarded to your own mailbox (Email Routing, free). Their DNS records do not collide.
-- Local Storage belongs to an address too, so **today's saves stay on the old one**. The new page gets a "Bring my progress" button: it opens a small hand-over page on the old address, which posts the saves back to the new address only. It asks before replacing anything. The old address stays up for this.
-- The hand-over needs two header changes. Today's `Cross-Origin-Opener-Policy: same-origin` cuts the link between the two pages and nothing arrives. The new page sends `same-origin-allow-popups`, the hand-over page sends none.
+- Local Storage belongs to an address too, so saves made on the old workers.dev one stay there; that address now sends you here. No transfer button: on 2027-01-01 the owner was the only player.
 
 ## Sign-in
 | Way | Flow | We keep |
@@ -65,6 +63,7 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 | Where players are: the world; the hex too if you are on that world | |
 
 - An online run is a new Contract Run in the shared world. Solo runs cannot move in: their maps come from their own seed.
+- **The server never takes a run, credits or unlocks from a browser.** Any player can edit what their own browser stores, and no site can stop that. Solo it harms nobody; co-op and duels already start from stock mechs and read no save.
 - A won contract flips its district for everyone, at once. If it changed hands meanwhile, the pay stays and the border does not move. Contracts on ground that changed hands are void, the rule `surfFlip` has today.
 - Clock: a player's days pass only for that player. The drift of borders between factions (`surfPush`) leaves the player's day and runs once a real day for every world.
 - Players on one hex see each other; nothing else happens yet.
@@ -188,9 +187,9 @@ New accounts start with a low daily email limit that Cloudflare does not publish
 | Stage | Done when |
 |---|---|
 | 1. Close the two leaks (done) | A test finds no outside host in the page or its Content-Security-Policy; `invocation_logs` is off |
-| 2. `world` and `battles` apart, "Bring my progress" | Two-browser co-op and duel pass across the two addresses; a save made on the old address opens on the new one; an account-only deploy leaves a battle running |
-| 3. Accounts, privacy page, deletion, `admin` | Passkey and code sign-in pass in a real Chrome (virtual authenticator). A search of every table never finds the address, and after a delete neither its hash nor the id, `deletions` aside. `admin` answers `403` without Access |
-| 4. Online world | Two browsers share a border flip; a made-up move is refused; page and server agree after every rule in the table |
+| 2. `world` and `battles` apart (done) | Two-browser co-op and duel pass across the two addresses |
+| 3. Accounts, privacy page, deletion, `admin` | An account-only deploy leaves a battle running. Passkey and code sign-in pass in a real Chrome (virtual authenticator). A search of every table never finds the address, and after a delete neither its hash nor the id, `deletions` aside. `admin` answers `403` without Access |
+| 4. Online world | Two browsers share a border flip; a made-up move is refused; an edited save in the browser changes nothing online; page and server agree after every rule in the table |
 | 5. Replayed battles; meeting on a hex opens a co-op or duel | A false win is refused |
 
 Stages 3 and 4 open to players together: an account alone has no use.
@@ -202,7 +201,6 @@ Stages 3 and 4 open to players together: an account alone has no use.
 | 40 runs × 60 travel and surface actions, played on one copy, and on a second from saved text each time | 2,400 of 2,400 the same; 1,132 of them were refusals, the same on both |
 | Time per action | 1.4 ms average, 18 ms worst |
 | Size of a run after landing | 14 KB, 4.4 KB gzipped |
-| Hand-over of a 14,000-character save between two addresses, real Chrome (2026-12-31) | Today's header: nothing arrives. The two changes above: all of it |
 
 Not checked: whether a logged error still names the visitor's address (look at one in the dashboard before the privacy page goes up); inside a Worker (it has no `new Function`, so the scripts are joined at build time); Safari against the server; lab, shop, crew and salvage rules; `ctx.access` on a deployed Worker; how fast borders flip with many players.
 

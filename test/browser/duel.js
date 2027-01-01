@@ -5,6 +5,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const { spawn, spawnSync } = require('child_process');
 const { openBrowser, sleep } = require('./run');
+const { apart, openBattle } = require('./apart');
 
 (async () => {
   const root = path.join(__dirname, '../..'), shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-duel-')), bin = path.join(dir, 'server');
@@ -13,6 +14,7 @@ const { openBrowser, sleep } = require('./run');
   let log = '', failed = null;
   const server = spawn(bin, ['-root', root, '-addr', `127.0.0.1:${port}`], { env: { ...process.env, COOP_KEY: 'k'.repeat(32) } });
   server.stderr.on('data', d => { log += d; });
+  const hosts = await apart(root, bin, port, dir);
   const [a, b] = await Promise.all([openBrowser({ width: 1280, height: 800 }), openBrowser({ width: 390, height: 664 })]);
   const until = async (what, page, code, seconds = 20) => {
     for (const end = Date.now() + seconds * 1000; !await page.evaluate(code).catch(() => false);) {
@@ -32,12 +34,11 @@ const { openBrowser, sleep } = require('./run');
   const foes = 'units.filter(u => u.team === ENEMY)';
   const meet = `giveOrder({ kind: 'move', ids: playerUnits().map(u => u.id), x: WORLD_W / 2, y: WORLD_H / 2 }); 1`;
   try {
-    await a.evaluate(`location.href = 'http://127.0.0.1:${port}/'; 1`);
+    await a.evaluate(`location.href = '${hosts.url}'; 1`);
     await until('menu', a, `${ready} && !!document.querySelector('[data-action="duel-create"]')`);
     if (!await a.evaluate(fits)) throw new Error('the menu does not fit');
     await shot(a, 'duel-menu');
-    await press(a, 'duel-create');
-    await join(a, 'Ann');
+    await openBattle({ until, press }, a, 'duel-create', 'Ann');
     await until('lobby', a, `!!coop?.room?.duel && !!document.querySelector('.invite input')`);
     await b.evaluate(`location.href = ${JSON.stringify(await a.evaluate(`document.querySelector('.invite input').value`))}; 1`);
     await until('the page', b, ready);
@@ -88,7 +89,7 @@ const { openBrowser, sleep } = require('./run');
   } catch (e) { failed = e; }
   if (failed) { await shot(a, 'failed-a').catch(() => {}); await shot(b, 'failed-b').catch(() => {}); }
   await a.close(); await b.close();
-  server.kill();
+  hosts.close(); server.kill();
   fs.rmSync(dir, { recursive: true });
   console.log(failed ? 'DUEL_FAIL ' + failed.message : 'DUEL_OK');
   process.exit(failed ? 1 : 0);

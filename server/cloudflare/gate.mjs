@@ -1,5 +1,5 @@
 // The only way into the hosted co-op server. Everything not named here is refused, before the
-// container hears of it. The game's own files never come here: Cloudflare serves them itself. Tests: test/gate.test.js.
+// container hears of it. The game's own files are another Worker's (wrangler.world.jsonc). Tests: test/gate.test.js.
 
 const SOCKET = ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions'];
 const INSIDE = 'http://ironfall.internal'; // the container's name for itself; it exists nowhere else
@@ -30,6 +30,14 @@ function signIn() {
   return r;
 }
 
+// The page lives on another address, and a browser shows it an answer only with this header.
+export function readable(answer, env) {
+  if (answer.status === 101 || !env.SITE) return answer;
+  const r = new Response(answer.body, answer);
+  r.headers.set('access-control-allow-origin', env.SITE);
+  return r;
+}
+
 // The request to pass to the container, or the Response that refuses it.
 export async function gate(request, env) {
   const { pathname, origin } = new URL(request.url), { method, headers } = request;
@@ -37,10 +45,12 @@ export async function gate(request, env) {
     : method === 'GET' && pathname === '/ws' && headers.get('upgrade')?.toLowerCase() === 'websocket' ? 'JOINS'
     : method === 'POST' && pathname === '/awake' ? 'JOINS'
     : method === 'GET' && pathname === '/status' ? 'CREATES' : null;
+  // The game lived here once. Not while its own address still leads here: that would go in circles.
+  if (method === 'GET' && /^\/(index\.html)?$/.test(pathname) && env.SITE && env.SITE !== origin) return Response.redirect(env.SITE + '/', 302);
   if (!what) return refuse(404, 'not found');
   const status = pathname === '/status', given = status && basicPassword(headers.get('authorization'));
   if (status && given === null) return signIn(); // read only and typed into the address bar, which sends no origin
-  if (!status && headers.get('origin') !== origin) return refuse(403, 'forbidden');
+  if (!status && headers.get('origin') !== env.SITE) return refuse(403, 'forbidden');
 
   const player = home(headers.get('cf-connecting-ip') ?? 'unknown');
   if (!(await env[what].limit({ key: (status ? 'status ' : '') + player })).success) return refuse(429, 'slow down');

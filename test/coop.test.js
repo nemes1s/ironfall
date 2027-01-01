@@ -38,7 +38,7 @@ async function tab(hash = '', { session = {}, ...size } = {}) {
   const build = (await (await fetch(base)).text()).match(/COOP_BUILD = "(\w+)"/)[1], url = new URL(base);
   const location = { hash, search: '', host: url.host, origin: base, pathname: '/', protocol: 'http:', reload() {} };
   const g = loadGame({ ...size, patch: { 'js/coop.js': s => s.replace('const coopSend = ', 'let coopSend = ') }, globals: { // `watch` listens in on it
-    COOP_BUILD: build, WebSocket, location, setTimeout, setInterval() {}, fetch: (p, o) => fetch(base + p, o),
+    COOP_BUILD: build, WebSocket, location, setTimeout, setInterval() {}, fetch,
     history: { replaceState: (a, b, to) => { location.hash = to.startsWith('#') ? to : ''; } },
     sessionStorage: { getItem: k => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: k => { delete session[k]; } },
   } });

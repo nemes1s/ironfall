@@ -42,6 +42,7 @@ jobs:
       - run: node --test test/duel.test.js # no side is told what it can't see
       - run: node --test test/coop.test.js # alone: it uses the real clock
       - run: npx --yes wrangler@4.177.0 deploy --dry-run # the setup and the image still build
+      - run: npx --yes wrangler@4.177.0 deploy --dry-run -c wrangler.world.jsonc
 
   # Setup, once: docs/MULTIPLAYER.md, Hosting. The only job that sees the secrets.
   deploy:
@@ -53,7 +54,8 @@ jobs:
     environment: production
     concurrency: deploy
     env:
-      SITE: https://ironfall.dmitriyzadorozniy.workers.dev
+      SITE: https://iron-hunger.online
+      BATTLES: https://battle.iron-hunger.online
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,18 +72,25 @@ jobs:
           for p in "$CREATOR_PASSWORD" "$STATUS_PASSWORD"; do [ ${#p} -ge 16 ] || { echo "Set CREATOR_PASSWORD and STATUS_PASSWORD, 16+ characters each: docs/MULTIPLAYER.md"; exit 1; }; done
           jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD, STATUS_PASSWORD: env.STATUS_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
           npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+          npx --yes wrangler@4.177.0 deploy -c wrangler.world.jsonc # second: a page must find battles of its own build
       - name: The live site plays, opens a room for the owner and refuses others
         env:
           CREATOR_PASSWORD: ${{ secrets.CREATOR_PASSWORD }}
         run: |
           status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
           for try in $(seq 20); do # the first container can take minutes; 5 tries a minute are allowed
-            made=$(printf %s "$CREATOR_PASSWORD" | status -X POST -H "Origin: $SITE" --data-binary @- "$SITE/rooms" || true)
+            made=$(printf %s "$CREATOR_PASSWORD" | status -X POST -H "Origin: $SITE" --data-binary @- "$BATTLES/rooms" || true)
             echo "room: $made"
             [ "$made" = 200 ] && break
             sleep 15
           done
           [ "$made" = 200 ]
-          curl -sf "$SITE/" | grep -q COOP_BUILD
-          [ "$(status -X POST -H 'Origin: https://evil.example' "$SITE/rooms")" = 403 ]
+          for try in $(seq 40); do # the first deploy: someone has to give the page's Worker its address by hand
+            curl -sf "$SITE/" | grep -q "COOP_AT = \"$BATTLES\"" && break
+            [ "$try" = 40 ] && { echo "$SITE is not the new page: docs/MULTIPLAYER.md, Deploys, step 4"; exit 1; }
+            sleep 15
+          done
+          [ "$(status -X POST -H 'Origin: https://evil.example' "$BATTLES/rooms")" = 403 ]
+          [ "$(curl -s -o /dev/null -w '%{redirect_url}' "$BATTLES/")" = "$SITE/" ]
+          curl -s -o /dev/null -D - -X POST -H "Origin: $SITE" --data-binary wrong "$BATTLES/rooms" | grep -qi "^access-control-allow-origin: $SITE" # or the page could not read the answer
           [ "$(status "$SITE/server/main.go")" = 404 ]
