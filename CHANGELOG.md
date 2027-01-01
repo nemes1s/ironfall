@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Fix: a page that reloaded with new code during the test range went on as the real mission, with one mech and its loss→the snapshot holds `testRange`, `start` opens the range again. Rsn: review. Gate: test/refit.test.js hot reload (red first)
+
 2027-01-01 Feat: between battles nothing said who you are, and the Roster tab sold mechs without showing your credits→a Callsign card beside the credits on Roster, Mech lab and Heraldry (beside the marks) while signed in (`callsignCard` account.js); Roster shows credits to everyone. Rsn: user asked. Gate: test/account.test.js (red for each tab without it)
 
 2027-01-01 Fix: two requests that overtook each other gave one account two seats; a seat key that was replaced got in again after a crash, and after signing out or deleting the account→each claim has a number that only goes up (`seats.opened`), the battle server honours the latest in any room (`claim` main.go), the Worker keeps them 12 h as keyed hashes and starts the server with them (`COOP_GIVEN`) and passes seat calls on one at a time; sign-out sends the seat's page away (`seats.session`), deletion gives the seat up. Rsn: review of 4a. Gate: test/battles.test.js (red first), server/account_test.go
@@ -76,5 +78,3 @@
 2026-12-30 Feat: in full screen Esc leaves it instead of pausing→Space pauses and resumes, Esc still does in a window, Centre moved from Space to V; holding Space does not press the Resume it focused. Rsn: user asked for pause on Space. Gate: test/hud.test.js Space pauses (red first)
 
 2026-12-30 Feat: the game always shared the screen with the browser's bars→Full screen button in Options (`js/options.js`), hidden where the browser has none (iPhone). Rsn: user asked. Gate: test/fullscreen.test.js (red first); real Chrome window by hand, headless refuses full screen
-
-2026-12-30 Test: a duel server test failed on about 1 map in 400→its move order went to a fixed spot that can be walled in, so the order ended unseen; it now goes to the other corner, which every map joins. Rsn: CI failed on #18 by chance. Gate: server/duel_test.go TestADuelIsForTwo; 9,000 random maps: old spot walled in on 21, corner on 0
