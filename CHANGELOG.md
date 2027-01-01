@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Fix: a page left open on "Delete account" of one account deleted whichever was signed in since in another window→every request names the account the page shows (`as`), and `surely` in api.mjs refuses delete, download, passkey and email changes for any other (409 `other`). Rsn: review. Gate: test/accounts.test.js, test/account.test.js (red first), ACCOUNT_OK
+
 2027-01-01 Fix: after a won contract a recovered mech vanished if the lance was short, mechs that stayed home lost their damage, and pilots of destroyed mechs were never casualties→`settleRunLance` goes: pilots of who fought, then the losses, then recovered hulls into the free bays; an own hull keeps its id and pilot; `snapshotLance` touches only who fought. Rsn: review. Gate: test/hangar.test.js ×5 (red first)
 
 2027-01-01 Fix: after a run was loaded, new hands got the ids of old ones, so firing or seating one hit the other→`migrateRun` counts on from the highest id, as mechs and stores do. Rsn: review. Gate: test/crew.test.js (red: c1,c1,c2)
@@ -76,5 +78,3 @@
 2026-12-30 Feat: generated maps looked alike→10 whole-map `LANDFORM` templates, analysed sites, mission shapes, A* roads, built places, per-biome look and rule (`fieldcraft.js`), no repeats on a board. Rsn: user found layouts samey; winding routes 5%→39%, one or two approaches 24%→53%. Director test reads `map.landform` in place of carve strokes; prose golden refreshed. Gate: test/landform.test.js, LANDFORM_PIXELS_OK (red: too few winding routes)
 
 2026-12-30 Feat: enemies only chased→`tactics.js` roles, squads, commander tasks, doctrine and faction temper, callouts, scaled by risk. Rsn: user found enemy behaviour naive; tactician stayed 9/9 and high-risk run wins went 29→26, so no compensation. Gate: test/tactics.test.js, TACTICS_PIXELS_OK (red: a sniper backs away)
-
-2026-12-30 Feat: unsellable salvage piled up→junk becomes scrap that pays repairs and builds rare modules, limited salvage picks, condition-based resale, one actuator per set, stacked stores. Rsn: user asked for a use for junk; kit bay expectations include `KIT_RARE_BAYS`, salvage oracle now checks picks and scrap. Gate: test/scrap.test.js, playtest:salvage, SCRAP_PIXELS_OK (red: addScrap is not defined)

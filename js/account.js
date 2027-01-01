@@ -32,8 +32,9 @@ function callsignCard() {
   return callsign ? statCard('Callsign', escapeHtml(callsign)) : '';
 }
 
+// `as` is the account this page shows: the server does nothing that matters to another one.
 async function askAccount(what, body) {
-  const answer = await fetch('/api/' + what, body && { method: 'POST', body: JSON.stringify(body) }), said = await answer.json();
+  const answer = await fetch('/api/' + what, body && { method: 'POST', body: JSON.stringify({ ...body, as: accountMe?.id }) }), said = await answer.json();
   if (!answer.ok) throw Object.assign(new Error(said.error), said);
   return said;
 }
@@ -46,6 +47,7 @@ const ACCOUNT_ERRORS = {
   passkey: 'That passkey did not work here. Try again.',
   'too late': 'That took too long. Try again.',
   'signed out': 'You are signed out. Sign in again.',
+  other: 'Another account is signed in here now. Nothing was done.',
   'slow down': 'Too many tries. Wait a minute.',
   address: 'That does not look like an email address.',
   code: 'That is not the code. Look again.',
