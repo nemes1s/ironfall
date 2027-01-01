@@ -3,6 +3,12 @@
    match PALETTE in js/config.js (test/style.test.js). The battle layout follows MechCommander: command
    panel top left, objectives top right, a cell per mech along the bottom. Its boxes are
    mirrored in test/harness.js hudLayout. */
+/* Our own copies, so no visit is reported to a font service. Semi Condensed is the complete font: its licence
+   (assets/fonts/OFL.txt) reserves the name for uncut files. */
+@font-face { font-family: "Saira"; font-weight: 200; font-display: swap; src: url("assets/fonts/Saira-200.woff2") format("woff2"); }
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 400; font-display: swap; src: url("assets/fonts/SairaSemiCondensed-400.woff2") format("woff2"); }
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 500; font-display: swap; src: url("assets/fonts/SairaSemiCondensed-500.woff2") format("woff2"); }
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 600; font-display: swap; src: url("assets/fonts/SairaSemiCondensed-600.woff2") format("woff2"); }
 :root {
   color-scheme: dark;
   --black: #070812;

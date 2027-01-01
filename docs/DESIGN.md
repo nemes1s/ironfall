@@ -97,6 +97,7 @@
 - script order (one global scope): config → portable-math → util → events → tuning → options → missions → world → prose → objectives → bodies → weapons → items → map → iso → ground → scenery → water → models → gait → kits → skins → icons → grade → audio → effects → body → jet → condition → heat → ballistics → sense → missiles → doll → game → director → tactics → fieldcraft → powers → orders → post → render → marks → palette → telegraph → hud → input → landform → contracts → run → ship → campaign → salvage → scrap → racks → lance → crew → talk → surface → surface-view → heraldry → logo → tour → refit → coop → duel → duel-client → debug → main.
 
 ## Invariants (gate in brackets)
+- a visit reaches no other company: fonts are ours (`assets/fonts/`, OFL.txt), no outside host in the page or its rules; no log of requests [gate.test.js]
 - a preview never changes the fit; a blocked module is never bought; the test range never changes campaign or save [refit.test.js; refit-pixels.js]
 - the tour can be finished by doing what it says, at desktop and phone size, without losing a mech; it never changes a save; every lesson can be skipped [tour.test.js]
 - a round never deals more than its damage, however many things it goes through [playtest:damage-conservation, armor.test.js]; armor never negative; a bounce without EM costs no hp [playtest:armor, armor.test.js]

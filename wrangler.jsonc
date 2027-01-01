@@ -23,5 +23,6 @@
     { "name": "JOINS", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } },
     { "name": "CREATES", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } }
   ],
-  "observability": { "enabled": true }
+  // Errors only: a log of every request would keep each visitor's IP address for a week.
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } }
 }
