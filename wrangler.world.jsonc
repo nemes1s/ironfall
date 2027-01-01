@@ -1,0 +1,11 @@
+{
+  // The game's page, at https://iron-hunger.online: static files only, until accounts come (docs/ONLINE.md).
+  // Its co-op and duels run in the other Worker, wrangler.jsonc. Attached to the domain by hand, once.
+  "name": "world",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": false, // one address, or saves and passkeys would be split over two
+  "preview_urls": false,
+  "build": { "command": "go -C server run . -export ../dist -battles https://battle.iron-hunger.online" },
+  "assets": { "directory": "./dist" },
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } }
+}

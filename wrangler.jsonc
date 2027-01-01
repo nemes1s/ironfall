@@ -1,14 +1,12 @@
 {
-  // The game and its co-op server, one Worker on one address, always deployed together
-  // (.github/workflows/test.yml). How it is locked down: docs/MULTIPLAYER.md, Hosting.
+  // Co-op and duels, at https://battle.iron-hunger.online. The page is the other Worker, wrangler.world.jsonc;
+  // both are deployed together (.github/workflows/test.yml). How it is locked down: docs/MULTIPLAYER.md, Hosting.
   "name": "ironfall",
   "main": "server/cloudflare/worker.mjs",
   "compatibility_date": "2026-12-23",
   "workers_dev": true,
   "preview_urls": false,
-  // Static files, free to serve: a visitor playing alone never starts the server.
-  "build": { "command": "go -C server run . -export ../dist" },
-  "assets": { "directory": "./dist" },
+  "vars": { "SITE": "https://iron-hunger.online" }, // the only page let in
   "secrets": { "required": ["CREATOR_PASSWORD", "STATUS_PASSWORD"] },
   "containers": [{
     "class_name": "CoopServer",

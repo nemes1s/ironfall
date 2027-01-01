@@ -137,27 +137,27 @@ One per mech, in solo and co-op alike, so the playtest bots can check them. 100 
 
 The Co-op card appears only on pages stamped by this server, served or exported. The claude.ai copy stays solo.
 
-## Hosting: Cloudflare (`wrangler.jsonc`, `server/cloudflare/`)
-One Worker, `ironfall`, on one address. The page is static files; only `/rooms`, `/ws`, `/awake` and `/status` reach the co-op server, a Go container behind the Worker with no address of its own. Page and server are built from the same commit and deployed together, so their builds match.
+## Hosting: Cloudflare (`wrangler.jsonc`, `wrangler.world.jsonc`, `server/cloudflare/`)
+Two Workers. `world`, at `iron-hunger.online`, is the page: static files. `ironfall`, at `battle.iron-hunger.online`, is the co-op server, a Go container behind `gate.mjs` with no address of its own; only `/rooms`, `/ws`, `/awake` and `/status` reach it, and its front page (the old workers.dev address too) sends you to the game. Apart, so that a battle never shares an address with an account (ONLINE.md). Both are built from the same commit and deployed together, battles first, so their builds match. The export tells the page where the battles are (`COOP_AT`); under `npm run coop` they share its address.
 
 | Direction | Allowed |
 |---|---|
-| In | `gate.mjs` only: `POST /rooms` with the creator password, same-site `/ws` and `POST /awake`, and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
+| In | `gate.mjs` only: `POST /rooms` with the creator password, `/ws` and `POST /awake`, all three only from the page named in `SITE` (`wrangler.jsonc`), and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. The password stays in the Worker. |
 | Size | One container with 1 CPU and 512 MB, never more. Memory is paid for while awake: the plan covers about 50 hours a month, then half a cent an hour. CPU is paid for as used: about 6 hours of a full CPU are covered, then 7 cents an hour; a duel uses perhaps a fifth of one. 100 hours a month: about $1. A flood that keeps the CPU busy all month: about $55. |
-| In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts and fonts only, no outside host. |
+| In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts and fonts only; connects to itself and `battle.` only. |
 
-- `go -C server run . -export ../dist` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
+- `go -C server run . -export ../dist -battles https://battle.iron-hunger.online` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
 - Visitors playing alone never start the container. A `/ws` call with a made-up link can start it, but gets no room.
 - One instance (rooms live in memory). A crash or restart keeps battles (see The server restarts); a deploy that changes the game ends them. It sleeps 10 min after the last visit. An open socket does not count as one, so every co-op page calls `/awake` each 4 min; that keeps a running server up and never starts one.
 - The Worker's object sleeps and wakes during a battle. It keeps its own note of the image it started, and restarts the container only when a deploy changed it.
 - No password of 16+ characters set → no rooms at all.
-- Checked in Cloudflare's local runtime with Podman: a two-browser battle plays through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail. Not checked on Cloudflare itself.
+- The two-browser tests play through the real gate with page and battles on two addresses (`test/browser/apart.js`). Checked in Cloudflare's local runtime with Podman, when both shared one: a two-browser battle plays through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail. Not checked on Cloudflare itself.
 - `npm run coop` has no gate and no password: for your own network only.
 
 ### Who is playing
-`https://<host>/status`, HTTP sign-in: any user name, the status password (`STATUS_PASSWORD`), which only the owner should know; the creator password, which friends may have, does not open it. Plain text: players here, battles running, names, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
+`https://battle.iron-hunger.online/status`, HTTP sign-in: any user name, the status password (`STATUS_PASSWORD`), which only the owner should know; the creator password, which friends may have, does not open it. Plain text: players here, battles running, names, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
 
 ### Deploys
 Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. Pull requests build everything but deploy nothing and see no secrets.
@@ -175,9 +175,9 @@ Setup, once:
    gh secret set CREATOR_PASSWORD -R $R --env production   # 16+ characters; what you type to open a battle
    gh secret set STATUS_PASSWORD -R $R --env production    # 16+ characters, another one; opens /status
    ```
-4. Merge to `main`. To change the password: set the secret again, then re-run the latest deploy.
+4. Merge to `main`. The first deploy makes the Workers; then give each its address by hand (Worker → Settings → Domains & Routes), so the token needs no rights over the domain: `iron-hunger.online` for `world`, `battle.iron-hunger.online` for `ironfall`. To change the password: set the secret again, then re-run the latest deploy.
 
-By hand, from the project root (Podman only: first the `export` line in `server/cloudflare/podman.sh`, and `export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`): `npx wrangler deploy`.
+By hand, from the project root (Podman only: first the `export` line in `server/cloudflare/podman.sh`, and `export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`): `npx wrangler deploy`, then `npx wrangler deploy -c wrangler.world.jsonc`.
 
 ## Build order
 | Step | Done when |

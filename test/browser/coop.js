@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Browser gate for co-op: two real Chrome windows (a desktop and a phone size) meet through a
-// link on the real server, fight, drop out and come back, and their battles stay the same.
+// link on the real server, the page on one address and the battles on another as when hosted, fight, drop out and come back, and their battles stay the same.
 //   node test/browser/coop.js [folder for screenshots]   → COOP_OK. Needs Go.
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const { spawn, spawnSync } = require('child_process');
 const { openBrowser, sleep } = require('./run');
+const { apart, openBattle } = require('./apart');
 
 (async () => {
   const root = path.join(__dirname, '../..'), shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-coop-')), bin = path.join(dir, 'server');
@@ -17,6 +18,7 @@ const { openBrowser, sleep } = require('./run');
   };
   const crash = async () => { server.kill('SIGKILL'); await sleep(2500); serve(); };
   serve();
+  const hosts = await apart(root, bin, port, dir);
   const [a, b] = await Promise.all([openBrowser({ width: 1280, height: 800 }), openBrowser({ width: 390, height: 664 })]);
   const until = async (what, page, code, tries = 200) => {
     for (let i = 0; !await page.evaluate(code).catch(() => false); i++) {
@@ -35,11 +37,10 @@ const { openBrowser, sleep } = require('./run');
   const fits = `(() => { const d = document.querySelector('#dialog'); return d.scrollWidth <= d.clientWidth + 1 && [...d.querySelectorAll('button, select, .invite input')].every(b => b.getBoundingClientRect().height >= 40); })()`;
   const ready = `typeof coop !== 'undefined' && document.readyState === 'complete' && !!explored`;
   try {
-    await a.evaluate(`location.href = 'http://127.0.0.1:${port}/'; 1`);
+    await a.evaluate(`location.href = '${hosts.url}'; 1`);
     await until('menu', a, `${ready} && !!document.querySelector('[data-action="coop-create"]')`);
     await shot(a, 'menu');
-    await press(a, 'coop-create');
-    await join(a, 'Ann');
+    await openBattle({ until, press }, a, 'coop-create', 'Ann');
     await until('lobby', a, `!!coop?.room && !!document.querySelector('.invite input')`);
     const link = await a.evaluate(`document.querySelector('.invite input').value`);
     await b.evaluate(`location.href = ${JSON.stringify(link)}; 1`);
@@ -104,7 +105,7 @@ const { openBrowser, sleep } = require('./run');
   } catch (e) { failed = e; }
   if (failed) { await shot(a, 'failed-a').catch(() => {}); await shot(b, 'failed-b').catch(() => {}); }
   await a.close(); await b.close();
-  server.kill();
+  hosts.close(); server.kill();
   fs.rmSync(dir, { recursive: true });
   console.log(failed ? 'COOP_FAIL ' + failed.message : 'COOP_OK');
   process.exit(failed ? 1 : 0);

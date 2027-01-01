@@ -26,7 +26,7 @@ IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a t
 - Changed `tools/serve.js` or the snapshot in `js/main.js`? Run `node test/browser/reload.js` → `RELOAD_OK`.
 
 ## Deploy
-A push to `main` tests, then deploys game and co-op server together (`.github/workflows/test.yml`). Setup and limits: docs/MULTIPLAYER.md, Hosting.
+A push to `main` tests, then deploys the co-op server and the page, two Workers, together (`.github/workflows/test.yml`). Setup and limits: docs/MULTIPLAYER.md, Hosting.
 
 ## Rules of the road
 - Red → green → refactor. A fix without a test that failed first is not done.

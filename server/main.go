@@ -114,8 +114,9 @@ type server struct {
 	minute int64
 }
 
-// loadGame reads the game once, so every page served and the build it reports belong together.
-func loadGame(root string) (map[string]file, string, string, error) {
+// loadGame reads the game once, so every page served and the build it reports belong together. Battles on
+// another address than the page: the page is told where, and may connect there.
+func loadGame(root, battles string) (map[string]file, string, string, error) {
 	names := []string{"index.html", "style.css"}
 	scripts, err := filepath.Glob(filepath.Join(root, "js", "*.js"))
 	if err != nil {
@@ -138,13 +139,17 @@ func loadGame(root string) (map[string]file, string, string, error) {
 	}
 	build := hex.EncodeToString(sum.Sum(nil))[:12]
 	page := files["/index.html"]
-	stamp := `window.COOP_BUILD = "` + build + `";`
+	stamp, reach := `window.COOP_BUILD = "`+build+`";`, "'self'"
+	if battles != "" {
+		stamp += ` window.COOP_AT = "` + battles + `";`
+		reach += " " + battles + " ws" + strings.TrimPrefix(battles, "http")
+	}
 	page.body = strings.Replace(page.body, "<head>", "<head><script>"+stamp+"</script>", 1)
 	hash := sha256.Sum256([]byte(stamp))
 	// Only our own scripts run. Styles may be inline (the game sets colours that way).
 	rules := "default-src 'none'; script-src 'self' 'sha256-" + base64.StdEncoding.EncodeToString(hash[:]) + "'; " +
 		"style-src 'self' 'unsafe-inline'; font-src 'self'; " +
-		"img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		"img-src 'self' data:; connect-src " + reach + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	files["/index.html"], files["/"] = page, page
 	// Not part of the build: a font cannot put two pages out of step, and the hosted server has none.
 	for ext, kind := range map[string]string{".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"} {
@@ -212,8 +217,8 @@ func (s *server) export(root, out string) error {
 	return nil
 }
 
-func newServer(root string, key []byte) (*server, error) {
-	files, build, rules, err := loadGame(root)
+func newServer(root, battles string, key []byte) (*server, error) {
+	files, build, rules, err := loadGame(root, battles)
 	if err != nil {
 		return nil, err
 	}
@@ -450,12 +455,13 @@ func main() {
 	node := flag.String("node", "node", "Node program that referees duels (referee.js)")
 	most := flag.Int("duels", 6, "duels at once; each needs up to 140 MB")
 	export := flag.String("export", "", "write the game as static files to this folder, and stop")
+	battles := flag.String("battles", "", "with -export: the address of the co-op server, if the page has another")
 	flag.Parse()
 	key, err := signingKey(*keyFile)
 	if err != nil {
 		log.Fatal(err)
 	}
-	s, err := newServer(*root, key)
+	s, err := newServer(*root, *battles, key)
 	if err != nil {
 		log.Fatal(err)
 	}

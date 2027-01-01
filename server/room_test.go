@@ -29,7 +29,7 @@ func serve(t *testing.T) (*server, string) {
 			t.Fatal(err)
 		}
 	}
-	s, err := newServer(dir, []byte("a signing key for the tests, 32+ bytes"))
+	s, err := newServer(dir, "", []byte("a signing key for the tests, 32+ bytes"))
 	if err != nil {
 		t.Fatal(err)
 	}
