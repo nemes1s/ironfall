@@ -129,6 +129,7 @@ test('nothing in the container setup opens a way in or out', () => {
   assert.equal(config.name, 'ironfall'); // the game's own address: page, rooms and socket share one origin
   assert.equal(config.assets.directory, './dist'); // the project itself is never published
   assert.equal(config.preview_urls, false);
+  assert.deepEqual(config.observability, { logs: { enabled: true, invocation_logs: false } }); // those keep each visitor's IP address for a week
   assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD', 'STATUS_PASSWORD']);
   assert.match(worker, /enableInternet: false/);
   assert.match(worker, /instance: \{ vcpu: 1, memoryMib: 512, diskMb: 2000 \}/); // memory is paid for while awake, used or not
@@ -178,6 +179,16 @@ test('the real server takes what the door lets in', { skip }, async () => {
   assert.deepEqual(fs.readdirSync(path.join(site, 'js')), fs.readdirSync(path.join(root, 'js')).filter(f => f.endsWith('.js')));
   assert.ok(fs.readFileSync(path.join(site, 'assets/portraits/hale.png')).equals(fs.readFileSync(path.join(root, 'assets/portraits/hale.png'))));
   assert.match(rules, /default-src 'none'/);
+  // Nobody else hears of a visit: not in the rules, not in the page, and the fonts are our own files, licence with them.
+  assert.doesNotMatch(rules, /https?:/);
+  assert.doesNotMatch(page.body + read('style.css'), /(src|href)="(https?:)?\/\/|url\(["']?(https?:)?\/\//);
+  const fonts = [...read('style.css').matchAll(/url\("(assets\/fonts\/[^"]+)"\)/g)].map(m => m[1]);
+  assert.equal(fonts.length, 4);
+  for (const f of [...fonts, 'assets/fonts/OFL.txt']) {
+    const own = await fetch(`http://127.0.0.1:${port}/${f}`), bytes = fs.readFileSync(path.join(root, f));
+    assert.equal(own.status, 200, f);
+    assert.ok(Buffer.from(await own.arrayBuffer()).equals(bytes) && fs.readFileSync(path.join(site, f)).equals(bytes), f);
+  }
   assert.match(rules, /frame-ancestors 'none'/);
   assert.doesNotMatch(rules.match(/script-src [^;]*/)[0], /unsafe|https?:|\*/);
   const inline = [...page.body.matchAll(/<script>([^]*?)<\/script>/g)].map(m => `'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`);

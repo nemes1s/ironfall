@@ -2,15 +2,15 @@
 // Serves the game to phones on this Wi-Fi or Tailscale, and reloads open pages when code changes.
 //   npm run phone        start in the background and print the addresses (PORT=8080)
 //   npm run phone:down   stop it
-// Listens on every network this computer is on; only index.html, style.css, js/ and talk art are readable.
+// Listens on every network this computer is on; only index.html, style.css, js/, fonts and talk art are readable.
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const { spawn } = require('child_process');
 
 const PORT = +(process.env.PORT || 8080);
 const LOCAL = `http://127.0.0.1:${PORT}`;
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const POLL_MS = 300;
-const GAME_FILE = /^(index\.html|style\.css|js\/[\w-]+\.js|assets\/(portraits|scenes)\/[\w-]+\.png)$/;
+const GAME_FILE = /^(index\.html|style\.css|js\/[\w-]+\.js|assets\/(portraits|scenes)\/[\w-]+\.png|assets\/fonts\/[\w-]+\.(woff2|txt))$/;
 
 const walkAssets = root => {
   const out = [];
@@ -69,7 +69,7 @@ function createServer(root, onDown) {
       let body = fs.readFileSync(path.join(root, file));
       if (file === 'index.html') body = String(body).replace('<head>', () => '<head>' + reloader(versionOf(root)));
       const type = TYPES[path.extname(file)];
-      reply(200, type === 'image/png' ? type : type + '; charset=utf-8', body);
+      reply(200, /^(image|font)/.test(type) ? type : type + '; charset=utf-8', body);
     } catch { reply(404, 'text/plain', 'not found'); }
   });
 }

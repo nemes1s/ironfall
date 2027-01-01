@@ -1,6 +1,6 @@
 # Online world: design
 
-Status: proposal, 2026-12-31. Only the domain exists; nothing else here is built. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
+Status: proposal, 2026-12-31. The domain and stage 1 are done; nothing else here is built. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
 
 One world all signed-in players share: its borders, and where everyone is. Sign-in by passkey or email code. Solo play stays as it is: no account, saved in the browser.
 
@@ -34,7 +34,7 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 ## The domain
 `iron-hunger.online`, registered at Cloudflare 2026-12-31 and attached by hand to today's Worker. By hand, so the deploy key in GitHub needs no rights over the domain.
 - `gate.mjs` accepts the address it is called on, so co-op works on the new address and the old one with no change. A link opens on the address it was made on.
-- **Always Use HTTPS** (SSL/TLS → Edge Certificates) must be on. On 2026-12-31 `http://` still served the game unencrypted; saves made there are separate from the `https://` ones, and passkeys and the login cookie need `https://`.
+- **Always Use HTTPS** is on (SSL/TLS → Edge Certificates) and must stay on: saves made over `http://` are separate from the `https://` ones, and passkeys and the login cookie need `https://`.
 - A passkey works only on the address it was made for: none before the page is on `iron-hunger.online` for good.
 - Sign-in codes come from `login@iron-hunger.online` (Email Sending). `privacy@iron-hunger.online` is forwarded to your own mailbox (Email Routing, free). Their DNS records do not collide.
 - Local Storage belongs to an address too, so **today's saves stay on the old one**. The new page gets a "Bring my progress" button: it opens a small hand-over page on the old address, which posts the saves back to the new address only. It asks before replacing anything. The old address stays up for this.
@@ -115,13 +115,13 @@ Little, but not nothing: a hash we hold the key to is still personal data (GDPR 
 | The address itself | Cloudflare's email log | About 30 days |
 | Address that bounced or reported spam | Cloudflare's suppression list | Until removed by hand |
 | Deletion requests sent by mail | Your own mailbox | Delete them a month after the answer |
-| Network address (IP) | Rate limits only, in memory | 1 minute, once the first fix below is in |
+| Network address (IP) | Rate limits only, in memory | 1 minute |
 
 Never in our database: email address, real name, password, IP address, device, payment. No analytics, no advertising.
 
-### Two leaks to close first, on today's site
-1. The page loads its fonts from Google, which hands Google every visitor's IP address (`index.html:8`). Serve the fonts ourselves.
-2. `observability` in `wrangler.jsonc` stores request headers, IP address included, for 7 days. Set `invocation_logs` to `false`; errors are still logged.
+### Two leaks, closed in stage 1
+1. Fonts came from Google, which handed Google every visitor's IP address. They are our own files now, `assets/fonts/`, licence beside them.
+2. The log of every request kept the IP address for 7 days. `invocation_logs` is `false` in `wrangler.jsonc`; errors are still logged.
 
 ### Cookies
 - No banner: there is one cookie, set only by signing in, and it is needed for that.
@@ -187,7 +187,7 @@ New accounts start with a low daily email limit that Cloudflare does not publish
 ## Build order
 | Stage | Done when |
 |---|---|
-| 1. Close the two leaks | A test finds no outside host in the page or its Content-Security-Policy; `invocation_logs` is off |
+| 1. Close the two leaks (done) | A test finds no outside host in the page or its Content-Security-Policy; `invocation_logs` is off |
 | 2. `world` and `battles` apart, "Bring my progress" | Two-browser co-op and duel pass across the two addresses; a save made on the old address opens on the new one; an account-only deploy leaves a battle running |
 | 3. Accounts, privacy page, deletion, `admin` | Passkey and code sign-in pass in a real Chrome (virtual authenticator). A search of every table never finds the address, and after a delete neither its hash nor the id, `deletions` aside. `admin` answers `403` without Access |
 | 4. Online world | Two browsers share a border flip; a made-up move is refused; page and server agree after every rule in the table |
@@ -204,7 +204,7 @@ Stages 3 and 4 open to players together: an account alone has no use.
 | Size of a run after landing | 14 KB, 4.4 KB gzipped |
 | Hand-over of a 14,000-character save between two addresses, real Chrome (2026-12-31) | Today's header: nothing arrives. The two changes above: all of it |
 
-Not checked: inside a Worker (it has no `new Function`, so the scripts are joined at build time); Safari against the server; lab, shop, crew and salvage rules; `ctx.access` on a deployed Worker; how fast borders flip with many players.
+Not checked: whether a logged error still names the visitor's address (look at one in the dashboard before the privacy page goes up); inside a Worker (it has no `new Function`, so the scripts are joined at build time); Safari against the server; lab, shop, crew and salvage rules; `ctx.access` on a deployed Worker; how fast borders flip with many players.
 
 ## Left out
 Cloud copies of solo saves, live movement, chat, friends, typed names, trading, fights between players on the map, seasons.

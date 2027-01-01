@@ -146,7 +146,7 @@ One Worker, `ironfall`, on one address. The page is static files; only `/rooms`,
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
 | Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. The password stays in the Worker. |
 | Size | One container with 1 CPU and 512 MB, never more. Memory is paid for while awake: the plan covers about 50 hours a month, then half a cent an hour. CPU is paid for as used: about 6 hours of a full CPU are covered, then 7 cents an hour; a duel uses perhaps a fifth of one. 100 hours a month: about $1. A flood that keeps the CPU busy all month: about $55. |
-| In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts only; Google Fonts is the one outside host. |
+| In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts and fonts only, no outside host. |
 
 - `go -C server run . -export ../dist` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
 - Visitors playing alone never start the container. A `/ws` call with a made-up link can start it, but gets no room.
