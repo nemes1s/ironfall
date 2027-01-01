@@ -77,3 +77,14 @@ test('a wounded pilot does not grant the full bonus', () => {
   assert.ok(got.hurt < got.hale, JSON.stringify(got));
   assert.ok(got.hurt >= got.bare, JSON.stringify(got));
 });
+
+test('hands met after a save was loaded never share an id with the crew', () => {
+  const storage = {}, first = loadGame({ storage });
+  first.run(`startRun(8); campaign.contractsWon = 1; refreshHirePool(); campaign.credits = 9999; hireCrew(campaign.hirePool[0].id); saveRun();`);
+  const g = loadGame({ storage }), ids = json(g, `(() => {
+    mode = 'run'; campaign = loadRun(); refreshHirePool();
+    return [...campaign.crew, ...campaign.hirePool].map(c => c.id);
+  })()`);
+  assert.ok(ids.length >= 2);
+  assert.equal(new Set(ids).size, ids.length, ids.join());
+});

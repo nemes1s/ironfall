@@ -59,6 +59,7 @@ function migrateRun(saved) {
   r.mechStock ??= [];
   r.crew ??= [];
   r.hirePool ??= [];
+  nextCrewId = Math.max(1, ...[...r.crew, ...r.hirePool].map(c => +c.id.slice(1) + 1));
   if (typeof migrateScrap === 'function') migrateScrap(r);
   return ensureShip(r);
 }
