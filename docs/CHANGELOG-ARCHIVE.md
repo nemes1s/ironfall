@@ -1,6 +1,8 @@
 # Changelog archive
 <!-- Older entries moved from CHANGELOG.md, newest first. -->
 
+2026-12-29 Feat: a new player met every rule at once on Landfall→optional Training tour (`TOUR` missions.js, `LESSONS` tour.js): 11 lessons as `lesson` objectives, each target spawns when asked for; first visit leads with it, later a button on the title; stock lance, no save touched. Rsn: user asked for an intro that explains movement, targeting, powers, line of sight, range, heat and damage. Gate: test/tour.test.js (red first; also red: barrage out of reach shelled the Hare, Raiders killed it alone)
+
 2026-12-29 Feat: boards repeated jobs at one difficulty→three distinct jobs at low/mid/high risk, follow-up contracts, 8 priced `CONTRACT_MODS`, threat-budgeted forces with doctrines and faction kit rosters, 6 biomes and 8 carved layouts, intel cards. Rsn: user asked for a deeper generator; pinned tests moved with it (kade roster allowed, hop-2 repro rebuilt as relays, prose golden refreshed, bot shopping test funded, worn-tour regression now ends in a forced cache). Routine pay stays at the old base so one win still buys crew. Gate: test/director.test.js board/modifiers/forces/ground (red: boards repeat a job, biomes: 1)
 
 2026-12-29 Feat: every contract was one destroy or reach→staged, either/or and deadline objectives, secure/survey/cull kinds, `director.js` waves, patrols and elites, five new jobs and a two-stage extract. Rsn: jobs differed in name more than in play. Gate: test/director.test.js, CONTRACT_PIXELS_OK (red: second stage finished before the first; only 7 jobs)
