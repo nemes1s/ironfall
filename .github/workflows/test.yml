@@ -39,6 +39,8 @@ jobs:
           node-version: 22
       - run: npm run test:server
       - run: node --test test/gate.test.js
+      - run: npm ci --prefix server/world --ignore-scripts
+      - run: node --test test/accounts.test.js
       - run: node --test test/duel.test.js # no side is told what it can't see
       - run: node --test test/coop.test.js # alone: it uses the real clock
       - run: npx --yes wrangler@4.177.0 deploy --dry-run # the setup and the image still build
@@ -71,8 +73,16 @@ jobs:
           umask 077
           for p in "$CREATOR_PASSWORD" "$STATUS_PASSWORD"; do [ ${#p} -ge 16 ] || { echo "Set CREATOR_PASSWORD and STATUS_PASSWORD, 16+ characters each: docs/MULTIPLAYER.md"; exit 1; }; done
           jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD, STATUS_PASSWORD: env.STATUS_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
+          jq -n '{CREATOR_PASSWORD: env.CREATOR_PASSWORD}' > "$RUNNER_TEMP/world.json"
+          npm ci --prefix server/world --ignore-scripts
+          # The accounts' database, made once, in the EU: that cannot be changed later. First, so a token without D1 Edit stops here.
+          database() { npx --yes wrangler@4.177.0 d1 list --json | jq -r '.[] | select(.name == "iron-hunger") | .uuid'; }
+          [ -n "$(database)" ] || npx --yes wrangler@4.177.0 d1 create iron-hunger --jurisdiction eu
+          id=$(database); [ -n "$id" ]
+          sed -i "s/filled-in-by-the-deploy/$id/" wrangler.world.jsonc
+          npx --yes wrangler@4.177.0 d1 migrations apply iron-hunger --remote -c wrangler.world.jsonc
           npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/secrets.json"
-          npx --yes wrangler@4.177.0 deploy -c wrangler.world.jsonc # second: a page must find battles of its own build
+          npx --yes wrangler@4.177.0 deploy -c wrangler.world.jsonc --secrets-file "$RUNNER_TEMP/world.json" # second: a page must find battles of its own build
       - name: The live site plays, opens a room for the owner and refuses others
         env:
           CREATOR_PASSWORD: ${{ secrets.CREATOR_PASSWORD }}
@@ -93,4 +103,7 @@ jobs:
           [ "$(status -X POST -H 'Origin: https://evil.example' "$BATTLES/rooms")" = 403 ]
           [ "$(curl -s -o /dev/null -w '%{redirect_url}' "$BATTLES/")" = "$SITE/" ]
           curl -s -o /dev/null -D - -X POST -H "Origin: $SITE" --data-binary wrong "$BATTLES/rooms" | grep -qi "^access-control-allow-origin: $SITE" # or the page could not read the answer
+          [ "$(curl -s "$SITE/api/me")" = '{"callsign":null}' ]
+          [ "$(status -X POST -H "Origin: $SITE" --data '{"callsign":"Grey Heron 42"}' "$SITE/api/new")" = 401 ] # closed: needs the creator password
+          [ "$(status -X POST -H 'Origin: https://evil.example' --data '{}' "$SITE/api/in")" = 403 ]
           [ "$(status "$SITE/server/main.go")" = 404 ]

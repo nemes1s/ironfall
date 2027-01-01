@@ -75,6 +75,7 @@ Plain scripts that share one global scope, loaded in this order by `index.html`:
 | `js/run.js` | Contract Run save, star map, board, travel, standing, diplomacy |
 | `js/ship.js` | Dropship hulls, fittings, wear, yard repairs, buying a new ship |
 | `js/campaign.js` | Saved progress, credits, upgrades, briefing / mech lab / ship yard / debrief screens |
+| `js/account.js` | Accounts: passkey sign-in, download, deletion; its server is `server/world/` |
 | `js/debug.js` | Debug menu (backquote key, `?debug`, or Options) |
 | `js/main.js` | Game loop and start-up |
 

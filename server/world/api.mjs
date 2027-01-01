@@ -1,0 +1,190 @@
+// Accounts: everything under /api/. Runs in the page's Worker (worker.mjs); kept apart so Node can attack it
+// (test/accounts.test.js). What is stored and why: docs/ONLINE.md. Passkeys are checked by the library, not by us.
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
+import { home } from '../cloudflare/gate.mjs';
+
+const MINUTE = 60e3, DAY = 864e5, RECENT = 10 * MINUTE, ANSWER_IN = 5 * MINUTE;
+const STAY = 30 * DAY, VISIT = DAY; // how long a session lasts, with and without "Keep me signed in"
+const MAX_BODY = 20000, MAX_PASSKEYS = 10, MIN_PASSWORD = 16;
+const KINDS = [-7, -257]; // ES256 and RS256: every passkey maker has one of them
+const COOKIE = '__Host-session', COOKIE_RULES = 'Path=/; Secure; HttpOnly; SameSite=Strict';
+
+// Nobody types a name, so none can be real or rude: a callsign is one of these, one of those and a number.
+const FIRST = 'Amber Ashen Bitter Black Blue Brass Broken Cinder Cold Copper Crimson Dusty Ember Flint Frost Grey Hollow Iron Ivory Lone Pale Quiet Rusty Scarlet Silent Silver Slate Stone Storm Winter'.split(' ');
+const SECOND = 'Anvil Badger Bison Condor Coyote Crow Falcon Fox Hammer Hare Harrier Hawk Heron Jackal Kestrel Lancer Lynx Mantis Marten Moth Osprey Otter Owl Raven Rook Sparrow Viper Warden Wolf Wren'.split(' ');
+const pick = list => list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];
+const newCallsign = () => `${pick(FIRST)} ${pick(SECOND)} ${10 + crypto.getRandomValues(new Uint32Array(1))[0] % 90}`;
+function isCallsign(text) {
+  const [first, second, number, ...more] = typeof text === 'string' ? text.split(' ') : [];
+  return FIRST.includes(first) && SECOND.includes(second) && /^[1-9]\d$/.test(number) && !more.length;
+}
+
+class No extends Error { constructor(status, why) { super(why); this.status = status; } } // the answer is no, and why
+const say = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } });
+const text64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const bytes64 = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+const random = n => text64(crypto.getRandomValues(new Uint8Array(n)));
+const hash = async text => text64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+const day = (back = 0) => new Date(Date.now() - back * DAY).toISOString().slice(0, 10);
+const site = env => new URL(env.SITE).hostname;
+
+// ---- Sessions: the cookie is the key, the database knows only its hash ---------------------------------
+async function signedIn(request, env) {
+  const token = /(?:^|;\s*)__Host-session=([\w-]{43})(?:;|$)/.exec(request.headers.get('cookie') ?? '')?.[1];
+  if (!token) return null;
+  const who = await env.DB.prepare('SELECT s.hash, s.player, s.signed_in, p.callsign, p.created, p.seen FROM sessions s JOIN players p ON p.id = s.player WHERE s.hash = ? AND s.expires > ?').bind(await hash(token), Date.now()).first();
+  if (who && who.seen !== day()) await env.DB.prepare('UPDATE players SET seen = ? WHERE id = ?').bind(day(), who.player).run();
+  return who;
+}
+async function enter({ env, who, body }, player, callsign) {
+  const token = random(32), stay = body.stay === true, lasts = stay ? STAY : VISIT;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(who?.hash ?? ''), // the one this browser had
+    env.DB.prepare('INSERT INTO sessions (hash, player, signed_in, expires) VALUES (?, ?, ?, ?)').bind(await hash(token), player, Date.now(), Date.now() + lasts),
+    env.DB.prepare('UPDATE players SET seen = ? WHERE id = ?').bind(day(), player),
+  ]);
+  return say({ callsign }, 200, { 'set-cookie': `${COOKIE}=${token}; ${COOKIE_RULES}${stay ? `; Max-Age=${STAY / 1000}` : ''}` });
+}
+const gone = () => say({}, 200, { 'set-cookie': `${COOKIE}=; ${COOKIE_RULES}; Max-Age=0` });
+const isRecent = who => who.signed_in > Date.now() - RECENT;
+function surely(who) { // for what cannot be undone: an open page left alone is not enough
+  if (!who) throw new No(401, 'signed out');
+  if (!isRecent(who)) throw new No(401, 'again');
+}
+
+// ---- Passkeys: we ask a question, the passkey signs it, and each question takes one answer -------------
+const remember = (env, challenge, what, player = null, callsign = null) =>
+  env.DB.prepare('INSERT INTO challenges (challenge, what, player, callsign, expires) VALUES (?, ?, ?, ?, ?)').bind(challenge, what, player, callsign, Date.now() + ANSWER_IN).run();
+async function asked(env, what, response) {
+  let challenge;
+  try { ({ challenge } = JSON.parse(new TextDecoder().decode(bytes64(response.response.clientDataJSON)))); } catch {}
+  const question = typeof challenge === 'string' && await env.DB.prepare('DELETE FROM challenges WHERE challenge = ? AND what = ? RETURNING *').bind(challenge, what).first();
+  if (!question || question.expires < Date.now()) throw new No(400, 'too late');
+  return question;
+}
+async function check(verify, env, challenge, more) {
+  try {
+    const result = await verify({ expectedChallenge: challenge, expectedOrigin: env.SITE, expectedRPID: site(env), requireUserVerification: true, ...more });
+    if (result.verified) return result;
+  } catch {} // what exactly was wrong helps only an attacker
+  throw new No(400, 'passkey');
+}
+
+async function invited({ env, body }) {
+  if (env.OPEN === 'yes') return;
+  const password = env.CREATOR_PASSWORD ?? '';
+  if (password.length < MIN_PASSWORD || typeof body.password !== 'string' || await hash(body.password) !== await hash(password)) throw new No(401, 'password');
+}
+
+const ROUTES = {
+  async 'GET me'({ env, who }) {
+    if (!who) return say({ callsign: null });
+    const { n } = await env.DB.prepare('SELECT count(*) AS n FROM passkeys WHERE player = ?').bind(who.player).first();
+    return say({ callsign: who.callsign, created: who.created, passkeys: n, recent: isRecent(who) });
+  },
+
+  async 'GET names'({ env }) {
+    const names = new Set();
+    while (names.size < 3) names.add(newCallsign()); // one that is taken is refused later; there are 81,000
+    return say({ names: [...names], closed: env.OPEN !== 'yes' });
+  },
+
+  // A new account, or one more passkey for the account that is signed in.
+  async 'POST new'({ env, who, body }) {
+    let player, callsign, passkeys = [];
+    if (who) {
+      surely(who);
+      ({ player, callsign } = who);
+      passkeys = (await env.DB.prepare('SELECT id FROM passkeys WHERE player = ?').bind(player).all()).results;
+      if (passkeys.length >= MAX_PASSKEYS) throw new No(409, 'enough');
+    } else {
+      await invited({ env, body });
+      ({ callsign } = body);
+      if (!isCallsign(callsign)) throw new No(400, 'callsign');
+      if (await env.DB.prepare('SELECT 1 FROM players WHERE callsign = ?').bind(callsign).first()) throw new No(409, 'taken');
+      player = random(16);
+    }
+    const options = await generateRegistrationOptions({
+      rpName: 'Iron Hunger', rpID: site(env), userID: new TextEncoder().encode(player), userName: callsign, userDisplayName: callsign,
+      attestationType: 'none', excludeCredentials: passkeys, supportedAlgorithmIDs: KINDS, timeout: ANSWER_IN,
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    });
+    await remember(env, options.challenge, 'new', player, who ? null : callsign);
+    return say(options);
+  },
+
+  async 'POST new/done'(ask) {
+    const { env, who, body } = ask, { challenge, player, callsign } = await asked(env, 'new', body.response);
+    if (!callsign && who?.player !== player) throw new No(401, 'signed out');
+    const { registrationInfo: { credential } } = await check(verifyRegistrationResponse, env, challenge, { response: body.response, supportedAlgorithmIDs: KINDS });
+    try {
+      await env.DB.batch([
+        ...(callsign ? [env.DB.prepare('INSERT INTO players (id, callsign, created, seen) VALUES (?, ?, ?, ?)').bind(player, callsign, day(), day())] : []),
+        env.DB.prepare('INSERT INTO passkeys (id, player, public_key, counter) VALUES (?, ?, ?, ?)').bind(credential.id, player, text64(credential.publicKey), credential.counter),
+      ]);
+    } catch (e) { if (/UNIQUE/.test(e.message)) throw new No(409, 'taken'); throw e; }
+    return callsign ? enter(ask, player, callsign) : say({ callsign: who.callsign });
+  },
+
+  async 'POST in'({ env }) {
+    const options = await generateAuthenticationOptions({ rpID: site(env), userVerification: 'required', timeout: ANSWER_IN }); // no list: the browser offers what it has
+    await remember(env, options.challenge, 'in');
+    return say(options);
+  },
+
+  async 'POST in/done'(ask) {
+    const { env, body: { response } } = ask, { challenge } = await asked(env, 'in', response);
+    const key = typeof response.id === 'string' && await env.DB.prepare('SELECT k.*, p.callsign FROM passkeys k JOIN players p ON p.id = k.player WHERE k.id = ?').bind(response.id).first();
+    if (!key) throw new No(400, 'unknown');
+    if (response.response.userHandle !== text64(new TextEncoder().encode(key.player))) throw new No(400, 'passkey');
+    const { authenticationInfo } = await check(verifyAuthenticationResponse, env, challenge, { response, credential: { id: key.id, publicKey: bytes64(key.public_key), counter: key.counter } });
+    await env.DB.prepare('UPDATE passkeys SET counter = ? WHERE id = ?').bind(authenticationInfo.newCounter, key.id).run();
+    return enter(ask, key.player, key.callsign);
+  },
+
+  async 'POST out'({ env, who }) {
+    if (who) await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(who.hash).run();
+    return gone();
+  },
+
+  async 'POST export'({ env, who }) {
+    surely(who);
+    const of = async (table, column) => (await env.DB.prepare(`SELECT * FROM ${table} WHERE ${column} = ?`).bind(who.player).all()).results;
+    return say({ player: (await of('players', 'id'))[0], passkeys: await of('passkeys', 'player'), sessions: await of('sessions', 'player') });
+  },
+
+  async 'POST delete'({ env, who }) {
+    surely(who);
+    await env.DB.batch([ // passkeys and sessions go with the player
+      env.DB.prepare('INSERT INTO deletions (player, what, at) VALUES (?, ?, ?)').bind(who.player, 'account', day()),
+      env.DB.prepare('DELETE FROM challenges WHERE player = ?').bind(who.player),
+      env.DB.prepare('DELETE FROM players WHERE id = ?').bind(who.player),
+    ]);
+    return gone();
+  },
+};
+
+export async function api(request, env) {
+  const { pathname } = new URL(request.url), { method, headers } = request, route = pathname.startsWith('/api/') && ROUTES[`${method} ${pathname.slice(5)}`];
+  if (!route) return say({ error: 'not found' }, 404);
+  if (method === 'POST' && headers.get('origin') !== env.SITE) return say({ error: 'forbidden' }, 403);
+  if (!(await env.KNOCKS.limit({ key: home(headers.get('cf-connecting-ip') ?? 'unknown') })).success) return say({ error: 'slow down' }, 429);
+  let body = {};
+  if (method === 'POST') {
+    const text = +(headers.get('content-length') ?? 0) > MAX_BODY ? null : await request.text();
+    if (text === null || text.length > MAX_BODY) return say({ error: 'too long' }, 413);
+    try { body = JSON.parse(text); } catch { body = null; }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return say({ error: 'not understood' }, 400);
+  }
+  try { return await route({ env, body, who: await signedIn(request, env) }); }
+  catch (e) { if (e instanceof No) return say({ error: e.message }, e.status); throw e; }
+}
+
+// Every hour: what has run out goes, and so do accounts nobody used for two years.
+export const sweep = env => env.DB.batch([
+  env.DB.prepare('DELETE FROM challenges WHERE expires < ?').bind(Date.now()),
+  env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(Date.now()),
+  env.DB.prepare(`INSERT INTO deletions (player, what, at) SELECT id, 'account', ? FROM players WHERE seen < ?`).bind(day(), day(731)),
+  env.DB.prepare('DELETE FROM players WHERE seen < ?').bind(day(731)),
+  env.DB.prepare('DELETE FROM deletions WHERE at < ?').bind(day(31)), // backups are kept 30 days
+]);

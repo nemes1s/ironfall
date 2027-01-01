@@ -138,7 +138,7 @@ One per mech, in solo and co-op alike, so the playtest bots can check them. 100 
 The Co-op card appears only on pages stamped by this server, served or exported. The claude.ai copy stays solo.
 
 ## Hosting: Cloudflare (`wrangler.jsonc`, `wrangler.world.jsonc`, `server/cloudflare/`)
-Two Workers. `world`, at `iron-hunger.online`, is the page: static files. `ironfall`, at `battle.iron-hunger.online`, is the co-op server, a Go container behind `gate.mjs` with no address of its own; only `/rooms`, `/ws`, `/awake` and `/status` reach it, and its front page (the old workers.dev address too) sends you to the game. Apart, so that a battle never shares an address with an account (ONLINE.md). Both are built from the same commit and deployed together, battles first, so their builds match. The export tells the page where the battles are (`COOP_AT`); under `npm run coop` they share its address.
+Two Workers. `world`, at `iron-hunger.online`, is the page: static files, and accounts under `/api/` (`server/world/`, a D1 database in the EU). `ironfall`, at `battle.iron-hunger.online`, is the co-op server, a Go container behind `gate.mjs` with no address of its own; only `/rooms`, `/ws`, `/awake` and `/status` reach it, and its front page (the old workers.dev address too) sends you to the game. Apart, so that a battle never shares an address with an account (ONLINE.md). Both are built from the same commit and deployed together, battles first, so their builds match. The export tells the page where the battles are (`COOP_AT`); under `npm run coop` they share its address.
 
 | Direction | Allowed |
 |---|---|
@@ -164,7 +164,7 @@ Every push to `main` runs the tests, then the `deploy` job in `.github/workflows
 
 Setup, once:
 1. Cloudflare: Workers Paid plan ($5 a month; containers need it), two-factor sign-in, a billing alert.
-2. Cloudflare → Manage account → Account API tokens → custom token, this account only: Workers Scripts Edit, Containers Edit, Cloudchamber Edit, Account Settings Read.
+2. Cloudflare → Manage account → Account API tokens → custom token, this account only: Workers Scripts Edit, Containers Edit, Cloudchamber Edit, D1 Edit, Account Settings Read. The deploy makes the accounts' database itself.
 3. GitHub environment `production`, usable from `main` only:
    ```sh
    R=nemes1s/ironfall
@@ -177,7 +177,7 @@ Setup, once:
    ```
 4. Merge to `main`. The first deploy makes the Workers; then give each its address by hand (Worker → Settings → Domains & Routes), so the token needs no rights over the domain: `iron-hunger.online` for `world`, `battle.iron-hunger.online` for `ironfall`. To change the password: set the secret again, then re-run the latest deploy.
 
-By hand, from the project root (Podman only: first the `export` line in `server/cloudflare/podman.sh`, and `export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`): `npx wrangler deploy`, then `npx wrangler deploy -c wrangler.world.jsonc`.
+By hand, from the project root (Podman only: first the `export` line in `server/cloudflare/podman.sh`, and `export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"`): `npx wrangler deploy`. Leave `world` to GitHub: its deploy fills in the database's id.
 
 ## Build order
 | Step | Done when |

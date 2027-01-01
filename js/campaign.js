@@ -435,6 +435,7 @@ dialog.addEventListener('click', e => {
   const { action, mech, upgrade } = button.dataset;
 
   if (Object.hasOwn(COOP_ACTIONS, action)) COOP_ACTIONS[action](button);
+  else if (Object.hasOwn(ACCOUNT_ACTIONS, action)) ACCOUNT_ACTIONS[action](button);
   else if (Object.hasOwn(TOUR_ACTIONS, action)) TOUR_ACTIONS[action]();
   else if (Object.hasOwn(REFIT_ACTIONS, action)) REFIT_ACTIONS[action](button);
   else if (Object.hasOwn(SCRAP_ACTIONS, action)) SCRAP_ACTIONS[action](button);

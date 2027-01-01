@@ -1,0 +1,9 @@
+{
+  "name": "world",
+  "private": true,
+  "type": "module",
+  "description": "The page's Worker: accounts. The game itself has no dependencies; checking passkeys is not for home-made code.",
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.1"
+  }
+}

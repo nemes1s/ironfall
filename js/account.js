@@ -1,0 +1,138 @@
+// Accounts: sign in with a passkey, see what is kept, take it along or delete it. The server's side is
+// server/world/api.mjs, the design docs/ONLINE.md. Not on the menu until the shared world opens: <site>/#account.
+
+const accountsHere = () => !!globalThis.COOP_AT; // only the hosted page has them
+const RUN_BY = ''; // name and country of whoever runs the game: the law wants it here before accounts open to all
+let accountBusy = false, accountStay = false;
+
+async function askAccount(what, body) {
+  const answer = await fetch('/api/' + what, body && { method: 'POST', body: JSON.stringify(body) }), said = await answer.json();
+  if (!answer.ok) throw new Error(said.error);
+  return said;
+}
+
+const ACCOUNT_ERRORS = {
+  password: 'That is not the password.',
+  taken: 'Someone else has that callsign now. Pick another.',
+  enough: 'This account has as many passkeys as it can hold.',
+  unknown: 'The account of that passkey no longer exists. You can remove the passkey in your password manager.',
+  passkey: 'That passkey did not work here. Try again.',
+  'too late': 'That took too long. Try again.',
+  'signed out': 'You are signed out. Sign in again.',
+  'slow down': 'Too many tries. Wait a minute.',
+  NotAllowedError: 'No passkey was used. Try again when you are ready.',
+  InvalidStateError: 'This device already has a passkey for this account. Use another device.',
+};
+const accountError = e => ACCOUNT_ERRORS[e.message] ?? ACCOUNT_ERRORS[e.name] ?? 'That did not work. Try again in a minute.';
+
+// One thing at a time; whatever goes wrong is said on the screen it came from.
+async function accountDo(work, back = showAccount) {
+  if (accountBusy) return;
+  accountBusy = true;
+  accountStay = dialog.querySelector('#account-stay')?.checked ?? accountStay;
+  try { await work(); }
+  catch (e) {
+    if (e.message === 'again') showAccountAgain();
+    else await back(accountError(e));
+  } finally { accountBusy = false; }
+}
+
+const stayField = () => `<label class="stay"><input type="checkbox" id="account-stay" ${accountStay ? 'checked' : ''}> Keep me signed in (a cookie that stays 30 days)</label>
+    <p>Signing in sets one cookie, used only to keep you signed in.</p>
+    <button class="link" data-action="privacy">Privacy</button>`;
+const accountBack = '<button class="link" data-action="modes">Back to menu</button>';
+
+async function showAccount(note = '') {
+  phase = 'brief';
+  let me;
+  try { me = globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON ? await askAccount('me') : null; } catch { me = undefined; }
+  if (!me) { showScreen(`<h1>Account</h1><p>${me === null ? 'Accounts need passkeys, and this browser is too old for them, or the page is not on https.' : 'The server does not answer right now. Try again in a minute.'}</p>${accountBack}`); return; }
+  if (!me.callsign) {
+    showScreen(`<h1>Account</h1><p>${note || 'For the shared world, which is not open yet. Until then an account does nothing, and the game needs none.'}</p>
+    <div class="actions"><button class="start-button" data-action="account-in" data-focus>Sign in with a passkey</button>
+    <button class="secondary" data-action="account-new">New account</button></div>
+    ${stayField()}${accountBack}`);
+    return;
+  }
+  showScreen(`<h1>${me.callsign}</h1><p>${note || `Since ${me.created}.`}</p>
+    <p>${me.passkeys === 1 ? 'One passkey opens this account. Lose it, and the account is lost: add a second one, from another device or a security key.' : `${me.passkeys} passkeys open this account.`}</p>
+    <div class="actions"><button class="start-button" data-action="account-add">Add a passkey</button>
+    <button class="secondary" data-action="account-export">Download my data</button>
+    <button class="secondary" data-action="account-out">Sign out</button>
+    <button class="secondary" data-action="account-delete">Delete account</button></div>
+    <button class="link" data-action="privacy">Privacy</button>${accountBack}`);
+}
+
+async function showNewAccount(note = '') {
+  const { names, closed } = await askAccount('names');
+  showScreen(`<h1>New account</h1><p>${note || 'Pick a callsign. Other players will see it. Your device then makes a passkey, which opens the account from now on.'}</p>
+    ${closed ? '<div class="invite"><input type="password" id="account-password" autocomplete="off" placeholder="Creator password" aria-label="Creator password"></div><p>Until the shared world opens, this takes the creator password.</p>' : ''}
+    <div class="actions">${names.map(n => `<button class="secondary" data-action="account-make" data-name="${n}">${n}</button>`).join('')}</div>
+    <button class="link" data-action="account-new">Other callsigns</button>
+    ${stayField()}<button class="link" data-action="account">Back</button>`);
+  for (const field of dialog.querySelectorAll('.invite input')) field.addEventListener('keydown', e => e.stopPropagation()); // typing is not playing
+}
+
+const showAccountAgain = () => showScreen(`<h1>Is it you?</h1><p>To be sure, use your passkey once more. Then you have ten minutes.</p>
+    <div class="actions"><button class="start-button" data-action="account-in" data-focus>Use my passkey</button>
+    <button class="secondary" data-action="account">Back</button></div>`);
+
+const showAccountDelete = () => showScreen(`<h1>Delete account</h1><p>Your callsign, passkeys and progress are gone at once. Nobody can bring them back.</p>
+    <p>Your device keeps its half of the passkey. Remove that in your password manager.</p>
+    <div class="actions"><button class="secondary" data-action="account" data-focus>Keep it</button>
+    <button class="secondary" data-action="account-delete-now">Delete for good</button></div>`);
+
+// Keep in step with what server/world stores: docs/ONLINE.md, Privacy.
+const showPrivacy = () => { phase = 'brief'; showScreen(`<h1>Privacy</h1>
+    <p>Playing needs no account, and then we store nothing about you: your progress stays in your own browser. This is about accounts.</p>
+    <h2>Who we are</h2><p>${RUN_BY || 'The name of who runs the game comes here before accounts open to everyone.'} Contact: privacy@iron-hunger.online.</p>
+    <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. We do not ask for your name or email address, and we do not store your network address or device.</p>
+    <h2>Why</h2><p>To sign you in and keep your place in the game (GDPR Art. 6(1)(b)). To stop floods, your network address is counted for one minute and then forgotten (Art. 6(1)(f)). No advertising, no tracking, nothing sold.</p>
+    <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box.</p>
+    <h2>What others see</h2><p>Your callsign.</p>
+    <h2>Who handles it for us</h2><p>Cloudflare hosts the game. The database is in the EU; Cloudflare is a US company and works under the EU's standard contractual clauses.</p>
+    <h2>How long</h2><p>Until you delete it, or 24 months after you last came. We cannot warn you before that, as we have no address of yours. Copies in backups are gone 30 days later. For 31 days we keep the random number of a deleted account, so that a restored backup cannot bring it back.</p>
+    <h2>Your rights</h2><p>Under Account you can download everything or delete the account, at once. You can also write to us, and complain to your data protection authority.</p>
+    <div class="actions"><button class="start-button" data-action="account" data-focus>Account</button></div>${accountBack}`, true); };
+
+async function makePasskey(ask, more) {
+  const made = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(await askAccount('new', ask)) });
+  return askAccount('new/done', { response: made.toJSON(), ...more });
+}
+
+const ACCOUNT_ACTIONS = {
+  account: () => accountDo(showAccount),
+  privacy: showPrivacy,
+  'account-new': () => accountDo(showNewAccount),
+  'account-in': () => accountDo(async () => {
+    const used = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(await askAccount('in', {})) });
+    await askAccount('in/done', { response: used.toJSON(), stay: dialog.querySelector('#account-stay')?.checked ?? accountStay });
+    await showAccount();
+  }),
+  'account-make': button => accountDo(async () => {
+    await makePasskey({ callsign: button.dataset.name, password: dialog.querySelector('#account-password')?.value }, { stay: accountStay });
+    await showAccount('Welcome. This is your account.');
+  }, showNewAccount),
+  'account-add': () => accountDo(async () => { await makePasskey({}); await showAccount('The new passkey works from now on.'); }),
+  'account-export': () => accountDo(async () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(await askAccount('export', {}), null, 2)], { type: 'application/json' }));
+    link.download = 'iron-hunger-account.json';
+    link.click();
+    await showAccount('Downloaded: everything we keep about you.');
+  }),
+  'account-out': () => accountDo(async () => { await askAccount('out', {}); await showAccount('You are signed out.'); }),
+  'account-delete': showAccountDelete,
+  'account-delete-now': () => accountDo(async () => { await askAccount('delete', {}); await showAccount('The account is deleted.'); }),
+};
+
+// True if the page was opened at one of these screens.
+function openAccountLink() {
+  const open = accountsHere() && { '#account': ACCOUNT_ACTIONS.account, '#privacy': showPrivacy }[location.hash];
+  if (!open) return false;
+  if (!explored) startMission(MISSIONS[0], upgradedStats); // a field to show behind the screen
+  phase = 'brief';
+  open();
+  return true;
+}
+addEventListener('hashchange', () => { if (!coop && phase === 'brief') openAccountLink(); });

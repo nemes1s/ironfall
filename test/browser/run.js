@@ -54,7 +54,7 @@ async function openBrowser({ width = 1280, height = 800, scale = 2, gpu = true }
     return result.value;
   };
   return {
-    errors, evaluate,
+    errors, evaluate, send,
     // A fresh game on a clean slate: no saved campaign, options or tuning.
     async load(query = '') {
       await send('Page.navigate', { url: `file://${encodeURI(path.join(root, 'index.html'))}${query}` });
