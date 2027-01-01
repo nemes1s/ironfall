@@ -1,7 +1,7 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
-2027-01-01 Doc: one shared world cannot wait for anyone's **End day**, and raids and PVP had no plan (#33, #34, #35)→`docs/ONLINE.md` stage 4 redesigned: 10 s a move, raids for the campaign and co-op, challenges for a stake, battles settled by replaying the orders, nine pieces to build. Rsn: user asked; owner chose pace, stake, no ratings, what needs no account. Gate: none, a design; its throwaway tests are listed there under Checked
+2027-01-01 Doc: one shared world cannot wait for anyone's **End day**, and raids and PVP had no plan (#33, #34, #35)→`docs/ONLINE.md` stage 4 redesigned: 10 s a move, raids for the campaign and co-op, duels for a stake, battles settled by replaying the orders; every battle on a server needs an account, one at a time on one device, no battle password; ten pieces to build. Rsn: user asked; owner chose pace, stake, no ratings, accounts and limits. Gate: none, a design; its throwaway tests are listed there under Checked
 
 2027-01-01 Fix: "Is it you?" forgot what was asked: signed in again, nothing happened and the address had to be typed twice→the page keeps it (`accountNext`) and goes on after the sign-in, only if it is the same account; delete goes back to its question, a new passkey waits for a tap. Rsn: user adding an email. Gate: test/account.test.js (red first), ACCOUNT_OK
 
