@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Fix: after a won contract a recovered mech vanished if the lance was short, mechs that stayed home lost their damage, and pilots of destroyed mechs were never casualties→`settleRunLance` goes: pilots of who fought, then the losses, then recovered hulls into the free bays; an own hull keeps its id and pilot; `snapshotLance` touches only who fought. Rsn: review. Gate: test/hangar.test.js ×5 (red first)
+
 2027-01-01 Fix: after a run was loaded, new hands got the ids of old ones, so firing or seating one hit the other→`migrateRun` counts on from the highest id, as mechs and stores do. Rsn: review. Gate: test/crew.test.js (red: c1,c1,c2)
 
 2027-01-01 Fix: the yard sold a hull with fewer bays or berths than mechs or crew aboard→`shipTooSmall` refuses it and the card says what has to go. Rsn: review. Gate: test/ship.test.js (red first)
@@ -76,5 +78,3 @@
 2026-12-30 Feat: enemies only chased→`tactics.js` roles, squads, commander tasks, doctrine and faction temper, callouts, scaled by risk. Rsn: user found enemy behaviour naive; tactician stayed 9/9 and high-risk run wins went 29→26, so no compensation. Gate: test/tactics.test.js, TACTICS_PIXELS_OK (red: a sniper backs away)
 
 2026-12-30 Feat: unsellable salvage piled up→junk becomes scrap that pays repairs and builds rare modules, limited salvage picks, condition-based resale, one actuator per set, stacked stores. Rsn: user asked for a use for junk; kit bay expectations include `KIT_RARE_BAYS`, salvage oracle now checks picks and scrap. Gate: test/scrap.test.js, playtest:salvage, SCRAP_PIXELS_OK (red: addScrap is not defined)
-
-2026-12-30 Fix: Shift with 1–4 never added a mech, as Shift turns the 2 key into '@'→the number is read from `e.code`; a held number no longer selects again, so letting go of Shift first keeps the others; Add card in the help. Rsn: user asked for 1, Shift+3, Shift+4. Gate: test/hud.test.js a number picks a mech (red first: only mech 1)

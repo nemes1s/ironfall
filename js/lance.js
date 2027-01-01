@@ -120,13 +120,13 @@ function settleRunLance(won) {
   if (!won) {
     dropDeployed(campaign.deployed.slice());
   } else {
-    const wrecked = [];
-    for (const id of lanceIds()) {
-      const saved = campaign.damage?.[id];
+    // In this order: pilots while their mechs are still listed, then the losses, then what comes home into the free bays.
+    settleCrewBattle();
+    dropDeployed(lanceIds().filter(id => {
       const u = units.find(o => o.team === PLAYER && unitKey(o) === id);
-      if (!u || u.hp <= 0 || saved?.wrecked) wrecked.push(id);
-    }
-    dropDeployed(wrecked);
+      return !u || u.hp <= 0 && !torsoRecoverable(u);
+    }));
+    recoverSalvage();
     surfFieldRepair();
     syncHangarFromMaps();
   }
@@ -221,7 +221,8 @@ function recoverMechHulls(list) {
   if (!runLance()) return recovered;
   for (const u of list) {
     if (!MARKET_MECHS.includes(u.type) || !torsoRecoverable(u)) continue;
-    if (campaign.hangar.length >= hangarCap()) break;
+    const own = u.team === PLAYER && hangarMech(unitKey(u)); // comes home under its own id, so with its pilot
+    if (!own && campaign.hangar.length >= hangarCap()) break;
     const damage = captureMech(u);
     if (damage) {
       damage.wrecked = false;
@@ -230,8 +231,9 @@ function recoverMechHulls(list) {
         if (p.share <= 0) { p.share = 0.5; p.state = 'ok'; }
       }
     }
-    const mech = addHangarMech(u.type, { damage, loadout: stockFit(u.type) });
-    if (mech) recovered.push(mech);
+    const hull = { damage, loadout: stockFit(u.type) };
+    recovered.push(own ? Object.assign(own, hull, { fitted: {}, upgrades: {} }) : addHangarMech(u.type, hull));
   }
+  applyHangarMaps();
   return recovered;
 }

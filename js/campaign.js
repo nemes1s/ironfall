@@ -335,8 +335,8 @@ function endMission(won) {
   if (mode === 'coop') { emit('missionEnd', { mission: m, won }); endCoopBattle(won); return; }
   if (mode === 'tour') { emit('missionEnd', { mission: m, won }); endTour(won); return; }
   if (won) {
-    snapshotLance(); recoverSalvage();
-    if (mode === 'run') { settleRunLance(true); settleCrewBattle(); settleCrewUpkeep(); refreshHirePool(); }
+    snapshotLance();
+    if (mode === 'run') { settleRunLance(true); settleCrewUpkeep(); refreshHirePool(); } else recoverSalvage();
     wearShip('battle');
     if (typeof grantLogoWin === 'function') grantLogoWin();
   }

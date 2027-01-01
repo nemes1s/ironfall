@@ -105,8 +105,8 @@ function pilotBonus(key) {
 
 function settleCrewBattle() {
   if (mode !== 'run') return;
-  for (const m of campaign.hangar || []) {
-    if (!m.pilotId) continue;
+  for (const m of lanceIds().map(hangarMech)) { // who was out there
+    if (!m?.pilotId) continue;
     const hand = (campaign.crew || []).find(c => c.id === m.pilotId);
     if (!hand) { m.pilotId = null; continue; }
     const saved = campaign.damage?.[m.id];
