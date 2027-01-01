@@ -147,10 +147,13 @@ test('the page is served apart from the battles, and told where they are', () =>
   assert.match(config.build.command, / -export \.\.\/dist -battles https:\/\/battle\.iron-hunger\.online$/);
   assert.equal(config.workers_dev, false); // one address, or saves and passkeys would be split over two
   assert.equal(config.preview_urls, false);
-  for (const k of ['containers', 'durable_objects', 'secrets', 'vars']) assert.equal(config[k], undefined, k);
+  assert.deepEqual(config.assets.run_worker_first, ['/api/*']); // the game itself stays static files
+  for (const k of ['containers', 'durable_objects']) assert.equal(config[k], undefined, k);
+  assert.deepEqual(config.vars, { SITE: 'https://iron-hunger.online', OPEN: 'no' });
+  assert.deepEqual(config.secrets.required, ['CREATOR_PASSWORD']);
   assert.deepEqual(config.observability, setup('wrangler.jsonc').observability);
   const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8');
-  for (const how of [/deploy --dry-run\b/, /deploy --dry-run -c wrangler\.world\.jsonc/, /deploy --secrets-file [^]*deploy -c wrangler\.world\.jsonc/]) assert.match(ci, how); // battles first: a page must find its build
+  for (const how of [/deploy --dry-run\b/, /deploy --dry-run -c wrangler\.world\.jsonc/, /deploy --secrets-file [^]*deploy -c wrangler\.world\.jsonc/, /d1 create iron-hunger --jurisdiction eu/]) assert.match(ci, how); // battles first: a page must find its build
 });
 
 test('nothing in the container setup opens a way in or out', () => {

@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+// Browser gate for accounts: a real Chrome with a virtual passkey, a phone's size, against the page's Worker in
+// Cloudflare's own local runtime with a local database: join, sign out, come back, add a passkey, download, delete.
+//   node test/browser/account.js [folder for screenshots]   → ACCOUNT_OK. Needs Go and npm ci --prefix server/world.
+const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
+const { spawn, spawnSync } = require('child_process');
+const { openBrowser, sleep } = require('./run');
+
+const WRANGLER = ['--yes', 'wrangler@4.177.0'], PASSWORD = 'a password for this test';
+(async () => {
+  const root = path.join(__dirname, '../..'), shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-account-'));
+  const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); }), site = `http://localhost:${port}`;
+  const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', CI: '1' }, where = ['-c', 'wrangler.world.jsonc', '--persist-to', dir];
+  const d1 = (...args) => { const r = spawnSync('npx', [...WRANGLER, 'd1', ...args, '--local', ...where], { cwd: root, env, encoding: 'utf8' }); if (r.status) throw new Error(r.stdout + r.stderr); return r.stdout; };
+  const tables = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'deletions'].map(t => JSON.parse(d1('execute', 'iron-hunger', '--json', '--command', `SELECT * FROM ${t}`))[0].results));
+  let log = '', failed = null, b;
+  d1('migrations', 'apply', 'iron-hunger');
+  const worker = spawn('npx', [...WRANGLER, 'dev', ...where, '--port', port, '--var', `SITE:${site}`, '--var', `CREATOR_PASSWORD:${PASSWORD}`], { cwd: root, env, detached: true });
+  for (const s of [worker.stdout, worker.stderr]) s.on('data', d => { log += d; });
+  const until = async (what, code, seconds = 20) => {
+    for (const end = Date.now() + seconds * 1000; !await b.evaluate(code).catch(() => false);) {
+      if (Date.now() > end) throw new Error(`timed out: ${what} | ${await b.evaluate(`document.querySelector('#dialog')?.textContent.slice(0, 300)`).catch(() => '')} | ${b.errors.join('; ')} | ${log.slice(-800)}`);
+      await sleep(50);
+    }
+  };
+  const title = text => `document.querySelector('#dialog h1')?.textContent === ${JSON.stringify(text)}`, says = text => `document.querySelector('#dialog').textContent.includes(${JSON.stringify(text)})`;
+  const press = action => b.evaluate(`document.querySelector('[data-action="${action}"]').click(); 1`);
+  const fits = async name => { // nothing wider than the phone, everything big enough for a finger
+    if (!await b.evaluate(`(() => { const d = document.querySelector('#dialog'); return d.scrollWidth <= d.clientWidth + 1 && [...d.querySelectorAll('button, .stay, .invite input')].every(x => x.getBoundingClientRect().height >= 40); })()`)) throw new Error(`${name} does not fit on a phone`);
+    if (shots) await b.shot(path.join(shots, name + '.png'));
+  };
+  const device = () => b.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  try {
+    for (let i = 0; !await fetch(site + '/api/me').then(r => r.ok, () => false); i++) { if (i > 300) throw new Error('the Worker did not start: ' + log); await sleep(100); }
+    b = await openBrowser({ width: 390, height: 664, scale: 1 });
+    await b.send('WebAuthn.enable');
+    await b.send('Page.enable');
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.blocked = []; addEventListener('securitypolicyviolation', e => blocked.push(e.blockedURI));` });
+    const { authenticatorId: phone } = await device();
+    await b.evaluate(`location.href = '${site}/#account'; 1`);
+    await until('the account screen', `${title('Account')} && !!document.querySelector('[data-action="account-in"]')`);
+    await fits('account');
+    await press('account-new');
+    await until('callsigns', `document.querySelectorAll('[data-action="account-make"]').length === 3`);
+    await fits('account-new');
+    await press('account-make');
+    await until('the password is asked', says('That is not the password.'));
+    const callsign = await b.evaluate(`document.querySelector('[data-action="account-make"]').dataset.name`);
+    await b.evaluate(`document.querySelector('#account-password').value = '${PASSWORD}'; 1`);
+    await press('account-make');
+    await until('the account', `${title(callsign)} && ${says('One passkey opens this account')}`);
+    await fits('account-mine');
+    if (await b.evaluate('document.cookie') !== '') throw new Error('scripts can read the cookie');
+    const [cookie, ...more] = (await b.send('Network.getCookies', { urls: [site] })).cookies;
+    if (more.length || cookie.name !== '__Host-session' || !cookie.httpOnly || !cookie.secure || cookie.sameSite !== 'Strict' || !cookie.session) throw new Error('the cookie is not as promised: ' + JSON.stringify(cookie));
+    await b.evaluate(`window.old = 1; location.reload(); 1`);
+    await until('still signed in after a reload', `!window.old && ${title(callsign)}`);
+    await press('account-out');
+    await until('signed out', says('You are signed out.'));
+    await b.evaluate(`document.querySelector('#account-stay').checked = true; 1`);
+    await press('account-in');
+    await until('back in', title(callsign));
+    const days = ((await b.send('Network.getCookies', { urls: [site] })).cookies[0].expires - Date.now() / 1000) / 86400;
+    if (Math.abs(days - 30) > 0.1) throw new Error(`"Keep me signed in" keeps for ${days} days`);
+    // The same device has its passkey already; another one can be added.
+    await press('account-add');
+    await until('one passkey a device', says('This device already has a passkey'));
+    const held = (await b.send('WebAuthn.getCredentials', { authenticatorId: phone })).credentials;
+    await b.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: phone });
+    await device();
+    await press('account-add');
+    await until('two passkeys', says('2 passkeys open this account'));
+    // An old sign-in is not enough to delete.
+    d1('execute', 'iron-hunger', '--command', 'UPDATE sessions SET signed_in = 1');
+    await press('account-export');
+    await until('asked again', title('Is it you?'));
+    await fits('account-again');
+    await press('account-in');
+    await until('back after being asked', title(callsign));
+    await b.evaluate(`window.file = null; { const make = URL.createObjectURL; URL.createObjectURL = x => { x.text().then(t => { file = JSON.parse(t); }); return make(x); }; } 1`);
+    await press('account-export');
+    await until('the download', `!!window.file && ${says('Downloaded')}`);
+    const file = JSON.parse(await b.evaluate('JSON.stringify(file)'));
+    if (file.player.callsign !== callsign || file.passkeys.length !== 2 || file.sessions.length !== 1) throw new Error('the download is not whole: ' + JSON.stringify(file));
+    await press('privacy');
+    await until('privacy', title('Privacy'));
+    await fits('account-privacy');
+    await press('account');
+    await until('the account again', title(callsign));
+    await press('account-delete');
+    await until('asked first', says('Nobody can bring them back'));
+    await fits('account-delete');
+    const before = tables();
+    await press('account-delete-now');
+    await until('deleted', says('The account is deleted.'));
+    const after = tables(), traces = [callsign, ...file.passkeys.map(k => k.id), ...file.sessions.map(s => s.hash)];
+    if (!traces.every(t => before.includes(t)) || traces.some(t => after.includes(t)) || after.split(file.player.id).length !== 2) throw new Error('not all is gone: ' + after);
+    if ((await b.send('Network.getCookies', { urls: [site] })).cookies.length) throw new Error('the cookie stayed');
+    await press('account-in');
+    await until('a passkey without an account', says('The account of that passkey no longer exists'));
+    if (held.length !== 1 || held[0].rpId !== 'localhost') throw new Error('the passkey is for another site');
+    if (await b.evaluate('blocked.length')) throw new Error('blocked by our own rules: ' + await b.evaluate('blocked.join()'));
+    const errors = b.errors.filter(e => !/status of 4\d\d/.test(e));
+    if (errors.length) throw new Error(errors.join('; '));
+  } catch (e) { failed = e; if (b && shots) await b.shot(path.join(shots, 'account-failed.png')).catch(() => {}); }
+  await b?.close();
+  try { process.kill(-worker.pid); } catch {}
+  await sleep(300);
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log(failed ? 'ACCOUNT_FAIL ' + failed.message : 'ACCOUNT_OK');
+  process.exit(failed ? 1 : 0);
+})();

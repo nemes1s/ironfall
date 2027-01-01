@@ -8,7 +8,7 @@ const MIN_PASSWORD = 16;
 const refuse = (status, text) => new Response(text, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
 // One home has a whole /64 of IPv6 addresses, so that counts as one player's address.
-function home(ip) {
+export function home(ip) {
   if (!ip.includes(':')) return ip;
   const [head, tail] = ip.split('::').map(s => s.split(':').filter(Boolean));
   const all = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;

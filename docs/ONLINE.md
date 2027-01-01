@@ -1,6 +1,6 @@
 # Online world: design
 
-Status: proposal, 2026-12-31. The domain and stages 1 and 2 are done; nothing else here is built. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
+Status, 2027-01-01: the domain, stages 1 and 2 and passkey accounts (3a) are built, the accounts closed to players; the rest is a proposal. Co-op and duels as they are: [MULTIPLAYER.md](MULTIPLAYER.md).
 
 One world all signed-in players share: its borders, and where everyone is. Sign-in by passkey or email code. Solo play stays as it is: no account, saved in the browser.
 
@@ -28,7 +28,7 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 - The login cookie belongs to `iron-hunger.online` alone, so browsers never send it to `battle.` or `admin.`.
 - `admin` calls `battles` over a service binding: private, no public address, no extra cost.
 - `battles` keeps its Worker name, so its container and signing key do not move. `gate.mjs` accepts one named origin, `https://iron-hunger.online`, and the page's Content-Security-Policy allows `battle.iron-hunger.online`. The creator password stays.
-- Every deploy does `battles` first, then `world`: their builds must match. From stage 3, a change to accounts or admin alone leaves running battles be.
+- Every deploy does `battles` first, then `world`: their builds must match. Still to do in stage 3: a change to accounts or admin alone leaves running battles be. Today every deploy restarts them.
 - Co-op and duels stay anonymous: link, typed name, nothing stored.
 
 ## The domain
@@ -75,7 +75,7 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 | `GET world` | Borders, players: callsign, world, hex |
 | `GET run` | The run and its `rev` |
 | `POST act {rev, do, args}` | The run after the action, new `rev`, borders |
-| `auth/*`, `me`, `me/email`, `me/export`, `me/delete` | Sign-in and the player's own data |
+| `GET me`, `GET names`, `POST new`, `new/done`, `in`, `in/done`, `out`, `export`, `delete` | Built: sign-in and the player's own data (`server/world/api.mjs`) |
 
 - `do` is a name from one table of allowed rules (`travelTo`, `surfMarch`, `takeContract`, …). The page runs the same rule at once, then takes the server's copy.
 - An old `rev` (two tabs, two devices) gets `409` and the current run.
@@ -92,12 +92,13 @@ One world all signed-in players share: its borders, and where everyone is. Sign-
 | `players` | `id` (random), `callsign`, `email_hash` (or empty, unique), `created`, `seen` (day only) |
 | `passkeys` | `id`, `player`, `public_key`, `counter` |
 | `sessions` | `hash`, `player`, `signed_in`, `expires` |
+| `challenges` | `challenge`, `what`, `player`, `callsign`, `expires`: a question to a passkey, 5 minutes, one answer |
 | `codes` | `browser`, `email_hash`, `code_hmac`, `tries`, `expires` |
 | `runs` | `player`, `rev`, `world`, `hex`, `data` (JSON, about 14 KB) |
 | `worlds` | `id`, `rev`, `own`, `holder` |
 | `deletions` | `player`, `what` (account or email), `at`: random id only |
 
-`passkeys`, `sessions` and `runs` go with their player (`ON DELETE CASCADE`). An hourly job drops codes older than an hour and expired sessions; a daily one drops accounts unused for 24 months. No warning can be sent; the privacy page says so.
+`passkeys`, `sessions` and `runs` go with their player (`ON DELETE CASCADE`). `email_hash` and `codes` come with 3b, `runs` and `worlds` with stage 4. An hourly job drops codes older than an hour, expired sessions and questions, and accounts unused for 24 months. No warning can be sent; the privacy page says so.
 
 ## Privacy
 Not legal advice; have the text read once by someone who knows the law where you live, and ask about a minimum age.
@@ -127,6 +128,8 @@ Never in our database: email address, real name, password, IP address, device, p
 - That exemption covers a cookie that ends with the browser session. EU guidance (WP29 Opinion 04/2012) wants a choice for one that stays. So: a checkbox, off at first.
 
 ### Texts
+The page's own text (`showPrivacy`, `js/account.js`) says what is stored today. This is the one for when email codes and the world are there.
+
 Under the sign-in buttons:
 > ☐ Keep me signed in (a cookie that stays 30 days)
 > Signing in sets one cookie, used only to keep you signed in. If you use an email code, we use your address to send it and keep only a scrambled fingerprint of it, to know you next time. [Privacy]
@@ -188,11 +191,15 @@ New accounts start with a low daily email limit that Cloudflare does not publish
 |---|---|
 | 1. Close the two leaks (done) | A test finds no outside host in the page or its Content-Security-Policy; `invocation_logs` is off |
 | 2. `world` and `battles` apart (done) | Two-browser co-op and duel pass across the two addresses |
-| 3. Accounts, privacy page, deletion, `admin` | An account-only deploy leaves a battle running. Passkey and code sign-in pass in a real Chrome (virtual authenticator). A search of every table never finds the address, and after a delete neither its hash nor the id, `deletions` aside. `admin` answers `403` without Access |
+| 3a. Passkey accounts, privacy page, download, deletion (done) | Sign-in passes in a real Chrome (virtual authenticator); after a delete no table holds the id, `deletions` aside |
+| 3b. Email codes | Code sign-in passes in a real Chrome. A search of every table never finds the address, and after a delete not its hash |
+| 3c. `admin` | It answers `403` without Access. An account-only deploy leaves a battle running |
 | 4. Online world | Two browsers share a border flip; a made-up move is refused; an edited save in the browser changes nothing online; page and server agree after every rule in the table |
 | 5. Replayed battles; meeting on a hex opens a co-op or duel | A false win is refused |
 
-Stages 3 and 4 open to players together: an account alone has no use.
+Stages 3 and 4 open to players together: an account alone has no use. Until then accounts are on no menu, only at `iron-hunger.online/#account`, and a new one takes the creator password (`OPEN` in `wrangler.world.jsonc`).
+
+Before `OPEN` is `yes`: a name and country in `RUN_BY` (`js/account.js`), the minimum age answered, and `privacy@iron-hunger.online` forwarded to a mailbox someone reads.
 
 ## Checked (2026-12-30, throwaway test on the current code)
 | Check | Result |

@@ -15,6 +15,7 @@ npm run coop                # co-op server (Go) on port 8090; prints addresses, 
 npm run test:server         # its tests, race detector on
 npm run test:coop-browser   # two real Chromes play one battle → COOP_OK
 npm run test:duel-browser   # two real Chromes fight a duel → DUEL_OK
+npm ci --prefix server/world && node test/browser/account.js   # accounts: a real Chrome, a virtual passkey → ACCOUNT_OK
 npm run autoloop -- --agent claude       # unattended fix loop (clean git tree, own branch)
 IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a test red with its fix reverted
 ```

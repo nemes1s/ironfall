@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-01 Feat: the shared world needs to know who is who→passkey accounts: `/api/` on the page's Worker (`server/world/api.mjs`, D1 in the EU, `@simplewebauthn/server`), screens at `#account` and `#privacy` (`account.js`): generated callsign, sign in, second passkey, download, delete. Keeps no email, name or IP; on no menu, and a new account takes the creator password until the world opens. The deploy token needs D1 Edit. Rsn: stage 3a of docs/ONLINE.md. Gate: test/accounts.test.js, ACCOUNT_OK
+
 2027-01-01 Ref: page, co-op and duels shared one Worker and address, where accounts would sit next to battles→`world` (page, `wrangler.world.jsonc`) at iron-hunger.online, `ironfall` (battles) at battle.iron-hunger.online; the page is told where (`-battles`, `COOP_AT`), the door lets in only `SITE`, lets it read answers, and sends its own front page there, the old workers.dev address too. Rsn: user asked for separate Workers. Gate: test/gate.test.js (11 red first), COOP_OK and DUEL_OK across two addresses through the real door (`test/browser/apart.js`)
 
 2026-12-31 Fix: every visit was reported to Google (fonts) and its IP address kept a week in Cloudflare's log→own fonts in `assets/fonts/` with their licence, no outside host in page or Content-Security-Policy, `invocation_logs` false. Semi Condensed is the complete font (its licence reserves the name for uncut files): 117 KB of fonts, was 51; same widths. Rsn: user wants no personal data kept but email. Gate: test/gate.test.js, test/serve.test.js (3 red first)
@@ -76,5 +78,3 @@
 2026-12-29 Feat: every contract was one destroy or reach→staged, either/or and deadline objectives, secure/survey/cull kinds, `director.js` waves, patrols and elites, five new jobs and a two-stage extract. Rsn: jobs differed in name more than in play. Gate: test/director.test.js, CONTRACT_PIXELS_OK (red: second stage finished before the first; only 7 jobs)
 
 2026-12-29 Feat: contract jobs were four mirrored campaign clones→`CONTRACT_JOBS` adds raid/hunt/extract, employer `HIRE_JOBS`, layout families, rolled sides, and a depth-6 sensor fit. Rsn: user asked to dramatically improve mission generator depth and variety. Gate: test/contracts.test.js board jobs / layouts / sides / raid hunt extract / late fit (red: four templates, assault roads 4, relays sides 1, raid fell back to bunker)
-
-2026-12-28 Fix: `/status` opened with the creator password, which friends get→its own `STATUS_PASSWORD`, own guess limit; a deploy without both passwords stops before it changes anything. Rsn: user shares the creator password. Gate: test/gate.test.js status page (red first)
