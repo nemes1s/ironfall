@@ -289,6 +289,7 @@ function endRun() {
 
 function showModeSelect(ask) {
   phase = 'brief';
+  leaveAccountLink();
   startMission(MISSIONS[0], upgradedStats);
   const savedRun = loadRun();
   const savedCamp = savedCampaign();
@@ -334,6 +335,7 @@ function showModeSelect(ask) {
   showScreen(`
     <h1>${GAME_NAME}</h1>
     ${typeof logoShieldHtml === 'function' ? `<button class="logo-plate" data-action="logo" aria-label="Logo">${logoShieldHtml()}</button>` : ''}
+    ${accountButton()}
     ${hint ? tourHint() : ''}
     <h2>Play</h2>
     <div class="mode-cards">

@@ -1,9 +1,22 @@
 // Accounts: sign in with a passkey, see what is kept, take it along or delete it. The server's side is
-// server/world/api.mjs, the design docs/ONLINE.md. Not on the menu until the shared world opens: <site>/#account.
+// server/world/api.mjs, the design docs/ONLINE.md. Until the shared world opens the way in is <site>/#account;
+// the menu shows an account only to who is signed in.
 
 const accountsHere = () => !!globalThis.COOP_AT; // only the hosted page has them
 const RUN_BY = ''; // name and country of whoever runs the game: the law wants it here before accounts open to all
 let accountBusy = false, accountStay = false;
+
+// The callsign of who is signed in here, so the menu can show it without asking the server on every visit.
+// Only a label: the cookie, which no script can read, does the signing in.
+const ACCOUNT_KEY = 'ironfall-account';
+function rememberAccount(callsign) {
+  try { if (callsign) localStorage.setItem(ACCOUNT_KEY, callsign); else localStorage.removeItem(ACCOUNT_KEY); } catch {}
+}
+function accountButton() {
+  let callsign = null;
+  try { callsign = accountsHere() && localStorage.getItem(ACCOUNT_KEY); } catch {}
+  return callsign ? `<button class="secondary" data-action="account">Account: ${escapeHtml(callsign)}</button>` : '';
+}
 
 async function askAccount(what, body) {
   const answer = await fetch('/api/' + what, body && { method: 'POST', body: JSON.stringify(body) }), said = await answer.json();
@@ -43,9 +56,11 @@ const stayField = () => `<label class="stay"><input type="checkbox" id="account-
 const accountBack = '<button class="link" data-action="modes">Back to menu</button>';
 
 async function showAccount(note = '') {
-  phase = 'brief';
+  const before = dialog.innerHTML;
   let me;
   try { me = globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON ? await askAccount('me') : null; } catch { me = undefined; }
+  if (me) rememberAccount(me.callsign);
+  if (phase !== 'brief' || dialog.innerHTML !== before) return; // the player went on to something else meanwhile
   if (!me) { showScreen(`<h1>Account</h1><p>${me === null ? 'Accounts need passkeys, and this browser is too old for them, or the page is not on https.' : 'The server does not answer right now. Try again in a minute.'}</p>${accountBack}`); return; }
   if (!me.callsign) {
     showScreen(`<h1>Account</h1><p>${note || 'For the shared world, which is not open yet. Until then an account does nothing, and the game needs none.'}</p>
@@ -88,7 +103,7 @@ const showPrivacy = () => { phase = 'brief'; showScreen(`<h1>Privacy</h1>
     <h2>Who we are</h2><p>${RUN_BY || 'The name of who runs the game comes here before accounts open to everyone.'} Contact: privacy@iron-hunger.online.</p>
     <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. We do not ask for your name or email address, and we do not store your network address or device.</p>
     <h2>Why</h2><p>To sign you in and keep your place in the game (GDPR Art. 6(1)(b)). To stop floods, your network address is counted for one minute and then forgotten (Art. 6(1)(f)). No advertising, no tracking, nothing sold.</p>
-    <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box.</p>
+    <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box. Until you sign out, your browser also remembers your callsign, to show it on the menu.</p>
     <h2>What others see</h2><p>Your callsign.</p>
     <h2>Who handles it for us</h2><p>Cloudflare hosts the game. The database is in the EU; Cloudflare is a US company and works under the EU's standard contractual clauses.</p>
     <h2>How long</h2><p>Until you delete it, or 24 months after you last came. We cannot warn you before that, as we have no address of yours. Copies in backups are gone 30 days later. For 31 days we keep the random number of a deleted account, so that a restored backup cannot bring it back.</p>
@@ -126,9 +141,12 @@ const ACCOUNT_ACTIONS = {
   'account-delete-now': () => accountDo(async () => { await askAccount('delete', {}); await showAccount('The account is deleted.'); }),
 };
 
+const accountLink = () => accountsHere() && { '#account': ACCOUNT_ACTIONS.account, '#privacy': showPrivacy }[location.hash];
+// Back on the menu, the address no longer names the screen: or opening the link again would do nothing.
+function leaveAccountLink() { if (accountLink()) history.replaceState(null, '', location.pathname + location.search); }
 // True if the page was opened at one of these screens.
 function openAccountLink() {
-  const open = accountsHere() && { '#account': ACCOUNT_ACTIONS.account, '#privacy': showPrivacy }[location.hash];
+  const open = accountLink();
   if (!open) return false;
   if (!explored) startMission(MISSIONS[0], upgradedStats); // a field to show behind the screen
   phase = 'brief';

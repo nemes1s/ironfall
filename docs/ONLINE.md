@@ -197,7 +197,7 @@ New accounts start with a low daily email limit that Cloudflare does not publish
 | 4. Online world | Two browsers share a border flip; a made-up move is refused; an edited save in the browser changes nothing online; page and server agree after every rule in the table |
 | 5. Replayed battles; meeting on a hex opens a co-op or duel | A false win is refused |
 
-Stages 3 and 4 open to players together: an account alone has no use. Until then accounts are on no menu, only at `iron-hunger.online/#account`, and a new one takes the creator password (`OPEN` in `wrangler.world.jsonc`).
+Stages 3 and 4 open to players together: an account alone has no use. Until then the way in is `iron-hunger.online/#account`, the menu shows an account only to who is signed in, and a new one takes the creator password (`OPEN` in `wrangler.world.jsonc`).
 
 Before `OPEN` is `yes`: a name and country in `RUN_BY` (`js/account.js`), the minimum age answered, and `privacy@iron-hunger.online` forwarded to a mailbox someone reads.
 
