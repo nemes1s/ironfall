@@ -269,3 +269,8 @@ test('a laser rocket may steer onto a target a spotter drone paints', () => {
   g.run(`d.targetId = null; ${steer}`);
   assert.equal(found('missile').length, 1, 'steering with nothing painted went unflagged');
 });
+
+test('drawing the scorch mark of a wreck leaves the battle\'s random numbers alone', () => {
+  const g = loadGame();
+  assert.equal(g.run(`showBriefing(); { const was = rngSeed; markWreck(500, 500, 20); rngSeed === was; }`), true);
+});
