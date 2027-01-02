@@ -2,7 +2,7 @@
 // container hears of it. The game's own files are another Worker's (wrangler.world.jsonc). Tests: test/gate.test.js.
 
 const SOCKET = ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions'];
-const INSIDE = 'http://ironfall.internal'; // the container's name for itself; it exists nowhere else
+export const INSIDE = 'http://ironfall.internal'; // the container's name for itself; it exists nowhere else
 const MIN_PASSWORD = 16;
 
 const refuse = (status, text) => new Response(text, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
@@ -30,21 +30,13 @@ function signIn() {
   return r;
 }
 
-// The page lives on another address, and a browser shows it an answer only with this header.
-export function readable(answer, env) {
-  if (answer.status === 101 || !env.SITE) return answer;
-  const r = new Response(answer.body, answer);
-  r.headers.set('access-control-allow-origin', env.SITE);
-  return r;
-}
-
-// The request to pass to the container, or the Response that refuses it.
-export async function gate(request, env) {
-  const { pathname, origin } = new URL(request.url), { method, headers } = request;
-  const what = method === 'POST' && pathname === '/rooms' ? 'CREATES'
-    : method === 'GET' && pathname === '/ws' && headers.get('upgrade')?.toLowerCase() === 'websocket' ? 'JOINS'
+// The request to pass to the container, or the Response that refuses it. `opened` says whether the page's own
+// Worker opened a room: nobody else can (Rooms in worker.mjs).
+export async function gate(request, env, opened) {
+  const { pathname, origin, searchParams } = new URL(request.url), { method, headers } = request;
+  const what = method === 'GET' && pathname === '/ws' && headers.get('upgrade')?.toLowerCase() === 'websocket' ? 'JOINS'
     : method === 'POST' && pathname === '/awake' ? 'JOINS'
-    : method === 'GET' && pathname === '/status' ? 'CREATES' : null;
+    : method === 'GET' && pathname === '/status' ? 'GUESSES' : null;
   // The game lived here once. Not while its own address still leads here: that would go in circles.
   if (method === 'GET' && /^\/(index\.html)?$/.test(pathname) && env.SITE && env.SITE !== origin) return Response.redirect(env.SITE + '/', 302);
   if (!what) return refuse(404, 'not found');
@@ -53,14 +45,14 @@ export async function gate(request, env) {
   if (!status && headers.get('origin') !== env.SITE) return refuse(403, 'forbidden');
 
   const player = home(headers.get('cf-connecting-ip') ?? 'unknown');
-  if (!(await env[what].limit({ key: (status ? 'status ' : '') + player })).success) return refuse(429, 'slow down');
+  if (!(await env[what].limit({ key: player })).success) return refuse(429, 'slow down');
 
-  if (what === 'CREATES') {
-    const password = (status ? env.STATUS_PASSWORD : env.CREATOR_PASSWORD) ?? ''; // friends may have the creator's
+  if (status) {
+    const password = env.STATUS_PASSWORD ?? '';
     if (password.length < MIN_PASSWORD) return refuse(503, 'no password is set');
-    // Digests, so the time a comparison takes says nothing about the password.
-    if (+(headers.get('content-length') ?? 0) > 1000 || await digest(status ? given : await request.text()) !== await digest(password)) return status ? signIn() : refuse(401, 'wrong password');
+    if (await digest(given) !== await digest(password)) return signIn(); // digests, so the time it takes says nothing about the password
   }
+  if (pathname === '/ws' && !await opened(searchParams.get('room') ?? '')) return refuse(404, 'no such battle');
   const on = new Headers({ 'x-player-ip': player, origin: INSIDE }); // origin checked above; the server compares it with its own name
   if (pathname === '/ws') for (const h of SOCKET) if (headers.has(h)) on.set(h, headers.get(h));
   return new Request(INSIDE + pathname, { method, headers: on });

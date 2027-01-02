@@ -33,7 +33,9 @@ Not measured: a whole battle in real Safari or Firefox, and tick cost on a phone
 ## Player flow
 1. Menu → new **Co-op** card → pick mission and difficulty → **Create**.
 2. Lobby shows the link with Copy / Share (`navigator.share` on phones), the players, and who has which mech.
-3. Guests open the link, type a name (optional, remembered) and press Join. Only then does the page connect and take a place, as chat apps open links in a browser of their own. No account; without a name they are "Player 1–4". Each has a colour.
+3. Guests open the link and press Join. Only then does the page take a place, as chat apps open links in a browser of their own. Each has a colour.
+   - Hosted: creator and guests need an account. Who is signed out signs in first, and then lands in the battle. Players show their callsigns.
+   - `npm run coop`: no accounts, the link is enough; players are "Player 1–4".
 4. Tap any mech to swap it with one of yours. Everyone presses Ready; the creator presses Start.
 5. After the battle: result, then **Again** or **Next mission** in the same room, same link.
 
@@ -53,11 +55,24 @@ First version uses the three campaign missions with stock mechs. It never reads 
 - Leaving (pause screen, asked first): the seat is given up and the mechs pass on the next turn. The leaver's own pause is lifted.
 
 ## Link and access
-- Link: `https://<host>/#coop=<token>`. Token: 128 random bits from `crypto/rand` (22 characters).
-- It sits after `#`, so it never reaches access logs or Referer headers. The page sends it as its first WebSocket message.
-- Each player also gets a private seat key (`sessionStorage`, with a copy in `localStorage`), so a reload returns to the same seat and nobody else can take it. One browser has one place: opening the link again there and pressing Join returns to it.
+- Link: `https://<host>/#coop=<room>`, 128 random bits (22 characters). It sits after `#`, so it never reaches access logs or Referer headers.
+- Each player also gets a private seat key (`sessionStorage`, with a copy in `localStorage`), so a reload returns to the same seat and nobody else can take it.
+- Two kinds of room, told apart by who opened them:
+
+| | Hosted: with accounts | `npm run coop` |
+|---|---|---|
+| Opened by | `world`, for who is signed in: `POST /api/room` | Anyone: `POST /rooms` |
+| A seat | From `world` only: `POST /api/room/join` | Anyone with the link |
+| The link names | An invite. The room's name in the battle server is another one, told only to who has a seat: a link alone cannot wake the container | The room itself |
+| Name | The callsign, signed into the seat key | None |
+| One place for each | Account | Browser |
+
+- **Another window or device** (`POST /api/battle`, asked when the game opens while signed in): the seat gets a new key, the old one stops working, its page is told `moved` and dropped. It says so and offers **Play here**; it never comes back by itself. That goes for an open lobby too. Without accounts the same happens between two windows of one browser.
+- Every claim to a seat has a number that only goes up for its player (`seats.opened`). The battle server honours the latest one, in whatever room, and gives up any seat from before it: so nobody has two seats, whichever request arrives first.
+- Signing out takes the key of this browser's seat along; the seat waits for the player's next sign-in. Deleting the account gives it up.
+- One battle at a time for each account, and the next may begin 5 minutes after the last began. A battle lost with the server, or whose referee failed, does not count. The five minutes are kept in the battle server's memory (`room.fought`), so a restart forgets them.
 - In the lobby a closed page's place is free again after 30–40 s; the first place waits 10 minutes, as its phone may be off sending the link.
-- Names: 16 characters, cleaned of markup and invisible characters by the server and again by each page.
+- Names: 20 characters at most, cleaned of markup and invisible characters again by each page.
 - The room locks at Start: the link alone no longer gets anyone in. Closed 10 minutes after the last player leaves: sending the link from a phone suspends the page.
 - Limits: 10 new rooms per minute per address, 10 failed joins per minute per address, 200 rooms, 20 commands/s per player, 4 KB per message (256 KB for a snapshot), same-origin sockets only.
 - A PIN would only help if the link itself leaks before Start. Add one if that turns out to matter.
@@ -65,7 +80,7 @@ First version uses the three campaign missions with stock mechs. It never reads 
 ## Protocol (JSON over one WebSocket, `/ws`)
 | Client → server | |
 |---|---|
-| `hello {token, seatKey?, build, name?}` | join or return; a different `build` is told to reload |
+| `hello {token, seatKey?, build}` | join or return; a different `build` is told to reload |
 | `swap {mech}` · `ready` · `start {mission, difficulty}` | lobby; `start` from the leader only: the first player still there |
 | `cmd {order}` | one player order |
 | `hash {turn, h}` | state hash, every 50 turns |
@@ -78,9 +93,11 @@ First version uses the three campaign missions with stock mechs. It never reads 
 | `room {you, leader, players, owners, phase}` | after any lobby or connection change |
 | `begin {seed, mission, difficulty, owners, turn, state, turns}` | everyone builds the same battle; the last three only when rejoining |
 | `turn {n, cmds: [{player, order}]}` | every 100 ms, also when empty: this is the clock |
-| `error {code}` | `gone`, `full`, `started`, `moved`, `reload` |
+| `error {code}` | `gone`, `full`, `started`, `reload`, `busy` (no room for another duel); `moved`: another window has the seat now; `freed`: the place in the lobby was given up, ask `world` for one; `rest {rest}`: seconds until the next battle may begin |
 
-Rooms are created with `POST /rooms` → `{token, seatKey}`.
+The page opens `/ws?room=<the room's name in the battle server>`: the door lets in only rooms `world` opened.
+
+Rooms are created with `POST /rooms` → `{token, seatKey}`, or by `world` with `POST /seat {t, token, name, at, duel}` → `{seatKey, duel, seated, rest, code}`: `open` a room, a new key to a `seat`, `ask` whether someone still has one, send the page of someone who signed `out` away, or make them `leave`; `at` is the number of the claim. The door lets neither through; `world` reaches `/seat` over its service binding (`Rooms` in `worker.mjs`).
 
 ### Turns
 - 1 turn = 6 ticks of `update(1/60)`. A client runs turn `n` only once it has it.
@@ -96,7 +113,8 @@ Rooms are created with `POST /rooms` → `{token, seatKey}`.
 3. The same path repairs a hash mismatch: a browser that differs from the leader's loads the leader's state. Each one is logged with mission, seed and turn.
 
 ### The server restarts
-1. A seat key is signed (HMAC over room, seat and time; good for 12 h), so a server that forgot the room still knows whose seat it is. The link alone brings nothing back.
+1. A seat key is signed (HMAC over room, seat, time and callsign; good for 12 h), so a server that forgot the room still knows whose seat it is. The link alone brings nothing back.
+   - A key that was replaced, or whose player signed out, stays worthless: the Worker notes each player's latest claim for 12 h and starts the server with them (`COOP_GIVEN`). Players are noted as a keyed hash of the callsign.
 2. Each returning browser is sent `recover` and answers `restore` with its copy, run up to its last turn. When all who were there have answered, or after 5 s, the furthest copy goes to everyone and turns go on from it.
 3. Later arrivals get their seat back as after any lost connection. An ended battle, or a lobby someone new has joined, takes no copies.
 4. The signing key: `server/.coop-key` for `npm run coop`; on Cloudflare the Worker makes it and keeps it in the Durable Object, and passes it as `COOP_KEY`. Lose it and running battles end at the next restart.
@@ -135,32 +153,31 @@ One per mech, in solo and co-op alike, so the playtest bots can check them. 100 
 | `js/run.js`, `js/campaign.js`, `js/hud.js` | Menu card, co-op debrief that banks nothing, player colours and ultimate button on cells. |
 | `server/` (new) | Go module: `main.go`, `room.go`, `room_test.go`. Also serves `index.html`, `style.css`, `js/`, so page and socket share one origin and one build. |
 
-The Co-op card appears only on pages stamped by this server, served or exported. The claude.ai copy stays solo.
+The cards for co-op and duel appear only on pages stamped by this server, served or exported. The claude.ai copy stays solo.
 
 ## Hosting: Cloudflare (`wrangler.jsonc`, `wrangler.world.jsonc`, `server/cloudflare/`)
-Two Workers. `world`, at `iron-hunger.online`, is the page: static files, and accounts under `/api/` (`server/world/`, a D1 database in the EU). `ironfall`, at `battle.iron-hunger.online`, is the co-op server, a Go container behind `gate.mjs` with no address of its own; only `/rooms`, `/ws`, `/awake` and `/status` reach it, and its front page (the old workers.dev address too) sends you to the game. Apart, so that a battle never shares an address with an account (ONLINE.md). Both are built from the same commit and deployed together, battles first, so their builds match. The export tells the page where the battles are (`COOP_AT`); under `npm run coop` they share its address.
+Two Workers. `world`, at `iron-hunger.online`, is the page: static files, and under `/api/` the accounts and the way into battles (`server/world/`, a D1 database in the EU). `ironfall`, at `battle.iron-hunger.online`, is the co-op server, a Go container behind `gate.mjs` with no address of its own; only `/ws`, `/awake`, `/status` and, over a private service binding, `world` reach it, and its front page (the old workers.dev address too) sends you to the game. Apart, so that a battle never shares an address with an account (ONLINE.md). Both are built from the same commit and deployed together, battles first, so their builds match. The export tells the page where the battles are (`COOP_AT`); under `npm run coop` they share its address.
 
 | Direction | Allowed |
 |---|---|
-| In | `gate.mjs` only: `POST /rooms` with the creator password, `/ws` and `POST /awake`, all three only from the page named in `SITE` (`wrangler.jsonc`), and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). |
+| In | `gate.mjs`: `/ws` for a room `world` opened in the last 7 days and `POST /awake`, both only from the page named in `SITE` (`wrangler.jsonc`), and `/status` with the status password. All else is refused before the container hears of it. Counted per address (IPv6 per /64). And `world`, over its service binding: `open`, `seat`, `ask`, `out`, `leave`. |
 | Out | Nothing. `enableInternet: false`, no intercepts; the server only answers. |
-| Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. The password stays in the Worker. |
+| Inside | Distroless Node: the binary, the game and Node for duels; no shell, user 65532, SSH off. It hears callsigns, never an account, an email or a cookie. |
 | Size | One container with 1 CPU and 512 MB, never more. Memory is paid for while awake: the plan covers about 50 hours a month, then half a cent an hour. CPU is paid for as used: about 6 hours of a full CPU are covered, then 7 cents an hour; a duel uses perhaps a fifth of one. 100 hours a month: about $1. A flood that keeps the CPU busy all month: about $55. |
 | In the page | Content-Security-Policy, made by the Go server and exported as `_headers`: own scripts and fonts only; connects to itself and `battle.` only. |
 
 - `go -C server run . -export ../dist -battles https://battle.iron-hunger.online` writes what Cloudflare serves: the stamped page, `js/`, pictures, `_headers`. Wrangler runs it on every deploy.
-- Visitors playing alone never start the container. A `/ws` call with a made-up link can start it, but gets no room.
+- Only who is signed in starts the container: by opening a battle, or by coming back to one after a crash. Visitors playing alone, signed-out ones and made-up links never do.
 - One instance (rooms live in memory). A crash or restart keeps battles (see The server restarts); a deploy that changes the game ends them. It sleeps 10 min after the last visit. An open socket does not count as one, so every co-op page calls `/awake` each 4 min; that keeps a running server up and never starts one.
 - The Worker's object sleeps and wakes during a battle. It keeps its own note of the image it started, and restarts the container only when a deploy changed it.
-- No password of 16+ characters set → no rooms at all.
-- The two-browser tests play through the real gate with page and battles on two addresses (`test/browser/apart.js`). Checked in Cloudflare's local runtime with Podman, when both shared one: a two-browser battle plays through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail. Not checked on Cloudflare itself.
-- `npm run coop` has no gate and no password: for your own network only.
+- The two-browser tests sign in and play through the real accounts server and the real door, with page and battles on two addresses (`test/browser/apart.js`). Checked in Cloudflare's local runtime with Podman, when both shared one: a two-browser battle plays through the gate; from inside, web, DNS (UDP and TCP) and plain IP connections fail. Not checked on Cloudflare itself.
+- `npm run coop` has no gate and no accounts: for your own network only.
 
 ### Who is playing
-`https://battle.iron-hunger.online/status`, HTTP sign-in: any user name, the status password (`STATUS_PASSWORD`), which only the owner should know; the creator password, which friends may have, does not open it. Plain text: players here, battles running, names, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
+`https://battle.iron-hunger.online/status`, HTTP sign-in: any user name, the status password (`STATUS_PASSWORD`), which only the owner should know. Plain text: players here, battles running, callsigns, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
 
 ### Deploys
-Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. Pull requests build everything but deploy nothing and see no secrets.
+Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. It has no account, so it cannot open a battle: after a change to the battle server, open one by hand. Pull requests build everything but deploy nothing and see no secrets.
 
 Setup, once:
 1. Cloudflare: Workers Paid plan ($5 a month; containers need it), two-factor sign-in, a billing alert.
@@ -172,7 +189,7 @@ Setup, once:
    gh api -X POST repos/$R/environments/production/deployment-branch-policies -f name=main
    gh secret set CLOUDFLARE_ACCOUNT_ID -R $R --env production
    gh secret set CLOUDFLARE_API_TOKEN -R $R --env production
-   gh secret set CREATOR_PASSWORD -R $R --env production   # 16+ characters; what you type to open a battle
+   gh secret set CREATOR_PASSWORD -R $R --env production   # 16+ characters; for making an account while OPEN is "no". Goes to `world` alone
    gh secret set STATUS_PASSWORD -R $R --env production    # 16+ characters, another one; opens /status
    openssl rand -hex 32 | tee /dev/tty | gh secret set EMAIL_KEY -R $R --env production   # prints it: keep it in a password manager. Lost or changed, every email sign-in stops working
    ```

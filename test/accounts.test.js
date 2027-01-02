@@ -3,30 +3,23 @@
 // Needs: npm ci --prefix server/world
 const { test, before, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const crypto = require('crypto');
+const { database, skipWorld: skip } = require('./hosted');
 
-const world = path.join(__dirname, '../server/world'), SITE = 'https://play.example', PASSWORD = 'correct horse battery';
-const skip = !fs.existsSync(path.join(world, 'node_modules')) && 'needs: npm ci --prefix server/world';
-let api, sweep, db, env, post, logged; // post: the emails sent
+const SITE = 'https://play.example', PASSWORD = 'correct horse battery';
+let api, sweep, db, rows, env, post, logged; // post: the emails sent
 const ADDRESS = 'pilot@mail.example';
 before(async () => { if (!skip) ({ api, sweep } = await import('../server/world/api.mjs')); });
 
-// The few calls of Cloudflare's D1 we use, over Node's SQLite.
-function d1(sqlite) {
-  const prepare = sql => { const s = sqlite.prepare(sql); let args = []; const q = {
-    bind: (...a) => { args = a; return q; }, first: async () => s.get(...args) ?? null, all: async () => ({ results: s.all(...args) }), run: async () => s.run(...args), now: () => s.run(...args) }; return q; };
-  return { prepare, async batch(list) { sqlite.exec('BEGIN'); try { for (const q of list) q.now(); sqlite.exec('COMMIT'); } catch (e) { sqlite.exec('ROLLBACK'); throw e; } } };
-}
 beforeEach(() => {
   if (skip) return;
-  db = new (require('node:sqlite').DatabaseSync)(':memory:');
-  for (const f of fs.readdirSync(path.join(world, 'migrations')).sort()) db.exec(fs.readFileSync(path.join(world, 'migrations', f), 'utf8'));
+  let DB;
+  ({ sqlite: db, DB, rows } = database());
   post = []; logged = []; console.error = (...x) => logged.push(x.map(String).join(' '));
-  env = { SITE, CREATOR_PASSWORD: PASSWORD, DB: d1(db), KNOCKS: { limit: async () => ({ success: true }) },
+  env = { SITE, CREATOR_PASSWORD: PASSWORD, BATTLES: { seat: async () => ({}) }, DB, KNOCKS: { limit: async () => ({ success: true }) },
     EMAIL_KEY: 'k'.repeat(32), EMAIL: { send: async m => { post.push(m); } }, MAILS: { limit: async () => ({ success: true }) } };
 });
-const rows = table => db.prepare(`SELECT * FROM ${table}`).all().map(r => ({ ...r }));
-const everything = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes'].map(rows));
+const everything = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes', 'seats'].map(rows));
 
 // A browser: keeps its cookie, and says where it is.
 function browser(origin = SITE) {
@@ -176,19 +169,37 @@ t('the download holds all we keep of the player, and nothing of others', async (
   assert.ok(!JSON.stringify(data).includes(other.key.id) && !JSON.stringify(data).includes(other.callsign));
   // a table added later must be thought of here, and in the delete
   const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1`).all().map(r => r.name);
-  assert.deepEqual(tables, ['challenges', 'codes', 'deletions', 'mails', 'passkeys', 'players', 'sessions']);
+  assert.deepEqual(tables, ['challenges', 'codes', 'deletions', 'mails', 'passkeys', 'players', 'seats', 'sessions']);
 });
 
 t('a deleted account is gone from every table at once; only its random number is noted', async () => {
   const { b, key, callsign } = await join(), other = await join(), id = rows('players').find(p => p.callsign === callsign).id;
   await b.ask('new', {}); // an open question names the player too
+  db.exec(`INSERT INTO seats VALUES ('${id}', 'the invite', 'the battle', 1, 'a sign-in')`);
   assert.ok(everything().includes(id));
   assert.equal((await b.ask('delete', {})).status, 200);
   assert.match(b.set, /^__Host-session=; .*Max-Age=0/);
   for (const trace of [id, callsign, key.id]) assert.ok(!everything().includes(trace), trace);
+  assert.equal(rows('seats').length, 0);
   assert.deepEqual(rows('deletions').map(d => [d.player, d.what]), [[id, 'account']]);
   assert.equal((await enter(browser(), key)).status, 400);
   assert.equal((await other.b.ask('me')).callsign, other.callsign);
+});
+
+t('signing in again keeps the battle this browser has; signing in as someone else takes its key along', async () => {
+  const told = [], me = await join(), other = await join(), id = rows('players').find(p => p.callsign === me.callsign).id, mine = () => rows('sessions').find(s => s.player === id).hash;
+  env.BATTLES = { seat: async ask => { told.push(ask); return {}; } };
+  db.exec(`INSERT INTO seats VALUES ('${id}', 'the invite', 'the battle', 5, '${mine()}')`);
+  await enter(me.b, me.key); // proving who it is
+  assert.deepEqual([told.length, rows('seats')[0].session], [0, mine()]);
+  await enter(me.b, other.key);
+  assert.deepEqual(told.map(({ at, ...ask }) => [at > 5, ask]), [[true, { t: 'out', token: 'the battle', name: me.callsign }]]);
+  assert.deepEqual([rows('seats')[0].session, rows('seats')[0].battle], [null, 'the battle']);
+  // a battle server that does not answer keeps nobody signed in
+  db.exec(`UPDATE seats SET player = '${rows('players').find(p => p.callsign === other.callsign).id}', session = '${rows('sessions').find(s => s.player !== id).hash}'`);
+  env.BATTLES.seat = async () => { throw new Error('no answer'); };
+  assert.equal((await me.b.ask('out', {})).status, 200);
+  assert.equal((await me.b.ask('me')).callsign, null);
 });
 
 t('the hourly job drops what has run out, and accounts unused for two years', async () => {
@@ -211,7 +222,7 @@ t('the hourly job drops what has run out, and accounts unused for two years', as
 
 t('only our own page may ask, only known questions, not too many, not too long', async () => {
   const { b } = await join();
-  for (const origin of ['https://evil.example', 'https://battle.play.example', 'null', '']) for (const what of ['in', 'new', 'out', 'delete', 'export', 'code', 'code/done', 'code/new', 'email/remove']) assert.equal((await b.ask(what, {}, { origin })).status, 403, origin + what);
+  for (const origin of ['https://evil.example', 'https://battle.play.example', 'null', '']) for (const what of ['in', 'new', 'out', 'delete', 'export', 'code', 'code/done', 'code/new', 'email/remove', 'room', 'room/join', 'battle']) assert.equal((await b.ask(what, {}, { origin })).status, 403, origin + what);
   for (const what of ['', 'constructor', '__proto__', 'me/', 'names/x', 'players', 'codes', 'code/']) { assert.equal((await b.ask(what)).status, 404, what); assert.equal((await b.ask(what, {})).status, 404, what); }
   const raw = (url, o) => api(new Request(SITE + url, o), env);
   assert.equal((await raw('/abcdme')).status, 404);

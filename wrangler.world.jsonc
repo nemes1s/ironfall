@@ -1,6 +1,6 @@
 {
-  // The game's page, at https://iron-hunger.online: static files, and the accounts under /api/ (docs/ONLINE.md).
-  // Its co-op and duels run in the other Worker, wrangler.jsonc. Attached to the domain by hand, once.
+  // The game's page, at https://iron-hunger.online: static files, and under /api/ the accounts and the way into
+  // battles (docs/ONLINE.md). Those run in the other Worker, wrangler.jsonc. Attached to the domain by hand, once.
   "name": "world",
   "main": "server/world/worker.mjs",
   "compatibility_date": "2026-12-23",
@@ -12,10 +12,12 @@
   "secrets": { "required": ["CREATOR_PASSWORD", "EMAIL_KEY"] }, // EMAIL_KEY lost or changed: every email sign-in stops working
   // The deploy makes the database, in the EU, and fills in its id (.github/workflows/test.yml).
   "d1_databases": [{ "binding": "DB", "database_name": "iron-hunger", "database_id": "filled-in-by-the-deploy", "migrations_dir": "server/world/migrations" }],
+  "services": [{ "binding": "BATTLES", "service": "ironfall", "entrypoint": "Rooms" }], // deployed first
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@iron-hunger.online"] }],
-  "ratelimits": [ // per network address and minute
-    { "name": "KNOCKS", "namespace_id": "4104", "simple": { "limit": 60, "period": 60 } },
-    { "name": "MAILS", "namespace_id": "4105", "simple": { "limit": 5, "period": 60 } }
+  "ratelimits": [ // per minute
+    { "name": "KNOCKS", "namespace_id": "4104", "simple": { "limit": 60, "period": 60 } }, // for each network address, and each player
+    { "name": "MAILS", "namespace_id": "4105", "simple": { "limit": 5, "period": 60 } }, // address
+    { "name": "OPENS", "namespace_id": "4106", "simple": { "limit": 5, "period": 60 } } // player
   ],
   "triggers": { "crons": ["17 * * * *"] }, // hourly: drop what has run out
   "observability": { "logs": { "enabled": true, "invocation_logs": false } }

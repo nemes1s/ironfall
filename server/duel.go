@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"sync/atomic"
@@ -132,6 +133,7 @@ func (r *room) startDuel(c *client) {
 		return
 	}
 	r.battle, r.referee, r.turn, r.revived = true, f, 0, false
+	r.begun(f.began)
 	for _, p := range r.players {
 		if p != nil {
 			p.ready = false
@@ -166,6 +168,7 @@ func (r *room) refereeLeft(f *referee, ok bool) {
 	if !ok {
 		log.Print("a referee failed")
 		r.broadcast(message{T: "over", Code: "failed"})
+		maps.DeleteFunc(r.fought, func(_ string, at time.Time) bool { return at == f.began }) // it does not count
 	}
 	r.finish()
 	r.announce()

@@ -353,7 +353,7 @@ func TestStatusSaysWhoIsPlayingButNotHowToGetIn(t *testing.T) {
 }
 
 func TestNamesAreCleaned(t *testing.T) {
-	for in, want := range map[string]string{"Ann": "Ann", "  Дмитро  З ": "Дмитро З", "<b>&\"'`\\x": "bx", "a\n\u202eb": "ab", "12345678901234567890": "1234567890123456", "": "", "🤖 Bo": "🤖 Bo"} {
+	for in, want := range map[string]string{"Ann": "Ann", "  Дмитро  З ": "Дмитро З", "<b>&\"'`\\x": "bx", "a\n\u202eb": "ab", "123456789012345678901234": "12345678901234567890", "": "", "🤖 Bo": "🤖 Bo"} {
 		if got := cleanName(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
@@ -386,7 +386,7 @@ func TestAQuietConnectionStillHearsFromTheServer(t *testing.T) {
 
 // restart is the same server after a crash: same key and game, no rooms.
 func restart(t *testing.T, s *server) (*server, string) {
-	fresh := &server{key: s.key, build: s.build, files: s.files, rooms: map[string]*room{}, counts: map[string]int{}}
+	fresh := &server{key: s.key, build: s.build, files: s.files, rooms: map[string]*room{}, counts: map[string]int{}, given: s.given}
 	web := httptest.NewServer(fresh.handler())
 	t.Cleanup(web.Close)
 	return fresh, web.URL
@@ -488,7 +488,7 @@ func TestSomeoneAwayBeforeTheRestartKeepsTheSeatAndAnEndedBattleStaysEnded(t *te
 
 func TestOnlyASignedSeatBringsARoomBack(t *testing.T) {
 	s, _, token, pages := battle(t, 2)
-	old := s.seatKey(token, 1, time.Now().Add(-seatKeyLife-time.Minute))
+	old := s.seatKey(token, 1, "", time.Now().Add(-seatKeyLife-time.Minute).UnixMilli())
 	s, url := restart(t, s)
 	key := pages[1].key
 	forged := key[:len(key)-3] + "AAA"

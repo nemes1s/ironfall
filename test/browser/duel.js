@@ -1,33 +1,22 @@
 #!/usr/bin/env node
 // Browser gate for duels: two real Chrome windows (a desktop and a phone size) meet through a link,
 // walk toward each other out of opposite corners, and see each other only once they are near.
-//   node test/browser/duel.js [folder for screenshots]   → DUEL_OK. Needs Go. About two minutes: a lance has to walk.
-const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
-const { spawn, spawnSync } = require('child_process');
+//   node test/browser/duel.js [folder for screenshots]   → DUEL_OK. Needs Go and npm ci --prefix server/world. About two minutes: a lance has to walk.
+const path = require('path');
 const { openBrowser, sleep } = require('./run');
-const { apart, openBattle } = require('./apart');
+const { apart, signIn } = require('./apart');
 
 (async () => {
-  const root = path.join(__dirname, '../..'), shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-duel-')), bin = path.join(dir, 'server');
-  if (spawnSync('go', ['build', '-o', bin, '.'], { cwd: path.join(root, 'server'), stdio: 'inherit' }).status) process.exit(1);
-  const port = await new Promise(done => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
-  let log = '', failed = null;
-  const server = spawn(bin, ['-root', root, '-addr', `127.0.0.1:${port}`], { env: { ...process.env, COOP_KEY: 'k'.repeat(32) } });
-  server.stderr.on('data', d => { log += d; });
-  const hosts = await apart(root, bin, port, dir);
+  const shots = process.argv[2], hosts = await apart(), { go } = hosts;
+  let failed = null;
   const [a, b] = await Promise.all([openBrowser({ width: 1280, height: 800 }), openBrowser({ width: 390, height: 664 })]);
   const until = async (what, page, code, seconds = 20) => {
     for (const end = Date.now() + seconds * 1000; !await page.evaluate(code).catch(() => false);) {
-      if (Date.now() > end) throw new Error(`timed out: ${what} | ${page.errors.join('; ')} | ${log}`);
+      if (Date.now() > end) throw new Error(`timed out: ${what} | ${page.errors.join('; ')} | ${go.log}`);
       await sleep(100);
     }
   };
   const press = (page, action) => page.evaluate(`document.querySelector('[data-action="${action}"]').click(); 1`);
-  const join = async (page, name) => {
-    await until('the name screen', page, `!!document.querySelector('#coop-name')`);
-    await page.evaluate(`document.querySelector('#coop-name').value = ${JSON.stringify(name)}; 1`);
-    await press(page, 'coop-join');
-  };
   const shot = async (page, name) => shots && page.shot(path.join(shots, name + '.png'));
   const fits = `(() => { const d = document.querySelector('#dialog'); return d.scrollWidth <= d.clientWidth + 1 && [...d.querySelectorAll('button, select, .invite input')].every(b => b.getBoundingClientRect().height >= 40); })()`;
   const ready = `typeof coop !== 'undefined' && document.readyState === 'complete' && !!explored`;
@@ -38,11 +27,13 @@ const { apart, openBattle } = require('./apart');
     await until('menu', a, `${ready} && !!document.querySelector('[data-action="duel-create"]')`);
     if (!await a.evaluate(fits)) throw new Error('the menu does not fit');
     await shot(a, 'duel-menu');
-    await openBattle({ until, press }, a, 'duel-create', 'Ann');
+    await press(a, 'duel-create');
+    await signIn({ until, press }, hosts, a, 'ann@mail.example');
     await until('lobby', a, `!!coop?.room?.duel && !!document.querySelector('.invite input')`);
     await b.evaluate(`location.href = ${JSON.stringify(await a.evaluate(`document.querySelector('.invite input').value`))}; 1`);
-    await until('the page', b, ready);
-    await join(b, 'Ben');
+    await until('the invite', b, `${ready} && !!document.querySelector('[data-action="coop-join"]')`);
+    await press(b, 'coop-join');
+    await signIn({ until, press }, hosts, b, 'ben@mail.example');
     await until('both here', a, `coop.room.players.length === 2`);
     await until('joined', b, `!!document.querySelector('[data-action="coop-ready"]')`);
     await shot(a, 'duel-lobby'); await shot(b, 'duel-lobby-phone');
@@ -89,8 +80,7 @@ const { apart, openBattle } = require('./apart');
   } catch (e) { failed = e; }
   if (failed) { await shot(a, 'failed-a').catch(() => {}); await shot(b, 'failed-b').catch(() => {}); }
   await a.close(); await b.close();
-  hosts.close(); server.kill();
-  fs.rmSync(dir, { recursive: true });
+  hosts.close();
   console.log(failed ? 'DUEL_FAIL ' + failed.message : 'DUEL_OK');
   process.exit(failed ? 1 : 0);
 })();

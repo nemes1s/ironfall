@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"math/rand/v2"
 	"strings"
 	"sync"
@@ -22,7 +23,7 @@ const (
 	maxBacklog = 3000
 	keepHashes = 40
 	ordersPerS = 20
-	maxName    = 16 // also in js/coop.js
+	maxName    = 20 // a callsign has up to 18; also in js/coop.js
 )
 
 // Variables so the tests don't have to wait.
@@ -33,6 +34,7 @@ var (
 	roomTTL     = 10 * time.Minute // long enough to go and paste the link somewhere
 	resyncPause = 5 * time.Second
 	regroup     = 5 * time.Second // after a restart: time for everyone's browser to come back with its copy
+	battlePause = 5 * time.Minute // from the start of an account's battle to that of its next
 )
 
 // message is every message in both directions; unused fields stay out of the JSON.
@@ -65,7 +67,11 @@ type message struct {
 	State string          `json:"state,omitempty"`
 	Turns []turn          `json:"turns,omitempty"`
 
-	Duel bool `json:"duel,omitempty"`
+	Duel   bool `json:"duel,omitempty"`
+	Seated bool `json:"seated,omitempty"`
+	Rest   int  `json:"rest,omitempty"` // seconds until the next battle may begin
+
+	At int64 `json:"at,omitempty"` // which claim of this player to a seat: the time, in milliseconds
 }
 type command struct {
 	Player int             `json:"player"` // -1: the server itself
@@ -135,7 +141,10 @@ type room struct {
 	owners  []int // whose each mech is now, by seat
 	home    []int // whose each mech was when the battle began
 	emptyAt time.Time
-	newKey  func(seat int) string
+	newKey  func(seat int, name string, at int64) string
+
+	accounts bool                 // opened by the page's own server: it alone gives seats (seatForAccount)
+	fought   map[string]time.Time // callsign -> when its last battle here began
 
 	duel    bool // for two, one lance each
 	duels   *duels
@@ -225,60 +234,143 @@ func (r *room) announce() {
 	}
 }
 
-// join seats a page: its own seat if it holds the key, else a free one while in the lobby.
-// Returns why not, or "".
+// place finds a seat in the lobby for someone new, or says why there is none.
+func (r *room) place() (seat int, code string) {
+	if r.battle {
+		return -1, "started"
+	}
+	if r.recovering {
+		return -1, "later"
+	}
+	r.revived = false // someone new gets a seat: the old battle no longer fits
+	away := -1
+	for i, p := range r.places() {
+		if p == nil {
+			return i, ""
+		}
+		if p.client == nil {
+			away = i
+		}
+	}
+	if away < 0 {
+		return -1, "full"
+	}
+	return away, "" // full, but someone in it has gone
+}
+
+// called is the seat of the account with this callsign, or -1.
+func (r *room) called(name string) int {
+	for i, p := range r.players {
+		if p != nil && name != "" && p.name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// rest is how long an account's next battle has to wait. Without accounts nobody has to.
+func (r *room) rest(name string) time.Duration {
+	return max(0, battlePause-time.Since(r.fought[name]))
+}
+
+// begun notes when the battle of those in the room began.
+func (r *room) begun(at time.Time) {
+	for _, p := range r.players {
+		if p != nil && p.name != "" {
+			r.fought[p.name] = at
+		}
+	}
+}
+
+// account says how an account stands in this room. Unless it only asks it gets its seat, or a free one, with a new
+// key: a page that had it is sent away, and its key no longer works. Who is `out` gets no new seat, and nobody
+// hears the key.
+func (r *room) account(ask message) message {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	name, seat := ask.Name, r.called(ask.Name)
+	said := message{T: "seat", Duel: r.duel, Seated: seat >= 0, Rest: int(math.Ceil(r.rest(name).Seconds()))}
+	if ask.T == "ask" || ask.T == "out" && seat < 0 {
+		return said
+	}
+	if seat < 0 {
+		if seat, said.Code = r.place(); said.Code != "" {
+			return said
+		}
+		r.players[seat] = &player{name: name}
+		r.deal()
+	}
+	p := r.players[seat]
+	if ask.T == "out" {
+		p.sendAway("freed")
+	} else {
+		p.sendAway("moved")
+	}
+	p.key = r.newKey(seat, name, ask.At)
+	r.away(seat) // until the page that asked is here
+	if ask.T != "out" {
+		said.SeatKey = p.key
+	}
+	return said
+}
+
+// drop gives up the seat of an account that has gone to another room, or is gone altogether.
+func (r *room) drop(name, code string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if seat := r.called(name); seat >= 0 {
+		r.players[seat].sendAway(code)
+		r.quit(seat)
+	}
+}
+
+// sendAway tells the page in this seat that it has it no longer: another one does (`moved`), or it is to ask for
+// it again (`freed`).
+func (p *player) sendAway(code string) {
+	if p.client != nil {
+		p.client.send(encode(message{T: "error", Code: code}))
+		time.AfterFunc(time.Second, p.client.drop)
+	}
+}
+
+// join seats a page: its own seat if it holds the key, else a free one while in the lobby, if anyone with
+// the link may have one. `signed` and `name` are what its key says, if we made it. Returns why not, or "".
 func (r *room) join(c *client, key string, signed int, name string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	seat, away := -1, -1
+	seat := -1
 	for i, p := range r.players {
 		if p != nil && key != "" && p.key == key {
 			seat = i
-		}
-		if p != nil && p.client == nil {
-			away = i
 		}
 	}
 	if seat < 0 && r.revived && signed >= 0 { // a player from before the restart
 		if p := r.players[signed]; p != nil && p.key == "" || p == nil && !r.battle {
 			seat = signed
-			r.players[seat] = &player{key: key}
+			r.players[seat] = &player{key: key, name: name}
 			if !r.battle {
 				r.deal()
 			}
 		}
 	}
+	if seat < 0 && r.accounts {
+		if r.called(name) >= 0 {
+			return "moved"
+		}
+		if !r.battle && !r.recovering {
+			return "freed" // and by now the player may have a battle elsewhere: back to who gives the seats
+		}
+	}
 	if seat < 0 {
-		if r.battle {
-			return "started"
+		var code string
+		if seat, code = r.place(); code != "" {
+			return code
 		}
-		if r.recovering {
-			return "later"
-		}
-		r.revived = false // someone new has a seat: the old battle no longer fits
-		for i, p := range r.places() {
-			if p == nil {
-				seat = i
-				break
-			}
-		}
-		if seat < 0 {
-			seat = away // full, but someone in it has gone
-		}
-		if seat < 0 {
-			return "full"
-		}
-		r.players[seat] = &player{key: r.newKey(seat)}
+		r.players[seat] = &player{key: r.newKey(seat, "", time.Now().UnixMilli())}
 		r.deal()
 	}
 	p := r.players[seat]
-	if name != "" {
-		p.name = name
-	}
-	if p.client != nil { // the same seat opened again: the newer page has it
-		p.client.send(encode(message{T: "error", Code: "moved"}))
-		time.AfterFunc(time.Second, p.client.drop)
-	}
+	p.sendAway("moved") // the same seat opened again: the newer page has it
 	p.client, c.seat, c.budget, c.filled = c, seat, ordersPerS, time.Now()
 	c.send(encode(message{T: "seat", SeatKey: p.key}))
 	if r.revived && !r.battle {
@@ -307,9 +399,15 @@ func (r *room) leave(c *client) {
 	if p == nil || p.client != c {
 		return // its seat was taken over
 	}
+	r.away(c.seat)
+}
+
+// away notes that nobody sits in this seat now.
+func (r *room) away(seat int) {
+	p := r.players[seat]
 	p.client, p.left, p.ready = nil, time.Now(), false
 	if r.referee != nil {
-		r.referee.here(c.seat, false)
+		r.referee.here(seat, false)
 	}
 	if r.leader() < 0 {
 		r.emptyAt = time.Now()
@@ -345,10 +443,10 @@ func (r *room) tidy(now time.Time) {
 }
 
 // quit gives the seat up for good. In a battle the next turn hands its mechs over; a duel is lost.
-func (r *room) quit(c *client) {
-	r.players[c.seat] = nil
+func (r *room) quit(seat int) {
+	r.players[seat] = nil
 	if r.referee != nil {
-		r.referee.tell(news{Seat: c.seat, Quit: true})
+		r.referee.tell(news{Seat: seat, Quit: true})
 	}
 	if r.leader() < 0 {
 		r.emptyAt = time.Now()
@@ -422,7 +520,7 @@ func (r *room) receive(c *client, m message) bool {
 			r.snap, r.backlog, r.snapTurn = m.State, r.backlog[m.Turn-r.snapTurn:], m.Turn
 		}
 	case "leave":
-		r.quit(c)
+		r.quit(c.seat)
 		return false
 	case "hash":
 		r.compare(m.Turn, c, m.Hash)
@@ -451,6 +549,16 @@ func (r *room) start(c *client, m message) {
 	if r.battle || r.recovering || c.seat != r.leader() || here < 2 || m.Mission < 0 || m.Mission > 99 || !difficulties[m.Difficulty] {
 		return
 	}
+	var wait time.Duration
+	for _, p := range r.players {
+		if p != nil && p.client != nil {
+			wait = max(wait, r.rest(p.name))
+		}
+	}
+	if wait > 0 {
+		c.send(encode(message{T: "error", Code: "rest", Rest: int(math.Ceil(wait.Seconds()))}))
+		return
+	}
 	if r.duel {
 		r.startDuel(c)
 		return
@@ -473,6 +581,7 @@ func (r *room) start(c *client, m message) {
 			p.ready = false
 		}
 	}
+	r.begun(time.Now())
 	r.announce()
 	r.broadcast(r.begin)
 	go r.clock(r.stop)
@@ -546,6 +655,7 @@ func (r *room) settle() {
 			r.players[q.Seat] = &player{name: cleanName(q.Name), left: time.Now()}
 		}
 	}
+	r.begun(time.Now().Add(-time.Duration(b.Turn) * turnTime))
 	for m, seat := range r.home {
 		if p := r.players[seat]; p != nil && p.client != nil {
 			r.owners[m] = seat

@@ -31,7 +31,7 @@ function start(saved) {
     campaign = mode === 'run' ? migrateRun(saved.campaign) : migrateCampaign(saved.campaign);
   }
   if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) showBriefing();
-  else if (!openCoopLink() && !openAccountLink()) showModeSelect();
+  else if (!openCoopLink() && !openAccountLink()) { showModeSelect(); resumeBattle(); }
   if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) {
     ({ units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives } = saved);
     explored = Uint8Array.from(saved.explored);

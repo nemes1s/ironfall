@@ -1,4 +1,5 @@
-// Co-op end to end: real game copies (headless) playing through the real server (server/, Go).
+// Co-op end to end: real game copies (headless) playing through the real server (server/, Go), as under
+// `npm run coop`: no accounts, whoever has the link gets a seat. With accounts: battles.test.js, account.test.js.
 // Needs Go; without it these are skipped, and `go test` in server/ can't run either.
 const { test, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -51,17 +52,18 @@ async function tab(hash = '', { session = {}, ...size } = {}) {
   return page;
 }
 
-// Past the screen that asks for a name: only then does a page take a place.
-async function enter(page, name) {
-  await until('asked for a name', () => /coop-join/.test(page.run('dialog.innerHTML')));
-  if (name !== undefined) page.run(`localStorage.setItem('ironfall-coop-name', ${JSON.stringify(name)})`);
-  page.press('coop-join');
+// A new battle, or past the screen an invite opens: only Join takes a place.
+async function open(page, action = 'coop-create') {
+  page.press(action);
   await until('in', () => page.run('!!coop?.room'));
+}
+async function enter(page) {
+  await until('asked to join', () => /coop-join/.test(page.run('dialog.innerHTML')));
+  await open(page, 'coop-join');
 }
 async function lobby(n) {
   const all = [await tab()];
-  all[0].press('coop-create');
-  await enter(all[0]);
+  await open(all[0]);
   for (let i = 1; i < n; i++) {
     all.push(await tab(all[0].location.hash, i % 2 ? { width: 390, height: 664 } : {}));
     await enter(all[i]);
@@ -110,15 +112,14 @@ test('create, share the link, swap a mech, ready, start', { skip }, async () => 
 
 test('opening the link takes no place until Join, and the same browser never takes two', { skip }, async () => {
   const a = await tab();
-  a.press('coop-create');
-  await enter(a, 'Ann');
+  await open(a);
   const preview = await tab(a.location.hash); // Telegram's own browser, say
   await sleep(300);
   assert.match(preview.run('dialog.innerHTML'), /coop-join/);
   assert.equal(preview.run('coop'), null, 'connected before Join');
   assert.equal(a.run('coop.room.players.length'), 1);
   const b = await tab(a.location.hash);
-  await enter(b, 'Bob');
+  await enter(b);
   await until('two', () => a.run('coop.room.players.length') === 2);
   b.close();
   await until('b away', () => a.run('coop.room.players[1].here') === false);
@@ -129,23 +130,25 @@ test('opening the link takes no place until Join, and the same browser never tak
   assert.equal(a.run('coop.room.players.length'), 2);
 });
 
-test('players are called by their names, which can not write into the page', { skip }, async () => {
-  const a = await tab();
-  a.press('coop-create');
-  await enter(a, 'Ann');
-  const b = await tab(a.location.hash);
-  await enter(b, '<img src=x onerror=1>');
-  await until('two', () => a.run('coop.room.players.length') === 2);
-  assert.equal(b.run('playerName(0)'), 'Ann');
-  assert.match(a.run('playerName(0)'), /^Ann \(you\)$/);
-  assert.doesNotMatch(a.run('dialog.innerHTML'), /<img/);
-  a.run(`COOP_MESSAGES.room({ ...coop.room, players: [{ seat: 0, here: true, name: 'Ann' }, { seat: 1, here: true, name: '<img src=x>' }] })`); // even from a bad server
+test('without accounts players are numbered, and no name can write into the page', { skip }, async () => {
+  const [a, b] = await lobby(2);
+  assert.deepEqual([a.run('playerName(0)'), b.run('playerName(0)')], ['Player 1 (you)', 'Player 1']);
+  a.run(`COOP_MESSAGES.room({ ...coop.room, players: [{ seat: 0, here: true, name: 'Scarlet Harrier 77' }, { seat: 1, here: true, name: '<img src=x onerror=1>' }] })`); // even from a bad server
+  assert.match(a.run('dialog.innerHTML'), /Scarlet Harrier 77 \(you\)/, 'a long callsign is cut');
   assert.doesNotMatch(a.run('dialog.innerHTML + coopNote()'), /<img/);
-  b.press('coop-leave');
-  await until('alone', () => a.run('coop.room.players.length') === 1);
-  const c = await tab(a.location.hash);
-  await enter(c, '');
-  await until('no name', () => a.run('playerName(1)') === 'Player 2');
+});
+
+test('a second window of the same browser takes the seat; the first says so, stays out, and can take it back', { skip }, async () => {
+  const [a, b] = await battle(2);
+  const second = await tab(a.location.hash, { storage: b.g.storage });
+  await enter(second);
+  await until('told', () => /data-action="coop-here"/.test(b.run('dialog.innerHTML')));
+  await until('in the battle', () => second.run('!!coop?.begun && localPlayer === 1 && phase === "play"'));
+  await sleep(1500); // longer than the first tries of a page that lost its line
+  assert.equal(b.run('coop'), null, 'it came back by itself');
+  assert.equal(second.run('!!coop?.socket && !coop.tries'), true);
+  b.press('coop-here');
+  await until('taken back', () => b.run('!!coop?.begun && localPlayer === 1') && second.run('coop') === null);
 });
 
 test('four players: orders from each reach all, and the battles stay the same', { skip }, async () => {
@@ -330,12 +333,11 @@ test('a snapshot that could write into the page is refused', () => {
 
 async function duel() {
   const a = await tab(), { session } = a;
-  a.press('duel-create');
-  await enter(a, 'Ann');
+  await open(a, 'duel-create');
   await until('a duel', () => a.run('!!coop.room.duel'));
   const b = await tab(a.location.hash, { width: 390, height: 664 });
-  await until('asked for a name', () => /You are challenged to a duel/.test(b.run('dialog.innerHTML')));
-  await enter(b, 'Ben');
+  await until('the invite', () => /You are challenged to a duel/.test(b.run('dialog.innerHTML')));
+  await enter(b);
   return { a, b, session };
 }
 async function fighting() {
@@ -387,9 +389,9 @@ test('a duelist who drops out comes back to the same battle, reloaded or not', {
   a.run('realSocket = null; 1');
   network(a, true);
   a.run('coop.socket.close(); 1');
-  await until('b is told', () => /Ann lost connection/.test(b.run('coopNote()')));
-  b.run('coop.notice = null; 1'); // the news is over, Ann still missing
-  assert.match(b.run('coopNote()'), /Ann lost connection and loses in (55|60) s/);
+  await until('b is told', () => /Player 1 lost connection/.test(b.run('coopNote()')));
+  b.run('coop.notice = null; 1'); // the news is over, the player still missing
+  assert.match(b.run('coopNote()'), /Player 1 lost connection and loses in (55|60) s/);
   const at = a.run('missionTime');
   network(a, false);
   await until('back by itself', () => a.run(`!coop.watch.stale && coop.watch.views.length > 0 && missionTime > ${at} + 1`));

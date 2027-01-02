@@ -51,33 +51,59 @@ func secret() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// A seat key is random bits, when it was made, which seat, and a signature over those and the
-// room, so a server that has forgotten the room still knows whose seat it was.
-const seatKeyBody = 16 + 8 + 1
+// A seat key is random bits, when it was made (for an account: its claim, see claim), which seat, the callsign
+// if it is an account's, and a signature over those and the room, so a server that has forgotten the room still
+// knows whose seat it was.
+const seatKeyBody = 16 + 8 + 1 // and the callsign
 
 func (s *server) signature(token string, body []byte) []byte {
 	h := hmac.New(sha256.New, s.key)
-	h.Write([]byte(token))
+	fmt.Fprintf(h, "%d:%s", len(token), token)
 	h.Write(body)
 	return h.Sum(nil)
 }
-func (s *server) seatKey(token string, seat int, now time.Time) string {
-	b := make([]byte, 16, seatKeyBody)
+func (s *server) seatKey(token string, seat int, name string, at int64) string {
+	b := make([]byte, 16, seatKeyBody+len(name)+sha256.Size)
 	rand.Read(b)
-	b = append(binary.BigEndian.AppendUint64(b, uint64(now.Unix())), byte(seat))
+	b = append(append(binary.BigEndian.AppendUint64(b, uint64(at)), byte(seat)), name...)
 	return base64.RawURLEncoding.EncodeToString(append(b, s.signature(token, b)...))
 }
 
 // seatOf reads a seat key we signed for this room in the last hours; -1 for any other.
-func (s *server) seatOf(token, key string, now time.Time) int {
+func (s *server) seatOf(token, key string, now time.Time) (seat int, name string, at int64) {
 	b, err := base64.RawURLEncoding.DecodeString(key)
-	if err != nil || len(b) != seatKeyBody+sha256.Size || !hmac.Equal(b[seatKeyBody:], s.signature(token, b[:seatKeyBody])) {
-		return -1
+	end := len(b) - sha256.Size
+	if err != nil || end < seatKeyBody || !hmac.Equal(b[end:], s.signature(token, b[:end])) {
+		return -1, "", 0
 	}
-	if age := now.Sub(time.Unix(int64(binary.BigEndian.Uint64(b[16:])), 0)); age > seatKeyLife || int(b[24]) >= seats {
-		return -1
+	at = int64(binary.BigEndian.Uint64(b[16:]))
+	if now.Sub(time.UnixMilli(at)) > seatKeyLife || int(b[24]) >= seats {
+		return -1, "", 0
 	}
-	return int(b[24])
+	return int(b[24]), string(b[seatKeyBody:end]), at
+}
+
+// mark is how a player's latest claim is noted, also outside this program (worker.mjs makes the same): not by name.
+func (s *server) mark(name string) string {
+	sum := sha256.Sum256([]byte(string(s.key) + ":" + name))
+	return hex.EncodeToString(sum[:])
+}
+
+// claim makes this the player's latest claim to a seat, and says if it is: a later one may have overtaken it.
+// Whoever gives the seats numbers them upwards for each player. Any seat in another room is given up with it, so
+// nobody ever has two. Call with s.mu held, and hold it until the seat is taken.
+func (s *server) claim(name string, at int64, room *room, code string) bool {
+	id := s.mark(name)
+	if at <= s.given[id] {
+		return at == s.given[id]
+	}
+	s.given[id] = at
+	for _, r := range s.rooms {
+		if r != room {
+			r.drop(name, code)
+		}
+	}
+	return true
 }
 
 // signingKey comes from the environment, else from a file made on the first run; with neither,
@@ -110,7 +136,8 @@ type server struct {
 
 	mu     sync.Mutex
 	rooms  map[string]*room
-	counts map[string]int // "create <ip>" and "fail <ip>" this minute
+	counts map[string]int   // "create <ip>" and "fail <ip>" this minute
+	given  map[string]int64 // mark of a callsign -> its latest claim to a seat
 	minute int64
 }
 
@@ -222,12 +249,19 @@ func newServer(root, battles string, key []byte) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &server{key: key, build: build, files: files, rules: rules, rooms: map[string]*room{}, counts: map[string]int{}, duels: duels{node: "node", root: root, max: 6}}, nil
+	given := map[string]int64{} // the claims from before a restart (worker.mjs): without them a key that was taken away is good again
+	if v := os.Getenv("COOP_GIVEN"); v != "" {
+		if err := json.Unmarshal([]byte(v), &given); err != nil {
+			return nil, fmt.Errorf("COOP_GIVEN: %w", err)
+		}
+	}
+	return &server{key: key, build: build, files: files, rules: rules, rooms: map[string]*room{}, counts: map[string]int{}, given: given, duels: duels{node: "node", root: root, max: 6}}, nil
 }
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /rooms", s.createRoom)
+	mux.HandleFunc("POST /seat", s.seatForAccount)
 	mux.HandleFunc("GET /ws", s.socket)
 	// Open co-op pages call this so the hosted server is not put to sleep under them.
 	mux.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
@@ -311,7 +345,7 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	token := secret()
 	room := s.newRoom(token)
-	room.players[0] = &player{key: room.newKey(0), left: time.Now()}
+	room.players[0] = &player{key: room.newKey(0, "", time.Now().UnixMilli()), left: time.Now()}
 	room.deal()
 	s.rooms[token] = room
 	key := room.players[0].key
@@ -321,7 +355,48 @@ func (s *server) createRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) newRoom(token string) *room {
-	return &room{emptyAt: time.Now(), duels: &s.duels, newKey: func(seat int) string { return s.seatKey(token, seat, time.Now()) }}
+	return &room{emptyAt: time.Now(), duels: &s.duels, fought: map[string]time.Time{}, newKey: func(seat int, name string, at int64) string { return s.seatKey(token, seat, name, at) }}
+}
+
+// seatForAccount answers the hosted page's own server, which knows its players by account and tells us only
+// their callsigns: `open` a room, a new key to a `seat`, `ask` whether someone still has one, `out` with the page
+// that has it (signed out; the seat is kept), or `leave` for good (the account is gone). All but `ask` come with the
+// number of the claim. The door (gate.mjs) lets nobody else here. Under `npm run coop` nobody asks, and rooms come
+// from createRoom.
+func (s *server) seatForAccount(w http.ResponseWriter, r *http.Request) {
+	var ask message
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1000)).Decode(&ask) != nil || ask.Token == "" || ask.Name == "" || ask.T != "ask" && ask.At <= 0 {
+		http.Error(w, "not understood", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(encode(s.account(ask)))
+}
+func (s *server) account(ask message) message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.rooms[ask.Token]
+	switch ask.T {
+	case "leave":
+		s.claim(ask.Name, ask.At, nil, "freed")
+		return message{T: "seat"}
+	case "open", "seat", "out":
+		if !s.claim(ask.Name, ask.At, room, "moved") {
+			return message{T: "seat", Code: "elsewhere"}
+		}
+	}
+	if room == nil && ask.T == "open" {
+		if len(s.rooms) >= maxRooms {
+			return message{T: "seat", Code: "busy"}
+		}
+		room = s.newRoom(ask.Token)
+		room.accounts, room.duel = true, ask.Duel
+		s.rooms[ask.Token] = room
+	}
+	if room == nil {
+		return message{T: "seat", Code: "gone"}
+	}
+	return room.account(ask)
 }
 
 // sweep forgets rooms nobody is in, and lobby places nobody came back to.
@@ -334,6 +409,11 @@ func (s *server) sweep(now time.Time) {
 			delete(s.rooms, token)
 		} else {
 			r.tidy(now)
+		}
+	}
+	for id, at := range s.given {
+		if now.Sub(time.UnixMilli(at)) > seatKeyLife {
+			delete(s.given, id) // no key from before can be good any more
 		}
 	}
 }
@@ -367,23 +447,25 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := s.address(r)
 	s.mu.Lock()
-	room, blocked, seat := s.rooms[hello.Token], s.tally("fail "+ip, 0) >= failsPerMin, s.seatOf(hello.Token, hello.SeatKey, time.Now())
-	if room == nil && seat >= 0 && len(s.rooms) < maxRooms { // ours, from before a restart
+	room, blocked := s.rooms[hello.Token], s.tally("fail "+ip, 0) >= failsPerMin
+	seat, name, at := s.seatOf(hello.Token, hello.SeatKey, time.Now())
+	latest := name == "" || s.claim(name, at, room, "moved")           // first: a key from an older claim brings nothing back
+	if room == nil && seat >= 0 && latest && len(s.rooms) < maxRooms { // ours, from before a restart
 		room = s.newRoom(hello.Token)
+		room.accounts = name != ""
 		room.revive()
 		s.rooms[hello.Token] = room
 	}
-	if room == nil {
+	c, code := &client{out: make(chan []byte, 512), drop: cancel}, "gone"
+	if !latest {
+		code = "moved"
+	} else if room == nil {
 		s.tally("fail "+ip, 1)
+	} else if !blocked {
+		code = room.join(c, hello.SeatKey, seat, name)
 	}
 	s.mu.Unlock()
-	if room == nil || blocked {
-		refuse(ctx, conn, "gone")
-		return
-	}
-
-	c := &client{out: make(chan []byte, 512), drop: cancel}
-	if code := room.join(c, hello.SeatKey, seat, cleanName(hello.Name)); code != "" {
+	if code != "" {
 		if code == "later" { // hang up without a word: the page tries again
 			return
 		}
