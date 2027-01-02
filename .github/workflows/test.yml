@@ -46,11 +46,33 @@ jobs:
       - run: npx --yes wrangler@4.177.0 deploy --dry-run # the setup and the image still build
       - run: npx --yes wrangler@4.177.0 deploy --dry-run -c wrangler.world.jsonc
 
+  # Throwaway accounts, local mail and battles. Give the duel timing check its own runner.
+  browser:
+    name: Chrome smoke test, ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [account, coop, duel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix server/world --ignore-scripts
+      - run: node test/browser/${{ matrix.suite }}.js
+        env:
+          CHROME: google-chrome
+          IRONFALL_CPU_ONLY: '1' # 1× and the game's 2D fallback on runners without a GPU
+
   # Setup, once: docs/MULTIPLAYER.md, Hosting. The only job that sees the secrets.
   deploy:
     name: Deploy to Cloudflare
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [smoke, server]
+    needs: [smoke, server, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production

@@ -21,7 +21,8 @@ npm test                  # unit tests + smoke test
 npm run playtest          # bots play every mission; bugs, edge cases and balance → playtest/out/report.md
 npm run check             # tests, quick playtest, and the mutation check of the playtest itself
 npm run test:server       # the co-op server's own tests
-npm run test:coop-browser # two Chrome windows play one co-op battle (first: npm ci --prefix server/world)
+node test/browser/account.js # passkeys and email codes in Chrome (first for all three: npm ci --prefix server/world)
+npm run test:coop-browser # two Chrome windows play co-op, a third takes over a seat
 npm run test:duel-browser # two Chrome windows fight a duel
 node test/browser/run.js  # pixel gates in headless Chrome (CHROME=<path> if not the macOS default)
 node test/browser/tabs.js # run tab bar on phone and desktop sizes
@@ -29,7 +30,7 @@ node test/browser/tabs.js # run tab bar on phone and desktop sizes
 
 `test/smoke.js` loads the game headless with a fake canvas that throws on bad drawing input. It checks the mech lab, options, sound rules and enemy targeting, then for every mission checks that all objectives are reachable from the landing zone, checks input, sets off a barrel and plays a scripted battle. Last it checks that winning pays out and saves. `node test/smoke.js 9000 1` runs only mission 1 for 9000 frames.
 
-GitHub runs the smoke test on every pull request and every push to `main`, one job per mission. The unit tests and the playtest run only locally.
+On every pull request and push to `main`, GitHub runs one smoke test per mission, server checks and three isolated Chrome tests. The browser tests use temporary accounts, capture email codes locally and play co-op and duels on a local Go server. All jobs must pass before `main` deploys. The full unit suite and playtest run locally.
 
 The playtest (`playtest/`) plays like a person: bots see only what is on screen and act through mouse and keyboard events. Four personas (a careful tactician, a rusher, a random-input monkey, a random-loadout refitter) play missions and campaign chains with several seeds, while oracles watch for crashes, NaNs, stuck units, dropped orders, softlocks, illegal fits, salvage accounting and non-determinism, and balance is checked against target bands in `playtest/targets.js`. `npm run mutants` plants known bugs to prove each oracle still catches its bug. `npm run autoloop -- --agent claude` hands each finding to a coding agent and keeps the fix only if a new test fails without it and every gate passes. Agents start at [AGENTS.md](AGENTS.md).
 
