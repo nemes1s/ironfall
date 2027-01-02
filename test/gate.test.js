@@ -88,10 +88,21 @@ test('only the headers the server needs go on, and nobody can pose as another ad
   assert.equal(r.url, 'http://ironfall.internal/ws');
 });
 
+test('CI runs accounts, co-op and duels in isolated Chrome jobs before deploying', () => {
+  const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8');
+  const browser = ci.match(/^  browser:\n([\s\S]*?)(?=^  \w+:$)/m)?.[1];
+  assert.ok(browser, 'CI never runs the authenticated browser tests');
+  assert.match(browser, /suite: \[account, coop, duel\]/);
+  assert.match(browser, /CHROME: google-chrome/);
+  assert.match(browser, /IRONFALL_CPU_ONLY: '1'/);
+  assert.match(browser, /npm ci --prefix server\/world --ignore-scripts[\s\S]*run: node test\/browser\/\$\{\{ matrix\.suite \}\}\.js/);
+  assert.doesNotMatch(browser, /continue-on-error|environment:|iron-hunger\.online/);
+});
+
 test('only a tested main is deployed, and only that job sees the secrets', () => {
   const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8'), [tests, deploy] = ci.split(/^  deploy:$/m);
   assert.doesNotMatch(tests, /secrets\.\w|pull_request_target/);
-  assert.match(deploy, /needs: \[smoke, server\]/);
+  assert.match(deploy, /needs: \[smoke, server, browser\]/);
   assert.match(deploy, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
   assert.match(deploy, /environment: production/);
 });

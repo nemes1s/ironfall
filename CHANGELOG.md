@@ -1,6 +1,10 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-02 Test: CI never signed in or played a battle→separate Chrome jobs for accounts, co-op and duels on PRs and main, required before deploy. Rsn: test credentials and battles locally. Software WebGL stalled the duel, so CI uses 1× 2D with the same timing limit. Gate: test/gate.test.js (red first), ACCOUNT_OK, COOP_OK, DUEL_OK (red: 1,756 ms)
+
+2027-01-01 Test: co-op failed after recovering a battle→check for one start before the simulated crash and one restart afterward. Rsn: the local container now counts the restart. Gate: test/browser/coop.js (red: the server was started 2 times)
+
 2027-01-01 Fix: two requests that overtook each other gave one account two seats; a seat key that was replaced got in again after a crash, and after signing out or deleting the account→each claim has a number that only goes up (`seats.opened`), the battle server honours the latest in any room (`claim` main.go), the Worker keeps them 12 h as keyed hashes and starts the server with them (`COOP_GIVEN`) and passes seat calls on one at a time; sign-out sends the seat's page away (`seats.session`), deletion gives the seat up. Rsn: review of 4a. Gate: test/battles.test.js (red first), server/account_test.go
 
 2027-01-01 Fix: after the container's sleep no battle could be opened: `seat()` trusted a note that it was up→`inside` looks whether it runs each time. Rsn: review of 4a. Gate: test/battles.test.js "the next battle waits" (the stand-in container now answers only while it runs)
@@ -74,7 +78,3 @@
 2026-12-30 Feat: in full screen Esc leaves it instead of pausing→Space pauses and resumes, Esc still does in a window, Centre moved from Space to V; holding Space does not press the Resume it focused. Rsn: user asked for pause on Space. Gate: test/hud.test.js Space pauses (red first)
 
 2026-12-30 Feat: the game always shared the screen with the browser's bars→Full screen button in Options (`js/options.js`), hidden where the browser has none (iPhone). Rsn: user asked. Gate: test/fullscreen.test.js (red first); real Chrome window by hand, headless refuses full screen
-
-2026-12-30 Test: a duel server test failed on about 1 map in 400→its move order went to a fixed spot that can be walled in, so the order ended unseen; it now goes to the other corner, which every map joins. Rsn: CI failed on #18 by chance. Gate: server/duel_test.go TestADuelIsForTwo; 9,000 random maps: old spot walled in on 21, corner on 0
-
-2026-12-29 Feat: that fix left Silent and radar with little to do in a duel→`duelSweep`: radar, or hearing one, tells a side which square of the map's 8×6 grid holds something, held 3 s; not where, what or how many. Rsn: user liked radar as a hint. Gate: test/duel.test.js radar ×2, warned before they meet (red: hint 0.3 s before contact on a fixed 3 s clock), 4 planted leaks

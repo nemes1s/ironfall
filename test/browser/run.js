@@ -11,8 +11,10 @@ const root = path.join(__dirname, '../..');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
-// The default scale matches a retina Mac, where the gates' thin-line thresholds were set.
-async function openBrowser({ width = 1280, height = 800, scale = 2, gpu = true } = {}) {
+// Pixel gates default to a retina Mac. On CPU-only runners use the game's 2D fallback at 1×:
+// emulating WebGL in software stalls the battle for seconds at a time.
+const cpuOnly = process.env.IRONFALL_CPU_ONLY === '1';
+async function openBrowser({ width = 1280, height = 800, scale = cpuOnly ? 1 : 2, gpu = !cpuOnly } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-chrome-'));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
