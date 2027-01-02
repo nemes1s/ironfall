@@ -30,6 +30,18 @@ test('the menu shows the callsign of who is signed in, and is the way to the acc
   assert.doesNotMatch(JSON.stringify(p.storage), /Silver Owl/);
 });
 
+test('the hangar shows the callsign next to the credits, to who is signed in', () => {
+  const tabs = (storage, at) => {
+    const { g } = hosted({ storage, at });
+    return ['showHangar', 'showLab', 'showHeraldry'].map(tab => g.run(`if (mode !== 'run') startRun(7); campaign.contract = null; ${tab}(); dialog.innerHTML`));
+  };
+  const mine = tabs({ 'ironfall-account': 'Silver Owl 90' }), card = '<article class="stat-card fr"><small>Callsign</small><b>Silver Owl 90</b></article>';
+  for (const [i, purse] of ['Credits', 'Credits', 'Marks'].entries()) assert.match(mine[i], new RegExp(`<small>${purse}</small><b>[^<]+</b></article>${card}`), 'tab ' + i);
+  assert.doesNotMatch(tabs({ 'ironfall-account': '<img src=x onerror=alert(1)>' }).join(), /<img src=x/);
+  for (const others of [tabs({}), tabs({ 'ironfall-account': 'Silver Owl 90' }, null)]) assert.doesNotMatch(others.join(), /callsign|Silver Owl/i);
+  assert.match(tabs({})[0], /<small>Credits<\/small>/, 'mechs are bought and sold here');
+});
+
 test('nobody else sees a trace of accounts, and their menu asks our server nothing', () => {
   const p = hosted();
   assert.doesNotMatch(p.menu(), /account|callsign|sign in/i);

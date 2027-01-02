@@ -26,6 +26,12 @@ function accountButton() {
   return callsign ? `<button class="secondary" data-action="account">Account: ${escapeHtml(callsign)}</button>` : '';
 }
 
+// Next to the credits in the hangar.
+function callsignCard() {
+  const callsign = knownAccount();
+  return callsign ? statCard('Callsign', escapeHtml(callsign)) : '';
+}
+
 async function askAccount(what, body) {
   const answer = await fetch('/api/' + what, body && { method: 'POST', body: JSON.stringify(body) }), said = await answer.json();
   if (!answer.ok) throw Object.assign(new Error(said.error), said);
@@ -176,7 +182,7 @@ const showPrivacy = () => { phase = 'brief'; showScreen(`<h1>Privacy</h1>
     <h2>Who we are</h2><p>${RUN_BY || 'The name of who runs the game comes here before accounts open to everyone.'} Contact: privacy@iron-hunger.online.</p>
     <h2>What we store</h2><p>A random number for your account, your callsign, your passkeys' public keys, the day you joined and the day you last came. While you are signed in, when you signed in. For a day after you open or join a battle with others: which one, when, and from which sign-in; and for 12 hours a scrambled mark of your callsign, so that an old key to your seat opens nothing. If you use email codes: a scrambled fingerprint (keyed hash) of your address, never the address itself; if you only ask for a code, that fingerprint is gone within two hours. We do not ask for your name, and we do not store your network address or device.</p>
     <h2>Why</h2><p>To sign you in and keep your place in the game and in a battle (GDPR Art. 6(1)(b)). To stop floods, your network address is counted for one minute and then forgotten (Art. 6(1)(f)). No advertising, no tracking, nothing sold.</p>
-    <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box. Until you sign out, your browser also remembers your callsign, to show it on the menu.</p>
+    <h2>Cookie</h2><p>One, set when you sign in, only to keep you signed in. It ends with your browser, or after 30 days if you tick the box. Until you sign out, your browser also remembers your callsign, to show it on the menu and in the hangar.</p>
     <h2>What others see</h2><p>Your callsign.</p>
     <h2>Who handles it for us</h2><p>Cloudflare hosts the game and sends the codes, so it sees the address a code goes to and keeps it in its mail log for about 30 days. An address that refuses our mail stays on Cloudflare's block list until you ask us to remove it. The database is in the EU; Cloudflare is a US company and works under the EU's standard contractual clauses.</p>
     <h2>How long</h2><p>Until you delete it, or 24 months after you last came. We cannot warn you before that, as we do not have your address. Copies in backups are gone 30 days later. For 31 days we keep the random number of an account that was deleted, or whose email was removed, so that a restored backup cannot bring it back.</p>

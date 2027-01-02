@@ -267,6 +267,7 @@ function showLab() {
       <button class="secondary" data-action="logo">Logo</button>`)}
     ${cardGrid(
       statCard('Credits', formatCredits(campaign.credits))
+      + callsignCard()
       + (scrapCount() ? scrapStat() : '')
       + statCard('Power', 'Upgrade draws supply')
       + statCard('Refund', 'Full on remove'),
