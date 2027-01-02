@@ -57,8 +57,11 @@ async function enter(ask, player, callsign) {
 }
 const gone = () => say({}, 200, { 'set-cookie': `${COOKIE}=; ${COOKIE_RULES}; Max-Age=0` });
 const isRecent = who => who.signed_in > Date.now() - RECENT;
-function surely(who) { // for what cannot be undone: an open page left alone is not enough
+// For what cannot be undone: an open page left alone is not enough, and the account it shows (`as`) must be the one
+// that is signed in, as another window may have signed in someone else since.
+function surely({ who, body }) {
   if (!who) throw new No(401, 'signed out');
+  if (body.as !== who.player) throw new No(409, 'other');
   if (!isRecent(who)) throw new No(401, 'again');
 }
 
@@ -186,7 +189,7 @@ const ROUTES = {
   async 'GET me'({ env, who }) {
     if (!who) return say({ callsign: null });
     const { n } = await env.DB.prepare('SELECT count(*) AS n FROM passkeys WHERE player = ?').bind(who.player).first();
-    return say({ callsign: who.callsign, created: who.created, passkeys: n, email: !!who.email_hash, recent: isRecent(who) });
+    return say({ id: who.player, callsign: who.callsign, created: who.created, passkeys: n, email: !!who.email_hash, recent: isRecent(who) });
   },
 
   async 'GET names'({ env }) {
@@ -194,10 +197,11 @@ const ROUTES = {
   },
 
   // A new account, or one more passkey for the account that is signed in.
-  async 'POST new'({ env, who, body }) {
+  async 'POST new'(ask) {
+    const { env, who, body } = ask;
     let player, callsign, passkeys = [];
     if (who) {
-      surely(who);
+      surely(ask);
       ({ player, callsign } = who);
       passkeys = (await env.DB.prepare('SELECT id FROM passkeys WHERE player = ?').bind(player).all()).results;
       if (passkeys.length >= MAX_PASSKEYS) throw new No(409, 'enough');
@@ -246,11 +250,12 @@ const ROUTES = {
   },
 
   // A code by email: signs in, joins, or adds the address to the account that is signed in.
-  async 'POST code'({ env, who, body, from }) {
+  async 'POST code'(ask) {
+    const { env, who, body, from } = ask;
     if (!(await env.MAILS.limit({ key: from })).success) throw new No(429, 'slow down');
     const email = address(body.email), email_hash = await keyed(env, `email:${email}`);
     if (body.password) await invited({ env, body });
-    if (who && who.email_hash !== email_hash) surely(who);
+    if (who && who.email_hash !== email_hash) surely(ask);
     const ticket = random(32), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'), now = Date.now();
     const made = await env.DB.prepare('INSERT INTO codes (browser, email_hash, code_hmac, tries, proved, expires) SELECT ?, ?, ?, 0, 0, ? WHERE (SELECT count(*) FROM codes WHERE email_hash = ? AND expires > ?) < ? RETURNING browser')
       .bind(await hash(ticket), email_hash, await codeHash(env, ticket, code), now + CODE_LASTS, email_hash, now + CODE_LASTS - HOUR, CODES_AN_HOUR).first();
@@ -270,7 +275,7 @@ const ROUTES = {
     if (asked.code_hmac !== await codeHash(env, ticket, code)) throw new No(400, 'code');
     const player = await env.DB.prepare('SELECT id, callsign FROM players WHERE email_hash = ?').bind(asked.email_hash).first();
     const adding = who && who.email_hash !== asked.email_hash, fresh = !who && !player;
-    if (adding) surely(who);
+    if (adding) surely(ask);
     if (adding && player) throw new No(409, 'mail taken');
     if (!await env.DB.prepare('UPDATE codes SET proved = ? WHERE browser = ? AND proved = 0 RETURNING browser').bind(fresh ? 1 : 2, browser).first()) throw new No(400, 'code gone');
     if (fresh) return say({ fresh, names: threeCallsigns(), closed: env.OPEN !== 'yes' });
@@ -290,8 +295,9 @@ const ROUTES = {
     return enter(ask, player, callsign);
   },
 
-  async 'POST email/remove'({ env, who }) {
-    surely(who);
+  async 'POST email/remove'(ask) {
+    const { env, who } = ask;
+    surely(ask);
     if (!await env.DB.prepare('SELECT 1 FROM passkeys WHERE player = ?').bind(who.player).first()) throw new No(409, 'last'); // nobody could sign in any more
     await env.DB.batch([...forgetEmail(env, who), env.DB.prepare('UPDATE players SET email_hash = NULL WHERE id = ?').bind(who.player)]);
     return say({});
@@ -304,15 +310,16 @@ const ROUTES = {
     return gone();
   },
 
-  async 'POST export'({ env, who }) {
-    surely(who);
+  async 'POST export'(ask) {
+    const { env, who } = ask;
+    surely(ask);
     const of = async (table, column, value = who.player) => (await env.DB.prepare(`SELECT * FROM ${table} WHERE ${column} = ?`).bind(value).all()).results;
     return say({ player: (await of('players', 'id'))[0], passkeys: await of('passkeys', 'player'), sessions: await of('sessions', 'player'), codes: await of('codes', 'email_hash', who.email_hash ?? ''), seats: await of('seats', 'player') });
   },
 
   async 'POST delete'(ask) {
     const { env, who } = ask;
-    surely(who);
+    surely(ask);
     const last = await lastSeat(ask);
     await env.DB.batch([ // passkeys, sessions and the seat go with the player
       env.DB.prepare('INSERT INTO deletions (player, what, at) VALUES (?, ?, ?)').bind(who.player, 'account', day()),

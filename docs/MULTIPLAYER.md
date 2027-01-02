@@ -177,7 +177,7 @@ Two Workers. `world`, at `iron-hunger.online`, is the page: static files, and un
 `https://battle.iron-hunger.online/status`, HTTP sign-in: any user name, the status password (`STATUS_PASSWORD`), which only the owner should know. Plain text: players here, battles running, callsigns, mission, minutes. Never a room's link. It does not wake a sleeping server; open it by hand, as frequent reloads would keep a running one up. Under `npm run coop` it is open to your network.
 
 ### Deploys
-Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site. It has no account, so it cannot open a battle: after a change to the battle server, open one by hand. Pull requests build everything but deploy nothing and see no secrets.
+Every push to `main` runs the tests, then the `deploy` job in `.github/workflows/test.yml`, which also checks the live site (`test/live.sh`), for up to 10 minutes, until the new version answers. It has no account, so it cannot open a battle: after a change to the battle server, open one by hand. Pull requests build everything but deploy nothing and see no secrets.
 
 Setup, once:
 1. Cloudflare: Workers Paid plan ($5 a month; containers need it), two-factor sign-in, a billing alert.

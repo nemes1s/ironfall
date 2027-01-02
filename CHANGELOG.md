@@ -1,6 +1,22 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-02 Fix: the deploy of #38 went live but its run failed→the check began a second after the upload, while the old version still answered; its wait looked for the battles' address, which the old page has too. Now `test/live.sh` looks for the new build and is run again until all of it passes. Rsn: a red deploy. Gate: test/gate.test.js (red first)
+
+2027-01-01 Fix: a page left open on "Delete account" of one account deleted whichever was signed in since in another window→every request names the account the page shows (`as`), and `surely` in api.mjs refuses delete, download, passkey and email changes for any other (409 `other`). Rsn: review. Gate: test/accounts.test.js, test/account.test.js (red first), ACCOUNT_OK
+
+2027-01-01 Fix: after a won contract a recovered mech vanished if the lance was short, mechs that stayed home lost their damage, and pilots of destroyed mechs were never casualties→`settleRunLance` goes: pilots of who fought, then the losses, then recovered hulls into the free bays; an own hull keeps its id and pilot; `snapshotLance` touches only who fought. Rsn: review. Gate: test/hangar.test.js ×5 (red first)
+
+2027-01-01 Fix: after a run was loaded, new hands got the ids of old ones, so firing or seating one hit the other→`migrateRun` counts on from the highest id, as mechs and stores do. Rsn: review. Gate: test/crew.test.js (red: c1,c1,c2)
+
+2027-01-01 Fix: the yard sold a hull with fewer bays or berths than mechs or crew aboard→`shipTooSmall` refuses it and the card says what has to go. Rsn: review. Gate: test/ship.test.js (red first)
+
+2027-01-01 Fix: `npm run autoloop` committed, reset and cleaned the folder it was started in, so edits made there meanwhile were lost or ended up in its commits→it runs itself in a git worktree on its branch and brings the reports back; the tree need not be clean. Rsn: review. Gate: autoloop:selftest, where someone edits during each round (red: old loop)
+
+2027-01-01 Fix: drawing a wreck's scorch mark took 16 numbers from the battle's `random()`, so a picture decided what came next→`markWreck` draws with `fxRandom`. Rsn: review. Gate: test/regressions.test.js scorch mark (red first), playtest:quick, mutants (two defects pinned to other battles, as every battle now runs differently)
+
+2027-01-01 Fix: a page that reloaded with new code during the test range went on as the real mission, with one mech and its loss→the snapshot holds `testRange`, `start` opens the range again. Rsn: review. Gate: test/refit.test.js hot reload (red first)
+
 2027-01-01 Feat: between battles nothing said who you are, and the Roster tab sold mechs without showing your credits→a Callsign card beside the credits on Roster, Mech lab and Heraldry (beside the marks) while signed in (`callsignCard` account.js); Roster shows credits to everyone. Rsn: user asked. Gate: test/account.test.js (red for each tab without it)
 
 2027-01-01 Fix: two requests that overtook each other gave one account two seats; a seat key that was replaced got in again after a crash, and after signing out or deleting the account→each claim has a number that only goes up (`seats.opened`), the battle server honours the latest in any room (`claim` main.go), the Worker keeps them 12 h as keyed hashes and starts the server with them (`COOP_GIVEN`) and passes seat calls on one at a time; sign-out sends the seat's page away (`seats.session`), deletion gives the seat up. Rsn: review of 4a. Gate: test/battles.test.js (red first), server/account_test.go
@@ -62,19 +78,3 @@
 2026-12-30 Feat: contracts were a flat list per world→hex surface operations (`surface.js`, `surface-view.js`): 14-day marches with supply, alert, roaming forces, sites, events and shifting borders; the hex feeds `generateMission` `site`. Surface tab holds Map and List. Rsn: user asked for a strategic hex layer; tab tests follow the renamed tab, programmatic `showStarMap` keeps the list so bots and older tests still run. Gate: test/surface.test.js, SURFACE_OK (red: surfLand is not defined)
 
 2026-12-30 Feat: generated maps looked alike→10 whole-map `LANDFORM` templates, analysed sites, mission shapes, A* roads, built places, per-biome look and rule (`fieldcraft.js`), no repeats on a board. Rsn: user found layouts samey; winding routes 5%→39%, one or two approaches 24%→53%. Director test reads `map.landform` in place of carve strokes; prose golden refreshed. Gate: test/landform.test.js, LANDFORM_PIXELS_OK (red: too few winding routes)
-
-2026-12-30 Feat: enemies only chased→`tactics.js` roles, squads, commander tasks, doctrine and faction temper, callouts, scaled by risk. Rsn: user found enemy behaviour naive; tactician stayed 9/9 and high-risk run wins went 29→26, so no compensation. Gate: test/tactics.test.js, TACTICS_PIXELS_OK (red: a sniper backs away)
-
-2026-12-30 Feat: unsellable salvage piled up→junk becomes scrap that pays repairs and builds rare modules, limited salvage picks, condition-based resale, one actuator per set, stacked stores. Rsn: user asked for a use for junk; kit bay expectations include `KIT_RARE_BAYS`, salvage oracle now checks picks and scrap. Gate: test/scrap.test.js, playtest:salvage, SCRAP_PIXELS_OK (red: addScrap is not defined)
-
-2026-12-30 Fix: Shift with 1–4 never added a mech, as Shift turns the 2 key into '@'→the number is read from `e.code`; a held number no longer selects again, so letting go of Shift first keeps the others; Add card in the help. Rsn: user asked for 1, Shift+3, Shift+4. Gate: test/hud.test.js a number picks a mech (red first: only mech 1)
-
-2026-12-30 Feat: the Silent button showed a muted speaker, which reads as sound off→a crossed radar dish (`#cmds` index.html). Rsn: user asked. Gate: none, a drawing: checked by eye at button size, STYLE_PIXELS_OK at 1280 and 390
-
-2026-12-30 Feat: controls help was one flat run of 23 cards→"Controls and info": `HELP` groups them under Selection, Orders, Systems, Screen, Mechs, Field, side by side where there is room; Torso card dropped. Rsn: user asked for categories, that name, and no torso. Gate: test/style.test.js controls help per category (red first), STYLE_PIXELS_OK at 1280 and 390
-
-2026-12-30 Feat: in full screen Esc leaves it instead of pausing→Space pauses and resumes, Esc still does in a window, Centre moved from Space to V; holding Space does not press the Resume it focused. Rsn: user asked for pause on Space. Gate: test/hud.test.js Space pauses (red first)
-
-2026-12-30 Feat: the game always shared the screen with the browser's bars→Full screen button in Options (`js/options.js`), hidden where the browser has none (iPhone). Rsn: user asked. Gate: test/fullscreen.test.js (red first); real Chrome window by hand, headless refuses full screen
-
-2026-12-30 Test: a duel server test failed on about 1 map in 400→its move order went to a fixed spot that can be walled in, so the order ended unseen; it now goes to the other corner, which every map joins. Rsn: CI failed on #18 by chance. Gate: server/duel_test.go TestADuelIsForTwo; 9,000 random maps: old spot walled in on 21, corner on 0

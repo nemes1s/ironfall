@@ -30,11 +30,12 @@ function captureMech(u) {
 }
 
 function snapshotLance() {
-  campaign.damage = {};
+  campaign.damage ??= {}; // what stayed in the hangar keeps its own
   const keys = typeof lanceIds === 'function' ? lanceIds() : ROSTER;
   for (const key of keys) {
     const u = units.find(o => o.team === PLAYER && (typeof unitKey === 'function' ? unitKey(o) : o.type) === key);
     if (u) campaign.damage[key] = captureMech(u);
+    else delete campaign.damage[key];
   }
   if (mode !== 'run') fieldRepairAll();
 }

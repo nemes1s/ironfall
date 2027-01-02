@@ -3,6 +3,7 @@
 //   good    restores the line and adds a test that fails without it  → committed
 //   no-test restores the line only                                    → rejected, reset
 //   vacuous restores the line and adds a test that always passes      → rejected, reset
+// Meanwhile someone else works in that clone: their edit and their new file must come through, and stay out of the commit.
 // Prints AUTOLOOP_SELFTEST_OK or AUTOLOOP_SELFTEST_FAIL. Takes a few minutes.
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawnSync } = require('child_process');
@@ -25,8 +26,10 @@ test('a destroyed mech leaves the selection', () => {
   assert.equal(left, false);
 });
 `;
-const agent = kind => `
+const agent = (kind, repo) => `
 const fs = require('fs');
+fs.appendFileSync(${JSON.stringify(path.join(repo, 'js/config.js'))}, '// half done\\n'); // the someone else
+fs.writeFileSync(${JSON.stringify(path.join(repo, 'js/mine.js'))}, '// new\\n');
 const game = fs.readFileSync('js/game.js', 'utf8');
 fs.writeFileSync('js/game.js', game.replace(${JSON.stringify(PLANT[1])}, ${JSON.stringify(PLANT[0])}));
 ${kind === 'good' ? `fs.appendFileSync('test/regressions.test.js', ${JSON.stringify(GOOD_TEST)});` : ''}
@@ -49,16 +52,18 @@ function main() {
 
     for (const [kind, expect] of [['good', /AUTOLOOP_DONE fixed=1/], ['no-test', /rejected: no test added/], ['vacuous', /rejected: new tests pass on the old code/]]) {
       sh(`git checkout -q --detach ${planted} && git reset -q --hard && git clean -fdq`, repo);
+      const branch = `autoloop/selftest-${kind}`;
       const script = path.join(tmp, `agent-${kind}.js`);
-      fs.writeFileSync(script, agent(kind));
+      fs.writeFileSync(script, agent(kind, repo));
       const r = sh(`GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@local GIT_COMMITTER_NAME=selftest GIT_COMMITTER_EMAIL=selftest@local ` +
-        `"${process.execPath}" playtest/autoloop.js --agent "'${process.execPath}' '${script}'" --max 1 --branch autoloop/selftest-${kind}`, repo);
-      const committed = sh(`git log -1 --format=%s`, repo).out.trim();
-      const clean = !sh('git status --porcelain', repo).out.trim();
-      const stillPlanted = fs.readFileSync(path.join(repo, 'js/game.js'), 'utf8').includes(PLANT[1]);
-      const ok = expect.test(r.out) && clean && (kind === 'good' ? committed.startsWith('autoloop: fix') && !stillPlanted : stillPlanted);
+        `"${process.execPath}" playtest/autoloop.js --agent "'${process.execPath}' '${script}'" --max 1 --branch ${branch}`, repo);
+      const committed = sh(`git log -1 --format=%s ${branch}`, repo).out.trim();
+      const untouched = sh('git rev-parse HEAD; git status --porcelain; git worktree list | wc -l', repo).out.split(/\s+/).join(' ').trim() === `${planted} M js/config.js ?? js/mine.js 1`
+        && !/mine|config/.test(sh(`git diff --stat ${planted} ${branch}`, repo).out);
+      const stillPlanted = sh(`git show ${branch}:js/game.js`, repo).out.includes(PLANT[1]);
+      const ok = expect.test(r.out) && untouched && (kind === 'good' ? committed.startsWith('autoloop: fix') && !stillPlanted : stillPlanted);
       results.push(ok);
-      console.log(`${ok ? 'ok  ' : 'FAIL'} ${kind}: ${(r.out.match(/\[autoloop\] (rejected|accepted)[^\n]*/) || [''])[0]} | last commit "${committed}" | clean=${clean}`);
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${kind}: ${(r.out.match(/\[autoloop\] (rejected|accepted)[^\n]*/) || [''])[0]} | last commit "${committed}" | untouched=${untouched}`);
       if (!ok) console.log(r.out.split('\n').slice(-15).join('\n'));
     }
   } finally {

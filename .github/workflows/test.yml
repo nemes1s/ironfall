@@ -86,19 +86,6 @@ jobs:
           npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/secrets.json"
           npx --yes wrangler@4.177.0 deploy -c wrangler.world.jsonc --secrets-file "$RUNNER_TEMP/world.json" # second: a page must find battles of its own build
       - name: The live site plays, and opens no battle for who is not signed in
-        run: | # nobody here has an account, so that the container starts has to be seen by hand
-          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
-          for try in $(seq 40); do # the first deploy: someone has to give the page's Worker its address by hand
-            curl -sf "$SITE/" | grep -q "COOP_AT = \"$BATTLES\"" && break
-            [ "$try" = 40 ] && { echo "$SITE is not the new page: docs/MULTIPLAYER.md, Deploys, step 4"; exit 1; }
-            sleep 15
-          done
-          for what in rooms seat; do [ "$(status -X POST -H "Origin: $SITE" --data '{"t":"open","token":"x","name":"x"}' "$BATTLES/$what")" = 404 ]; done
-          [ "$(status -X POST -H 'Origin: https://evil.example' "$BATTLES/awake")" = 403 ]
-          [ "$(curl -s -o /dev/null -w '%{redirect_url}' "$BATTLES/")" = "$SITE/" ]
-          [ "$(curl -s "$SITE/api/me")" = '{"callsign":null}' ]
-          for what in room room/join battle; do [ "$(status -X POST -H "Origin: $SITE" --data '{}' "$SITE/api/$what")" = 401 ]; done
-          [ "$(status -X POST -H "Origin: $SITE" --data '{"callsign":"Grey Heron 42"}' "$SITE/api/new")" = 401 ] # closed: needs the creator password
-          [ "$(status -X POST -H 'Origin: https://evil.example' --data '{}' "$SITE/api/in")" = 403 ]
-          [ "$(curl -s -X POST -H "Origin: $SITE" --data '{"email":"nobody"}' "$SITE/api/code")" = '{"error":"address"}' ] # sends nothing
-          [ "$(status "$SITE/server/main.go")" = 404 ]
+        run: | # the old version goes on answering for a moment after a deploy
+          for try in $(seq 40); do bash -ex test/live.sh && exit; sleep 15; done
+          echo "$SITE does not run this version. First deploy: docs/MULTIPLAYER.md, Deploys, step 4"; exit 1

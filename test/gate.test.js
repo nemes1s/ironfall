@@ -115,6 +115,32 @@ test('the page is served apart from the battles, and told where they are', () =>
   for (const how of [/deploy --dry-run\b/, /deploy --dry-run -c wrangler\.world\.jsonc/, /deploy --secrets-file [^]*deploy -c wrangler\.world\.jsonc/, /d1 create iron-hunger --jurisdiction eu/]) assert.match(ci, how); // battles first: a page must find its build
 });
 
+test('the check after a deploy waits out the old version, and fails if it stays', async () => {
+  const ci = fs.readFileSync(path.join(root, '.github/workflows/test.yml'), 'utf8');
+  const step = ci.match(/name: The live site [^]*?\n {8}run: \|.*\n((?: {10}.*\n?)+)/)[1].replace('seq 40', 'seq 5').replace('sleep 15', 'sleep 0.01');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'ironfall-live-'));
+  const page = build => `<head><script>window.COOP_BUILD = "${build}"; window.COOP_AT = "${battles}";</script>`;
+  let site, battles, pages, rooms; // how often the old version still answers
+  const live = http.createServer((q, a) => {
+    const [code, body] = { '/': [200, page(pages-- > 0 ? 'old' : 'new')], '/b/': [302], '/b/awake': [403], '/api/me': [200, '{"callsign":null}'],
+      '/api/room': [rooms > 0 ? 404 : 401], '/api/room/join': [401], '/api/battle': [401], '/api/new': [401], '/api/in': [403], '/api/code': [400, '{"error":"address"}'] }[q.url] ?? [404];
+    if (q.url === '/api/room') rooms--;
+    a.writeHead(code, code === 302 ? { location: site + '/' } : {}).end(body);
+  });
+  await new Promise(done => live.listen(0, '127.0.0.1', done));
+  site = `http://127.0.0.1:${live.address().port}`; battles = site + '/b';
+  fs.mkdirSync(path.join(cwd, 'dist')); fs.writeFileSync(path.join(cwd, 'dist/index.html'), page('new'));
+  fs.symlinkSync(path.join(root, 'test'), path.join(cwd, 'test'));
+  const run = (oldPages, oldRooms) => new Promise(done => { [pages, rooms] = [oldPages, oldRooms]; spawn('bash', ['-ec', step], { cwd, env: { ...process.env, SITE: site, BATTLES: battles } }).on('close', done); });
+  try {
+    assert.equal(await run(0, 0), 0, 'the new version is there at once');
+    assert.equal(await run(0, 2), 0, 'the page is new, the accounts still answer as before');
+    assert.equal(await run(3, 0), 0, 'the old page is still served');
+    assert.ok(pages < 0, 'passed on the old page');
+    assert.equal(await run(0, 1e9), 1, 'the old version stays');
+  } finally { live.close(); fs.rmSync(cwd, { recursive: true }); }
+});
+
 test('nothing in the container setup opens a way in or out', () => {
   const config = setup('wrangler.jsonc');
   const [box] = config.containers, worker = fs.readFileSync(path.join(root, 'server/cloudflare/worker.mjs'), 'utf8');

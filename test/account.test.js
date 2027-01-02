@@ -83,13 +83,14 @@ function stale({ as = 'Silver Owl 90', email = true } = {}) {
   const own = 'mine@mail.example', no = error => ({ ok: false, json: async () => ({ error }) }), yes = said => ({ ok: true, json: async () => said });
   const fetch = async (what, o) => {
     const name = what.slice(5), body = o && JSON.parse(o.body);
-    if (name === 'me') return yes({ callsign: s.who, created: '2027-01-01', passkeys: 1, email, recent: s.recent });
+    if (name === 'me') return yes({ id: 'id of ' + s.who, callsign: s.who, created: '2027-01-01', passkeys: 1, email, recent: s.recent });
     if (name === 'in') return yes({});
     if (name === 'in/done') { s.recent = true; s.who = as; return yes({ callsign: as }); }
     if (name === 'code' && body.email !== own && !s.recent) return no('again');
     if (name === 'code') { s.done.push('code ' + body.email); return yes({ ticket: 't' }); }
     if (name === 'code/done') { s.recent = true; return yes({ callsign: s.who }); }
     if (!s.recent) return no('again');
+    if (body.as !== 'id of ' + s.who) return no('other');
     s.done.push(`${name} of ${s.who}`);
     return yes({ player: {} });
   };
@@ -128,6 +129,17 @@ test('a fresh sign-in alone neither deletes the account nor opens a passkey wind
   const k = stale(); await k.press('account'); await k.press('account-add'); // Safari wants a tap of its own for each passkey
   assert.match(await k.press('account-in'), /tap Add a passkey once more/);
   assert.deepEqual(k.done, []);
+});
+
+test('a page left open on "Delete account" does not delete whoever signed in since', async () => {
+  const s = stale(); s.recent = true; await s.press('account');
+  await s.press('account-delete');
+  s.who = 'Grey Heron 42'; // in another window
+  const screen = await s.press('account-delete-now');
+  assert.deepEqual(s.done, []);
+  assert.match(screen, /<h1>Grey Heron 42<\/h1>.*Another account is signed in here now. Nothing was done/s);
+  await s.press('account-delete'); await s.press('account-delete-now');
+  assert.deepEqual(s.done, ['delete of Grey Heron 42']);
 });
 
 test('what one account asked for is never done to another, nor later', async () => {

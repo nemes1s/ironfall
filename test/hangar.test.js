@@ -79,3 +79,67 @@ test('the hangar never exceeds the hull cap', () => {
   assert.equal(got.n, got.cap);
   assert.ok(got.deployed <= 4);
 });
+
+// A won contract, settled by the game itself. `field` goes out and `reserve` stays in the hangar; everyone has a pilot.
+// `seed` decides what becomes of a lost mech's pilot: 1e5 lives (the next random() is 0.78), 1 dies (0.00001).
+function wonBattle(field, reserve, code, seed = 1e5) {
+  const g = loadGame();
+  return json(g, `(() => {
+    startRun(4);
+    campaign.ship.hull = 'hauler'; // six bays
+    campaign.hangar = []; campaign.deployed = [];
+    for (const type of ${JSON.stringify([...field, ...reserve])}) addHangarMech(type);
+    campaign.deployed = campaign.hangar.slice(0, ${field.length}).map(m => m.id);
+    applyHangarMaps();
+    campaign.crew = campaign.hangar.map((m, i) => ({ ...makeCrew({ seed: 9, i }), canPilot: true, wound: 0, upkeep: 0 }));
+    campaign.hangar.forEach((m, i) => { m.pilotId = campaign.crew[i].id; });
+    const before = campaign.hangar.map(m => ({ id: m.id, pilot: m.pilotId }));
+    takeContract(campaign.board[0].id); showBriefing(); phase = 'play';
+    const unit = i => units.find(u => unitKey(u) === before[i]?.id);
+    const lose = (u, torso) => { const p = torso ? u.body.parts.torso : u.body.modules.reactor; p.hp = 0; if (torso) p.state = 'destroyed'; syncHp(u); destroy(u); };
+    const foe = type => { const u = spawnUnit(type, ENEMY, [500, 500]); lose(u); };
+    ${code}
+    rngSeed = ${seed};
+    endMission(true);
+    return { before, phase, deployed: campaign.deployed, crew: campaign.crew.map(c => ({ id: c.id, wound: c.wound })),
+      hangar: campaign.hangar.map(m => ({ id: m.id, type: m.type, pilot: m.pilotId, torso: m.damage?.parts.torso.share ?? 1, wrecked: !!m.damage?.wrecked })) };
+  })()`);
+}
+
+test('a mech recovered after a win with a short lance is still in the hangar', () => {
+  const got = wonBattle(['hare', 'bulwark'], [], `foe('raider');`);
+  const raider = got.hangar.find(m => m.type === 'raider');
+  assert.ok(raider, JSON.stringify(got.hangar));
+  assert.ok(raider.torso <= 0.5 && !raider.wrecked);
+  assert.ok(got.deployed.includes(raider.id), 'there was room in the lance');
+});
+
+test('a mech lost in the battle makes room for one recovered there', () => {
+  const got = wonBattle(['hare', 'bulwark', 'lancer'], ['raider', 'raider', 'raider'], `foe('brute'); lose(unit(0), true);`);
+  assert.deepEqual(got.hangar.map(m => m.type).sort(), ['brute', 'bulwark', 'lancer', 'raider', 'raider', 'raider']);
+});
+
+test('a mech that stayed home keeps its damage, and its pilot is not hurt', () => {
+  const got = wonBattle(['hare', 'bulwark'], ['raider'], `
+    const home = floorDamage('raider'); home.parts.torso.share = 0.52;
+    hangarMech(before[2].id).damage = home; campaign.damage[before[2].id] = home;`);
+  assert.equal(got.hangar.find(m => m.type === 'raider').torso, 0.52);
+  assert.equal(got.crew.find(c => c.id === got.before[2].pilot).wound, 0);
+});
+
+test('the pilot of a mech lost in a won battle is a casualty', () => {
+  const lives = wonBattle(['hare', 'bulwark'], [], `lose(unit(0), true);`);
+  assert.deepEqual(lives.hangar.map(m => m.type), ['bulwark']);
+  assert.equal(lives.crew.find(c => c.id === lives.before[0].pilot).wound, 2);
+  const dies = wonBattle(['hare', 'bulwark'], [], `lose(unit(0), true);`, 1);
+  assert.deepEqual(dies.crew.map(c => c.id), [dies.before[1].pilot]);
+});
+
+test('an own mech whose torso is left comes home as the same mech, with its pilot', () => {
+  const got = wonBattle(['hare', 'bulwark'], [], `lose(unit(0));`);
+  const hare = got.hangar.find(m => m.type === 'hare');
+  assert.equal(hare?.id, got.before[0].id);
+  assert.equal(hare.pilot, got.before[0].pilot);
+  assert.equal(hare.wrecked, false);
+  assert.ok(got.deployed.includes(hare.id));
+});
