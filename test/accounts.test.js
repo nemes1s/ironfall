@@ -21,9 +21,10 @@ beforeEach(() => {
 });
 const everything = () => JSON.stringify(['players', 'passkeys', 'sessions', 'challenges', 'codes', 'seats'].map(rows));
 
-// A browser: keeps its cookie, and says where it is.
+// A browser: keeps its cookie, and says where it is and, as the page does, whose account it shows: `as`.
 function browser(origin = SITE) {
   const b = { cookie: '', set: '', async ask(what, body, headers = {}) {
+    if (body && !('as' in body)) body = { ...body, as: rows('sessions').find(s => s.hash === b64(sha(b.cookie.split('=')[1] ?? '')))?.player };
     const r = await api(new Request(`${SITE}/api/${what}`, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
       headers: { 'cf-connecting-ip': '203.0.113.9', ...(b.cookie && { cookie: b.cookie }), ...(body !== undefined && { origin }), ...headers } }), env);
     b.set = r.headers.get('set-cookie') ?? '';
@@ -156,6 +157,24 @@ t('what cannot be undone asks for a sign-in of the last ten minutes', async () =
   assert.equal(rows('sessions').length, 1, 'the old session stayed open');
   assert.equal((await b.ask('export', {})).status, 200);
   for (const what of ['export', 'delete']) assert.equal((await browser().ask(what, {})).status, 401, what);
+});
+
+t('a page that still shows one account never does a thing to another that signed in since', async () => {
+  const a = await join(), b = await join(), { id } = await a.b.ask('me');
+  assert.equal(id, rows('players').find(p => p.callsign === a.callsign).id);
+  await enter(a.b, b.key); // in another window of the same browser
+  const before = everything();
+  const asks = [['delete', {}], ['export', {}], ['new', {}], ['code', { email: ADDRESS }], ['email/remove', {}]];
+  for (const as of [id, undefined, null, 7]) for (const [what, body] of asks) assert.deepEqual(await a.b.ask(what, { ...body, as }).then(r => [r.status, r.error]), [409, 'other'], `${what} as ${as}`);
+  assert.deepEqual([everything(), post.length], [before, 0]);
+  // a code that was asked for by one is not added to the other
+  await enter(a.b, a.key);
+  const { ticket } = await a.b.ask('code', { email: ADDRESS });
+  await enter(a.b, b.key);
+  assert.equal((await a.b.ask('code/done', { ticket, code: codeIn(post.at(-1)), as: id })).error, 'other');
+  assert.ok(rows('players').every(p => !p.email_hash));
+  assert.equal((await a.b.ask('delete', {})).status, 200); // and B can still delete B
+  assert.deepEqual(rows('players').map(p => p.callsign), [a.callsign]);
 });
 
 t('the download holds all we keep of the player, and nothing of others', async () => {

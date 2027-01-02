@@ -259,3 +259,20 @@ test('storage lets you pick the mount, so the refitting bot reaches every slot',
   assert.equal(g.run('refitMount'), 'sink');
   assert.equal(g.run('refit.view'), 'storage');
 });
+
+test('the test range survives a hot reload as what it is: nothing of it reaches the run', () => {
+  let snapshot;
+  const g = loadGame({ globals: { claude: { hot: { snapshot: fn => { snapshot = fn; } } } } });
+  g.run(`startRun(4); takeContract(campaign.board[0].id); startTestRange(campaign.hangar[1].id); units.find(u => u.tag === 'dummy').hp -= 50; testRange.dealt = 50; testRange.first = missionTime`);
+  for (const phase of ['play', 'paused']) {
+    g.run(`phase = '${phase}'`);
+    const data = JSON.parse(JSON.stringify(snapshot())), again = loadGame({ globals: { claude: { hot: { data } } } });
+    const seen = JSON.parse(again.run(`JSON.stringify({ phase, name: currentMission().name, key: testRange?.key, dealt: testRange?.dealt, mine: playerUnits().map(unitKey), dummies: units.filter(u => u.tag === 'dummy').length, hurt: units.some(u => u.hp === TEST_RANGE.hp - 50), panel: tourPanel.innerHTML.includes('data-range') })`));
+    const key = g.run('testRange.key');
+    assert.deepEqual(seen, { phase, name: 'Test range', key, dealt: 50, mine: [key], dummies: 3, hurt: true, panel: true });
+    const before = again.run('JSON.stringify(campaign)');
+    again.run(`phase = 'play'; endMission(false)`);
+    assert.equal(again.run('testRange'), null);
+    assert.equal(again.run('JSON.stringify(campaign)'), before, 'the practice battle was settled');
+  }
+});

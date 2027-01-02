@@ -30,10 +30,11 @@ function start(saved) {
     mode = saved.mode || 'campaign';
     campaign = mode === 'run' ? migrateRun(saved.campaign) : migrateCampaign(saved.campaign);
   }
-  if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) showBriefing();
+  if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) { if (saved.testRange) startTestRange(saved.testRange.key); else showBriefing(); }
   else if (!openCoopLink() && !openAccountLink()) { showModeSelect(); resumeBattle(); }
   if (saved?.version === SAVE_VERSION && ['play', 'paused'].includes(saved.phase)) {
     ({ units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives } = saved);
+    testRange = saved.testRange ?? null;
     explored = Uint8Array.from(saved.explored);
     selected = new Set(saved.selected);
     phase = 'play';
@@ -49,7 +50,7 @@ function start(saved) {
 }
 
 window.claude?.hot?.snapshot?.(() => ({
-  version: SAVE_VERSION, phase, mode, campaign, units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives,
+  version: SAVE_VERSION, phase, mode, campaign, units, missiles, clouds, drones, crates, debris, nextId, kills, bounty, missionTime, camera, objectives, testRange,
   explored: Array.from(explored || []), selected: [...selected],
   felled: trees.flatMap((t, i) => (t.hit ? [[i, t.fall, t.dir]] : [])),
 }));

@@ -17,7 +17,7 @@ npm ci --prefix server/world   # once: accounts, for battles.test.js and the thr
 npm run test:coop-browser   # two real Chromes sign in and play one battle, a third takes it over → COOP_OK
 npm run test:duel-browser   # two real Chromes fight a duel → DUEL_OK (run it alone: it measures stutter)
 node test/browser/account.js   # accounts: a real Chrome, a virtual passkey → ACCOUNT_OK
-npm run autoloop -- --agent claude       # unattended fix loop (clean git tree, own branch)
+npm run autoloop -- --agent claude       # unattended fix loop (in a git worktree and branch of its own)
 IRONFALL_PATCH=/tmp/revert.js node --test test/regressions.test.js   # prove a test red with its fix reverted
 ```
 

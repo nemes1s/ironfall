@@ -332,13 +332,14 @@ function damage(target, amount, source, { types = WEAPON_DAMAGE.mg, from = sourc
   return through && { amount: through.amount / multiplier, pen: through.pen };
 }
 
-// Leaves a scorch mark and wreckage in the ground texture for good.
+// Leaves a scorch mark and wreckage in the ground texture for good. Only to look at, so not with the battle's random().
 function markWreck(x, y, size) {
+  const spot = () => (fxRandom() - 0.5) * size * 1.6;
   const g = groundCanvas.getContext('2d');
   g.fillStyle = '#1a120c66';
   g.beginPath(); g.arc(x, y, size * 1.4, 0, 7); g.fill();
   g.fillStyle = '#2a2522';
-  for (let i = 0; i < 4; i++) g.fillRect(x + jitter(size * 1.6), y + jitter(size * 1.6), 4 + random() * 6, 3 + random() * 4);
+  for (let i = 0; i < 4; i++) g.fillRect(x + spot(), y + spot(), 4 + fxRandom() * 6, 3 + fxRandom() * 4);
 }
 
 function destroy(u) {
