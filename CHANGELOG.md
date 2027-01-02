@@ -1,6 +1,8 @@
 # Changelog
 <!-- Newest first. `YYYY-MM-DD Tag: symptom→mechanism. Rsn: why. Gate: check`. Rules: .cursor/rules/design-and-changelog.mdc -->
 
+2027-01-02 Fix: the deploy of #38 went live but its run failed→the check began a second after the upload, while the old version still answered; its wait looked for the battles' address, which the old page has too. Now `test/live.sh` looks for the new build and is run again until all of it passes. Rsn: a red deploy. Gate: test/gate.test.js (red first)
+
 2027-01-01 Fix: a page left open on "Delete account" of one account deleted whichever was signed in since in another window→every request names the account the page shows (`as`), and `surely` in api.mjs refuses delete, download, passkey and email changes for any other (409 `other`). Rsn: review. Gate: test/accounts.test.js, test/account.test.js (red first), ACCOUNT_OK
 
 2027-01-01 Fix: after a won contract a recovered mech vanished if the lance was short, mechs that stayed home lost their damage, and pilots of destroyed mechs were never casualties→`settleRunLance` goes: pilots of who fought, then the losses, then recovered hulls into the free bays; an own hull keeps its id and pilot; `snapshotLance` touches only who fought. Rsn: review. Gate: test/hangar.test.js ×5 (red first)
@@ -76,5 +78,3 @@
 2026-12-30 Feat: contracts were a flat list per world→hex surface operations (`surface.js`, `surface-view.js`): 14-day marches with supply, alert, roaming forces, sites, events and shifting borders; the hex feeds `generateMission` `site`. Surface tab holds Map and List. Rsn: user asked for a strategic hex layer; tab tests follow the renamed tab, programmatic `showStarMap` keeps the list so bots and older tests still run. Gate: test/surface.test.js, SURFACE_OK (red: surfLand is not defined)
 
 2026-12-30 Feat: generated maps looked alike→10 whole-map `LANDFORM` templates, analysed sites, mission shapes, A* roads, built places, per-biome look and rule (`fieldcraft.js`), no repeats on a board. Rsn: user found layouts samey; winding routes 5%→39%, one or two approaches 24%→53%. Director test reads `map.landform` in place of carve strokes; prose golden refreshed. Gate: test/landform.test.js, LANDFORM_PIXELS_OK (red: too few winding routes)
-
-2026-12-30 Feat: enemies only chased→`tactics.js` roles, squads, commander tasks, doctrine and faction temper, callouts, scaled by risk. Rsn: user found enemy behaviour naive; tactician stayed 9/9 and high-risk run wins went 29→26, so no compensation. Gate: test/tactics.test.js, TACTICS_PIXELS_OK (red: a sniper backs away)
